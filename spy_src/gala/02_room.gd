@@ -48,6 +48,7 @@ func _room() -> void:
 	_sign("LIFT  ·  엘리베이터", 56, Vector3(-6.0, 1.3, hd - 1.2), self)
 	back_door = _box(Vector3(-hw + 0.1, 0, 2.5), Vector3(0.2, 1.9, 1.3), Color(0.35, 0.22, 0.14), false)   # the back room's door, shut
 	_back_room()
+	_side_rooms()
 	_box(Vector3(8.2, 0, -1.0), Vector3(0.8, 1.1, 4.2), Color(0.25, 0.15, 0.1))                             # bar
 	for i in 6: _glow(Vector3(9.6, 1.2, -2.8 + i * 0.7), Vector3(0.12, 0.35, 0.12), Color(0.5, 0.9, 0.6) if i % 2 else Color(0.9, 0.5, 0.3))
 	_box(Vector3(-4.0, 0, -1.6), Vector3(3.0, 0.9, 1.0), Color(0.9, 0.9, 0.88))                             # buffet
@@ -73,6 +74,12 @@ func _room() -> void:
 	var rm := _mat(Color(1, 0.85, 0.3)); rm.emission_enabled = true; rm.emission = Color(1, 0.75, 0.2); rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ring.material_override = rm; ring.visible = false; add_child(ring)
 	cam = Camera3D.new(); cam.fov = 34; add_child(cam); cam.position = START + CAM_OFF; cam.look_at(START, Vector3.UP)
+
+
+func _mask_mesh() -> MeshInstance3D:   # a black half-mask across the eyes
+	var m := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.5, 0.14, 0.12); m.mesh = bm
+	var mat := _mat(Color(0.04, 0.04, 0.05)); mat.metallic = 0.6; mat.roughness = 0.3; m.material_override = mat
+	m.position = Vector3(0, 1.3, -0.24); return m
 
 
 func _look(c: Color) -> Node3D:   # a grey-box person
@@ -117,6 +124,36 @@ func _back_room() -> void:   # where the deal happens: rich people's room, behin
 	tray.position = Vector3(0.4, 1.1, -0.2); waiter.add_child(tray)
 	var bow := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.25, 0.08, 0.06); bow.mesh = bm; bow.material_override = _mat(Color(0.05, 0.05, 0.05)); bow.position = Vector3(0, 1.38, -0.28); waiter.add_child(bow)
 	var lbl := _sign("최 사장님 · 방", 40, c + Vector3(-1.5, 2.2, -3.6), self); lbl.modulate = Color(1, 0.85, 0.4)
+
+
+func _side_rooms() -> void:   # the restroom and the staff corridor, and their doors on the party's walls
+	var hw := ROOM.x / 2
+	_box(Vector3(hw - 0.1, 0, 4.6), Vector3(0.2, 1.9, 1.3), Color(0.55, 0.55, 0.6), false)          # restroom door (right wall)
+	var rs := _sign("화장실 · WC", 40, Vector3(hw - 0.3, 2.3, 4.6), self); rs.modulate = Color(0.8, 0.9, 1.0)
+	_box(Vector3(-hw + 0.1, 0, -4.5), Vector3(0.2, 1.9, 1.3), Color(0.3, 0.3, 0.33), false)          # staff door (left wall)
+	_glow(Vector3(-hw + 0.25, 1.0, -3.7), Vector3(0.06, 0.18, 0.12), Color(1.0, 0.15, 0.1))           # its card reader
+	var ss := _sign("관계자 외 출입금지 · STAFF", 34, Vector3(-hw + 0.3, 2.3, -4.5), self); ss.modulate = Color(1.0, 0.6, 0.5)
+	# the restroom: white tiles, two stalls, a sink and mirror
+	var w := 7.0; var d := 6.0; var c := RR
+	var fl := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(w, d); fl.mesh = pm; fl.material_override = _mat(Color(0.85, 0.86, 0.88)); fl.position = c; add_child(fl)
+	var wc := Color(0.75, 0.78, 0.8)
+	_box(c + Vector3(0, 0, -d / 2), Vector3(w, 1.6, 0.3), wc); _box(c + Vector3(0, 0, d / 2), Vector3(w, 1.6, 0.3), wc)
+	_box(c + Vector3(-w / 2, 0, 0), Vector3(0.3, 1.6, d), wc); _box(c + Vector3(w / 2, 0, -2.0), Vector3(0.3, 1.6, 2.0), wc); _box(c + Vector3(w / 2, 0, 2.0), Vector3(0.3, 1.6, 2.0), wc)
+	_box(c + Vector3(w / 2 + 0.05, 0, 0), Vector3(0.2, 1.9, 2.0), Color(0.55, 0.55, 0.6), false)
+	for z in [0.6, 2.0]:   # stall walls and doors
+		_box(c + Vector3(-2.0, 0, z - 0.7), Vector3(2.4, 1.5, 0.08), Color(0.5, 0.55, 0.6))
+	_box(c + Vector3(-0.8, 0, 1.3), Vector3(0.08, 1.5, 1.3), Color(0.45, 0.5, 0.55)); _box(c + Vector3(-0.8, 0, 2.7), Vector3(0.08, 1.5, 0.5), Color(0.45, 0.5, 0.55))
+	_box(c + Vector3(-1.0, 0, -2.6), Vector3(3.0, 0.9, 0.6), Color(0.9, 0.9, 0.92)); _glow(c + Vector3(-1.0, 1.3, -2.85), Vector3(2.6, 0.9, 0.04), Color(0.6, 0.8, 0.95))   # sink, mirror
+	var lt := OmniLight3D.new(); lt.position = c + Vector3(0, 2.6, 0); lt.light_energy = 1.6; lt.omni_range = 7.0; add_child(lt)
+	# the staff corridor: long, grey, strip lights; a door at each end
+	var sw := 14.0; var sd := 3.0; var s := ST
+	var sf := MeshInstance3D.new(); var spm := PlaneMesh.new(); spm.size = Vector2(sw, sd); sf.mesh = spm; sf.material_override = _mat(Color(0.35, 0.36, 0.38)); sf.position = s; add_child(sf)
+	var gc := Color(0.45, 0.46, 0.48)
+	_box(s + Vector3(0, 0, -sd / 2), Vector3(sw, 1.6, 0.3), gc); _box(s + Vector3(0, 0, sd / 2), Vector3(sw, 1.6, 0.3), gc)
+	_box(s + Vector3(sw / 2 + 0.05, 0, 0), Vector3(0.2, 1.9, 1.6), Color(0.3, 0.3, 0.33), false); _box(s + Vector3(-sw / 2 - 0.05, 0, 0), Vector3(0.2, 1.9, 1.6), Color(0.35, 0.22, 0.14), false)
+	for i in 4: _glow(s + Vector3(-5.0 + i * 3.3, 1.7, 0), Vector3(1.4, 0.04, 0.2), Color(0.9, 0.95, 1.0))
+	var sl := _sign("최 사장님 · 방 →", 36, s + Vector3(-5.0, 2.0, -1.2), self); sl.modulate = Color(1, 0.85, 0.4)
+	_box(BR + Vector3(-4.9, 0, 2.6), Vector3(0.2, 1.9, 1.3), Color(0.3, 0.3, 0.33), false)              # the back room's back door
 
 
 func _waiter(dt: float) -> void:   # he brings food round: to you if you're in, else between the sofas and the sideboard

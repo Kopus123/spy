@@ -5,7 +5,8 @@ func _cast() -> void:   # who wears what is shuffled every party: you can't lear
 	var looks := {}
 	var ids := ["host", "broker", "assistant", "security", "bartender", "g1", "g2", "g3", "g4", "g5", "g6"]
 	for i in ids.size(): looks[ids[i]] = pal[i][0]; look_names[ids[i]] = pal[i][1]
-	for id in ["host", "broker", "assistant", "security", "bartender", "g1", "g2", "g3", "g4"]:
+	looks["guard"] = looks["security"]; look_names["guard"] = look_names["security"]   # staff dress alike
+	for id in ["host", "broker", "assistant", "security", "guard", "bartender", "g1", "g2", "g3", "g4"]:
 		_spawn(id, looks[id], false)
 	set_meta("looks", looks)
 
@@ -18,11 +19,12 @@ func _spawn(id: String, c: Color, late: bool) -> Dictionary:
 	au.attenuation_filter_cutoff_hz = 2500.0; au.attenuation_filter_db = -30.0; b.add_child(au)   # far voices go muffled
 	var ko := _sign("", 40, Vector3(0, 2.4, 0), b)
 	var tag := _sign("", 30, Vector3(0, -0.15, 0), b); tag.modulate = Color(1, 0.85, 0.3); tag.visible = false
-	var role := id if id in ROLES else "guest"
+	var role := id if id in ROLES or id == "guard" else "guest"
 	var p := {"id": id, "role": role, "body": b, "look": look, "audio": au, "ko": ko, "tag": tag, "spot": "", "slot": -1,
-		"timer": randf_range(2.0, 12.0), "veer": 0.0, "veer_t": 0.0, "coming": false, "came": false, "errand": false, "goto": Vector3.ZERO, "come_t": 0.0, "calm_t": 0.0, "tell": false, "chk_t": 0.0, "tell_t": 0.0, "speed": 1.4, "following": false, "follow_t": 0.0, "shadow": false, "away": false, "inside": false, "usher": false, "said_in": false, "look_t": 0.0, "look_pt": Vector3.ZERO, "chk_d": INF, "stuck": 0, "busy": false, "leaving": false, "gone": false, "glance": 0.0,
+		"timer": randf_range(2.0, 12.0), "veer": 0.0, "veer_t": 0.0, "coming": false, "came": false, "errand": false, "goto": Vector3.ZERO, "come_t": 0.0, "calm_t": 0.0, "tell": false, "chk_t": 0.0, "tell_t": 0.0, "speed": 1.4, "following": false, "follow_t": 0.0, "shadow": false, "away": false, "inside": false, "usher": false, "said_in": false, "trip": "", "look_t": 0.0, "look_pt": Vector3.ZERO, "chk_d": INF, "stuck": 0, "busy": false, "leaving": false, "gone": false, "glance": 0.0,
 		"pic": {"met": false, "told": [], "second": [], "ok": false, "wary": false, "doubt": 0, "checked": false, "told_sec": false, "vouched": false, "asked": [], "concern": {}}}   # their picture of you
 	people.append(p)
+	if id == "security" or id == "guard": look.add_child(_mask_mesh())   # staff wear masks tonight
 	if id == "security":   # a gun on his hip, always
 		holster = MeshInstance3D.new(); var hb := BoxMesh.new(); hb.size = Vector3(0.08, 0.24, 0.16); holster.mesh = hb
 		holster.material_override = _mat(Color(0.05, 0.05, 0.05)); look.add_child(holster); _holster_hip()

@@ -35,14 +35,8 @@ func _open_gate(p: Dictionary) -> void:   # they fetch the broker: he goes into 
 
 
 func _gate_tick(dt: float) -> void:   # the broker walks to the door and through it; they wait by the door for you
+	_broker_tick(dt)
 	if gate == "" or done: return
-	var br := _find("broker")
-	if br and br.away and not br.inside:
-		var g: Vector3 = DOOR_IN - br.body.position; g.y = 0
-		if g.length() > 0.6: br.goto = DOOR_IN; br.speed = 1.8; br.coming = true; _walk(br, dt); br.coming = false
-		else:
-			br.inside = true; br.body.velocity = Vector3.ZERO; br.body.position = BR_SEAT; br.body.rotation.y = PI
-			door_open = true; create_tween().tween_property(back_door, "position:z", back_door.position.z + 1.25, 0.6)
 	var u: Dictionary = gate_by
 	if u and u.usher and not u.gone:
 		var at: Vector3 = DOOR_IN + Vector3(0.7, 0, 1.2)
@@ -55,14 +49,118 @@ func _gate_tick(dt: float) -> void:   # the broker walks to the door and through
 		if door_open and not u.said_in and not in_back and player.position.distance_to(u.body.position) < 3.5: u.said_in = true; _line(u, "appt_in")
 
 
+func _guard_tick(dt: float) -> void:   # now and then the guard goes to the restroom for a bit
+	var gd := _find("guard")
+	if gd.is_empty() or done: return
+	guard_t -= dt
+	match gd.get("trip", ""):
+		"":
+			if guard_t <= 0.0 and not gd.busy:
+				gd.trip = "going"; gd.away = true; gd.busy = true
+				if gd.slot >= 0: slots_taken.erase("%s:%d" % [gd.spot, gd.slot]); gd.slot = -1
+		"going":
+			var g: Vector3 = RR_DOOR - gd.body.position; g.y = 0
+			if g.length() > 0.6: gd.goto = RR_DOOR; gd.speed = 1.6; gd.coming = true; _walk(gd, dt); gd.coming = false
+			else: gd.trip = "in"; gd.body.position = RR + Vector3(-1.0, 0, -1.9); gd.body.rotation.y = 0.0; guard_t = 15.0; _plg("%s goes into the restroom." % _desc(gd))
+		"in":
+			if guard_t <= 0.0:   # out again
+				gd.trip = ""; gd.away = false; gd.busy = false; gd.body.position = RR_DOOR; _send_back(gd); guard_t = randf_range(70.0, 100.0)
+
+
+func _knock_out(gd: Dictionary) -> void:   # in a stall, out cold: his jacket and mask are yours, and nobody knows you now
+	gd.gone = true; gd.trip = "out"
+	var b: CharacterBody3D = gd.body
+	b.collision_layer = 0; b.position = RR + Vector3(-2.2, 0.3, 1.3); b.rotation = Vector3(-PI / 2, PI / 2, 0)
+	for m in gd.look.get_children():   # (his mask goes with you)
+		if m is MeshInstance3D and m.mesh is BoxMesh and (m.mesh as BoxMesh).size.x == 0.5: m.visible = false
+	disguised = true
+	var c: Color = get_meta("looks")["guard"]
+	(body_mesh.get_child(0) as MeshInstance3D).material_override = _mat(c)
+	my_mask = _mask_mesh(); body_mesh.add_child(my_mask)
+	_reset_pics()   # everyone: a guard they've never looked at twice
+	heat_stage = 0; hunting = false
+	var sec := _find("security")
+	if sec and sec.shadow: sec.shadow = false; _send_back(sec)
+	played.append("knockout"); sub.text = "You drag him into a stall. His jacket and mask are yours."; sub_t = 3.0
+	_plg("You knock the guard out in a stall and put on his jacket and mask. Nobody will know you now.")
+
+
+func _off_floor() -> bool:   # in one of the side rooms, out of the party's sight
+	return in_back or in_rest or in_staff
+
+
+func _on_break() -> bool:
+	if no_breaks: return false
+	for b in BREAKS:
+		if clock >= b[0] and clock < b[1]: return true
+	return false
+
+
+func _broker_tick(dt: float) -> void:   # Choi goes to his room: for your meeting, or at his set times; and comes back out after a break
+	if done: return
+	var br := _find("broker")
+	if br.is_empty(): return
+	if gate == "" and not br.away and _on_break() and not br.busy:   # time for his break
+		br.away = true; br.busy = true; br.following = false
+		if br.slot >= 0: slots_taken.erase("%s:%d" % [br.spot, br.slot]); br.slot = -1
+		_plg("%s heads for his back room." % _desc(br))
+	if br.away and not br.inside:
+		var g: Vector3 = DOOR_IN - br.body.position; g.y = 0
+		if g.length() > 0.6: br.goto = DOOR_IN; br.speed = 1.8; br.coming = true; _walk(br, dt); br.coming = false
+		else:
+			br.inside = true; br.body.velocity = Vector3.ZERO; br.body.position = BR_SEAT; br.body.rotation.y = PI
+			if gate != "": door_open = true; create_tween().tween_property(back_door, "position:z", back_door.position.z + 1.25, 0.6)
+			if in_back and came_back_way: _back_way_check()   # you're already in there: he walks in on you
+	elif br.inside and gate == "" and not _on_break() and not (in_back and deal_step >= 0):   # break's over: back out to the party
+		br.inside = false; br.away = false; br.busy = false; br.body.position = DOOR_IN + Vector3(0.8, 0, 0); _send_back(br)
+
+
 func _doors() -> void:   # walk into the door: from one room to the other
 	if done or killed or escorting or not asking.is_empty() or back: return
-	if not in_back and door_open and player.position.x < -9.15 and absf(player.position.z - 2.5) < 0.9: _through(true)
-	elif in_back and player.position.x > BR.x + 4.6 and absf(player.position.z - BR.z) < 1.1: _through(false)
+	var p := player.position
+	if not _off_floor():
+		if door_open and p.x < -9.15 and absf(p.z - 2.5) < 0.9: _through(true)
+		elif p.x > 9.15 and absf(p.z - 4.6) < 0.9: _go_room("rest")
+		elif p.x < -9.15 and absf(p.z + 4.5) < 0.9:
+			if "card" in inv: _go_room("staff")
+			elif sub_t <= 0.0: sub.text = "Locked: a card reader"; sub_t = 1.5
+	elif in_back:
+		if p.x > BR.x + 4.6 and absf(p.z - BR.z) < 1.1: _through(false)
+		elif p.x < BR.x - 4.35 and absf(p.z - 2.6) < 0.9: _go_room("staff", true)
+	elif in_rest and p.x > RR.x + 3.1 and absf(p.z - RR.z) < 1.0: _go_room("party", false, RR_DOOR)
+	elif in_staff:
+		if p.x > ST.x + 6.5: _go_room("party", false, ST_DOOR)
+		elif p.x < ST.x - 6.5: _go_room("back")
+
+
+func _go_room(r: String, from_back := false, at := Vector3.ZERO) -> void:   # the restroom, the staff corridor, and the back room's back door
+	in_back = r == "back"; in_rest = r == "rest"; in_staff = r == "staff"
+	fade.color.a = 1.0; player.velocity = Vector3.ZERO
+	match r:
+		"rest": player.position = RR + Vector3(2.4, 0, 0); body_mesh.rotation.y = PI / 2
+		"staff": player.position = ST + (Vector3(-5.6, 0, 0) if from_back else Vector3(5.6, 0, 0)); body_mesh.rotation.y = -PI / 2 if from_back else PI / 2
+		"back":
+			player.position = BR + Vector3(-3.7, 0, 2.6); body_mesh.rotation.y = -PI / 2; came_back_way = true
+		"party": player.position = at; body_mesh.rotation.y = 0.0
+	cam.position = player.position + CAM_OFF
+	create_tween().tween_property(fade, "color:a", 0.0, 0.45)
+	_plg("You go through the door, into %s." % {"rest": "the restroom", "staff": "the staff corridor", "back": "Choi's room, by the back door", "party": "the party"}[r])
+	if r != "party":
+		for q in people:   # nobody comes along
+			if q.following: _end_follow(q)
+	if r == "back": _back_way_check()
+
+
+func _back_way_check() -> void:   # in through the back: he shoots a stranger; a guard, he lets be
+	var br := _find("broker")
+	if br.is_empty() or not br.inside or killed or done or disguised: return
+	ask_busy = true
+	await _line(br, "deal_bad")
+	_killed(br)
 
 
 func _through(going_in: bool) -> void:
-	in_back = going_in
+	in_back = going_in; in_rest = false; in_staff = false; came_back_way = false
 	fade.color.a = 1.0
 	player.velocity = Vector3.ZERO
 	player.position = BR_ENTRY if going_in else DOOR_IN + Vector3(0.8, 0, 0)
@@ -119,7 +217,8 @@ func _real_reveal(t: Dictionary) -> void:   # "I'm Eric Shin, I have an appointm
 	if asking == t: _ask_end("walked")
 	await _talk("real", [[real, "b_self"], [t, "real_huh"]])
 	blown = true; _handler("h_blown")
-	for o in people:   # she knows, and so does anyone close enough to hear
+	for o in people:   # she knows, and so does anyone close enough to hear (not that they'd know you, in a guard's mask)
+		if disguised: break
 		if o.gone or not (o.id in ASKERS): continue
 		if o == t or o.body.position.distance_to(t.body.position) < 5.0: _doubt(o, 3); o.glance = 4.0
 	if in_back and not has_drive: blow_t = 8.0   # someone goes in to tell him
@@ -137,7 +236,7 @@ func _broker_learns() -> void:   # a knock, a word in his ear: he knows you're n
 
 
 func _deal_tick() -> void:   # step up to him and he starts: what you're after, the price, did you bring it
-	if not in_back or deal_step != -1 or done or killed: return
+	if not in_back or came_back_way or deal_step != -1 or done or killed: return
 	var br := _find("broker")
 	if br and br.inside and player.position.distance_to(br.body.position) < 2.8:
 		deal_step = 0; _deal()

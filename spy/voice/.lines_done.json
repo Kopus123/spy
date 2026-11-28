@@ -79,5 +79,15 @@
  "gala/host_c_name": "host|에릭 신 씨라고요?",
  "gala/host_g_name": "host|저 분, 에릭 신이래요.",
  "gala/host_real_huh": "host|네? 에릭 신 씨는 벌써 오셨는데요...",
- "gala/security_x_freeze": "security|멈춰!"
+ "gala/security_x_freeze": "security|멈춰!",
+ "gala/bartender_x_thief": "bartender|도둑이야!",
+ "gala/broker_x_thief": "broker|도둑이야!",
+ "gala/g1_x_thief": "g1|도둑이야!",
+ "gala/g3_x_thief": "g3|도둑이야!",
+ "gala/assistant_x_thief": "assistant|도둑이야!",
+ "gala/g2_x_thief": "g2|도둑이야!",
+ "gala/host_x_thief": "host|도둑이야!",
+ "gala/g6_x_thief": "g6|도둑이야!",
+ "gala/g4_x_thief": "g4|도둑이야!",
+ "gala/g5_x_thief": "g5|도둑이야!"
 }

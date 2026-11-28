@@ -4,12 +4,12 @@ extends "res://gala.gd"
 ## Every section but core starts from a clean party (_fresh), so one can't break the next.
 
 
-const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "exit"]
+const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "exit"]
 
 
 func _run_test() -> void:
 	AudioServer.set_bus_mute(0, true)
-	skip_turn = true; no_heat = true; no_real = true
+	skip_turn = true; no_heat = true; no_real = true; no_breaks = true
 	english = false; en_btn.text = "English: off"
 	Engine.time_scale = FAST; Engine.physics_ticks_per_second = int(60 * FAST); Engine.max_physics_steps_per_frame = int(8 * FAST)   # same small steps, just more of them
 	get_window().position = Vector2i(-3000, 60)
@@ -30,13 +30,14 @@ func _run_test() -> void:
 			"items": await _t_items()
 			"mission": await _t_mission()
 			"danger": await _t_danger()
+			"sneak": await _t_sneak()
 			"exit": await _t_exit()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
 
 
 func _t_core() -> void:
-	_check(people.size() == 9 and ROLES.all(func(r): return not _find(r).is_empty()), "nine people at the party, one of each role")
+	_check(people.size() == 10 and ROLES.all(func(r): return not _find(r).is_empty()) and not _find("guard").is_empty(), "ten people at the party: one of each role, and a second guard")
 	_check(people.all(func(p): return p.tag.visible == false), "nobody wears a name tag")
 	_check(not HANDLER.has("h_him") and not HANDLER.has("h_wrong"), "the handler has no 'that's him' or 'wrong': he doesn't know their faces")
 	await _secs(1.5); await _shot("g1_room")
@@ -392,7 +393,7 @@ func _t_core() -> void:
 	# people come and go
 	clock = 34.9; await _secs(0.4)
 	var g5 := _find("g5")
-	_check(not g5.is_empty() and people.size() == 10 and g5.body.position.distance_to(ELEVATOR) < 3.5, "someone arrives late, out of the lift")
+	_check(not g5.is_empty() and people.size() == 11 and g5.body.position.distance_to(ELEVATOR) < 3.5, "someone arrives late, out of the lift")
 	var leaver: Dictionary = people.filter(func(o): return o.role == "guest" and not o.gone and o.id != "g5")[0]; leaver.busy = false
 	leaver.body.position = SPOTS.elevator + Vector3(0.5, 0, 0.5); _leave(leaver)
 	for i in 60:
@@ -775,6 +776,77 @@ func _t_danger() -> void:
 	no_ask = false
 
 
+func _t_sneak() -> void:
+	no_ask = true
+	var sec := _find("security"); var gd := _find("guard"); var br := _find("broker")
+	var masks := func(p): return p.look.get_children().any(func(m): return m is MeshInstance3D and m.mesh is BoxMesh and (m.mesh as BoxMesh).size.x == 0.5)
+	_check(masks.call(sec) and masks.call(gd) and get_meta("looks")["guard"] == get_meta("looks")["security"], "two guards, dressed alike, both masked")
+	# pickpocketing: tap someone close
+	var pg: Dictionary = _guest_group()[0]; await _beside(pg)
+	force_pp = 1; _world_tap(cam.unproject_position(pg.body.position + Vector3(0, 0.8, 0))); await _secs(0.2)
+	_check(played.has("pickpocket") and not played.has("pp_caught") and sub.text.contains("wallet"), "tap a guest beside you: a hand in their pocket (just a wallet)")
+	force_pp = 0; _world_tap(cam.unproject_position(pg.body.position + Vector3(0, 0.8, 0))); await _secs(0.5)
+	_check(played.has("pp_caught") and played.has(_vk(pg) + "_x_thief") and hunting and pg.pic.doubt == 3, "caught: 도둑이야! and security comes for you")
+	await _fresh(); sec = _find("security")
+	# lift the head of security's keycard
+	await _beside(sec); force_pp = 1; _world_tap(cam.unproject_position(sec.body.position + Vector3(0, 0.8, 0))); await _secs(0.2)
+	_check("card" in inv and played.has("pp_card"), "lift the head of security's keycard")
+	# the staff door: locked without it, open with it
+	inv.erase("card"); await _put(ST_DOOR + Vector3(-0.8, 0, 0)); await _secs(0.3)
+	_check(not in_staff and sub.text.contains("Locked"), "the staff door: locked, a card reader")
+	inv.append("card"); await _put(ST_DOOR + Vector3(0.6, 0, 0)); await _put(ST_DOOR + Vector3(-0.8, 0, 0)); await _secs(0.3)
+	_check(in_staff and player.position.distance_to(ST) < 8.0, "with the keycard: through, into the staff corridor")
+	await _shot("g16_corridor")
+	# Choi's break: he goes into his room; walk in on him as yourself and he shoots
+	no_breaks = false; clock = BREAKS[0][0] + 0.5
+	for i in 300:
+		await _secs(0.1)
+		if br.inside: break
+	_check(br.inside and br.away, "at his set time Choi goes into his room")
+	await _put(ST + Vector3(-6.7, 0, 0))
+	for i in 60:
+		await _secs(0.1)
+		if done and end_ui.visible: break
+	_check(came_back_way and killed and played.has("broker_deal_bad"), "in through the back as yourself: 당신, 누구야? and he shoots you")
+	await _fresh(); br = _find("broker"); gd = _find("guard"); sec = _find("security")
+	# the restroom: the guard comes in; knock him out, take his jacket and mask
+	await _put(RR_DOOR + Vector3(-0.6, 0, 0)); await _put(RR_DOOR + Vector3(0.7, 0, 0)); await _secs(0.3)
+	_check(in_rest, "the restroom door: in, out of sight")
+	var hg: Dictionary = _guest_group()[0]; hg.pic.doubt = 2; hg.pic.told = ["from"]
+	guard_t = 0.0
+	for i in 300:
+		await _secs(0.1)
+		if gd.get("trip", "") == "in": break
+	_check(gd.trip == "in" and gd.body.position.distance_to(RR) < 4.0, "the guard comes in")
+	guard_t = 60.0   # (and stays a while: the test's clock is fast)
+	await _put(gd.body.position + Vector3(0, 0, 1.0)); await _secs(0.1)
+	_world_tap(cam.unproject_position(gd.body.position + Vector3(0, 0.8, 0))); await _secs(0.2)
+	_check(disguised and gd.gone and played.has("knockout") and my_mask != null, "tap him: into a stall, out cold; his jacket and mask are yours (trip=%s %.1f m in_rest=%s you at %s)" % [gd.trip, player.position.distance_to(gd.body.position), in_rest, player.position])
+	_check(hg.pic.doubt == 0 and hg.pic.told.is_empty(), "and nobody knows you now (what they thought of you is gone)")
+	await _shot("g17_disguised")
+	# as a guard, in the back way: he lets you be; then the 3% pickpocket
+	no_breaks = false; clock = BREAKS[0][0] + 1.0   # (on his break, so he stays in there)
+	inv.append("card"); br.away = true; br.busy = true; br.inside = true; br.body.position = BR_SEAT
+	if br.slot >= 0: slots_taken.erase("%s:%d" % [br.spot, br.slot]); br.slot = -1
+	in_rest = false; await _put(ST + Vector3(0, 0, 0)); in_staff = true; await _put(ST + Vector3(-6.7, 0, 0)); await _secs(0.6)
+	_check(in_back and came_back_way and not killed, "in through the back as a guard: Choi pays you no mind")
+	_check(not asking.is_empty() == false and deal_step == -1, "(and no deal questions for a guard)")
+	await _put(br.body.position + Vector3(0, 0, 1.0)); force_pp = 1
+	_world_tap(cam.unproject_position(br.body.position + Vector3(0, 0.8, 0))); await _secs(0.3)
+	_check(has_drive and hand == "drive" and played.has("pp_drive"), "lift the drive off him (only 3% of the time; here, forced)")
+	has_drive = false; inv.erase("drive"); hand = ""; force_pp = 0
+	_world_tap(cam.unproject_position(br.body.position + Vector3(0, 0.8, 0)))
+	for i in 60:
+		await _secs(0.1)
+		if done and end_ui.visible: break
+	_check(killed, "caught with your hand in his pocket: he shoots you")
+	var n_ok := 0
+	force_pp = -1
+	for i in 400: n_ok += 1 if randf() < 0.03 else 0
+	_check(n_ok < 40, "(lifting the drive is about 3%%: %d of 400)" % n_ok)
+	no_ask = false
+
+
 func _fresh() -> void:   # a clean party: nobody in the middle of anything, everyone in their place, you in the middle of the room
 	hold = true; no_ask = false
 	await _wait_free()
@@ -786,6 +858,14 @@ func _fresh() -> void:   # a clean party: nobody in the middle of anything, ever
 	real = {}; real_stage = 0
 	_offer_end(); _ring_close(); bag_open = false; inv = ["gun"]; hand = ""; sips = 0; ammo = MAG; downed.clear(); _props()
 	armed = false; hits = 0; shot_dead = false; drunk = 0; force_hit = -1; _holster_hip(); hurt.color.a = 0.0
+	in_rest = false; in_staff = false; came_back_way = false; force_pp = -1; no_breaks = true; guard_t = 999.0
+	if disguised:
+		disguised = false; (body_mesh.get_child(0) as MeshInstance3D).material_override = _mat(Color(0.25, 0.5, 0.95))
+		if my_mask: my_mask.queue_free(); my_mask = null
+	var gd := _who_is("guard")
+	if gd: gd.gone = false; gd.trip = ""; gd.away = false; gd.body.rotation = Vector3.ZERO; gd.body.collision_layer = 8
+	if gd:
+		for m in gd.look.get_children(): m.visible = true
 	for g in placed: g.node.queue_free()
 	placed.clear()
 	if phone_open: _toggle_phone()

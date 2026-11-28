@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------- talking with you: their questions, your answers, your turn
 
 func _talk_target() -> Dictionary:   # who the Talk button would talk to
-	if not asking.is_empty() or back or done or escorting or in_back or killed: return {}
+	if not asking.is_empty() or back or done or escorting or _off_floor() or killed: return {}
 	var n := _nearest()
 	if n.is_empty() or not (n.id in ASKERS or n.role == "bartender") or n.leaving or n.coming or n.tell or n.following: return {}
 	return n

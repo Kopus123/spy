@@ -85,7 +85,7 @@ func _heat(dt: float) -> void:   # the more of the room doubts you, the closer s
 		if heat_stage >= 2 and sec.shadow:
 			sec.shadow = false; _handler("h_calm"); _send_back(sec)
 		heat_stage = st
-	if sec.shadow and not sec.busy and distract_t <= 0.0 and not in_back:   # he keeps a few steps off, watching you
+	if sec.shadow and not sec.busy and distract_t <= 0.0 and not _off_floor():   # he keeps a few steps off, watching you
 		var off: Vector3 = sec.body.position - player.position; off.y = 0
 		if off.length() < 0.1: off = Vector3(0, 0, -1)
 		var spot: Vector3 = player.position + off.normalized() * 3.0
@@ -115,8 +115,9 @@ func _armed_tick(dt: float) -> void:   # he shoots at you, about every second an
 	if not armed or done or killed: return
 	var sec := _find("security")
 	if sec.is_empty(): armed = false; return
-	if in_back:   # he won't follow you in: he waits outside the door
-		var w: Vector3 = DOOR_IN + Vector3(1.6, 0, 0); var g: Vector3 = w - sec.body.position; g.y = 0
+	if _off_floor():   # he won't follow you in: he waits outside the door
+		var w: Vector3 = (RR_DOOR + Vector3(-1.6, 0, 0)) if in_rest else ((ST_DOOR + Vector3(1.6, 0, 0)) if in_staff else DOOR_IN + Vector3(1.6, 0, 0))
+		var g: Vector3 = w - sec.body.position; g.y = 0
 		if g.length() > 0.5: sec.goto = w; sec.speed = HUNT; sec.coming = true; _walk(sec, dt); sec.coming = false
 		sec_fire_t = maxf(sec_fire_t, 1.0); return
 	var to: Vector3 = player.position - sec.body.position; to.y = 0
@@ -142,7 +143,7 @@ func _shot_dead() -> void:
 
 func _hunt(dt: float) -> void:   # security comes for you: get to the lift first
 	var sec := _find("security")
-	if not hunting or done or sec.is_empty() or sec.busy or distract_t > 0.0 or in_back or armed: return
+	if not hunting or done or sec.is_empty() or sec.busy or distract_t > 0.0 or _off_floor() or armed: return
 	var gap: Vector3 = player.position - sec.body.position; gap.y = 0
 	if hunt_wait > 0.0:   # a hand to his earpiece, eyes on you: go, now
 		hunt_wait -= dt; sec.body.velocity = Vector3.ZERO

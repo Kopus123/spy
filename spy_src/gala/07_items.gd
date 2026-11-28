@@ -169,6 +169,7 @@ func _item_text(it: String) -> String:
 		"drink": return "Wine (%d/%d)" % [sips, SIPS]
 		"gun": return "Gun (%d)" % ammo
 		"drive": return "USB"
+		"card": return "Keycard"
 	return it
 
 
@@ -274,6 +275,53 @@ func _world_tap(pos: Vector2) -> void:   # a tap on the room: whoever you're off
 		if hand == "drink" or "drink" in inv: sub.text = "You've already got a glass"; sub_t = 1.5; return
 		sips = g.sips; g.node.queue_free(); placed.erase(g)
 		inv.append("drink"); hand = "drink"; _props(); _plg("You pick the glass back up."); return
+	var who := {}; var wd := 120.0
+	for p in people:   # someone close enough to reach
+		if p.gone or player.position.distance_to(p.body.position) > 1.6: continue
+		if _off_floor() and p.body.position.distance_to(player.position) > 1.6: continue
+		var sp := cam.unproject_position(p.body.position + Vector3(0, 0.8, 0))
+		if sp.distance_to(pos) < wd: wd = sp.distance_to(pos); who = p
+	if who.is_empty(): return
+	if in_rest and who.id == "guard": _knock_out(who); return
+	_pickpocket(who)
+
+
+func _facing_me(o: Dictionary, cone: float) -> bool:
+	var fwd := Vector3(-sin(o.body.rotation.y), 0, -cos(o.body.rotation.y))
+	var to: Vector3 = player.position - o.body.position; to.y = 0
+	return to.length() > 0.05 and fwd.dot(to.normalized()) > cone
+
+
+func _pickpocket(v: Dictionary) -> void:   # a hand in their pocket: it might work, or someone sees
+	if done or killed or not asking.is_empty() or back: return
+	var seen := _facing_me(v, 0.3)
+	for o in people:   # anyone nearby looking your way
+		if o == v or o.gone or o.body.position.distance_to(player.position) > 5.0: continue
+		if _facing_me(o, 0.5): seen = true
+	var ok := not seen and randf() > 0.25
+	if v.role == "broker": ok = randf() < 0.03   # the drive: he guards it closely
+	if force_pp >= 0: ok = force_pp == 1
+	played.append("pickpocket")
+	if ok:
+		match v.role:
+			"security":
+				if not ("card" in inv): inv.append("card"); sub.text = "You lift his keycard."; sub_t = 2.5; played.append("pp_card"); _plg("You lift the keycard from %s." % _desc(v))
+			"broker":
+				has_drive = true; inv.append("drive"); hand = "drive"; _props(); _handler("h_got"); played.append("pp_drive"); _plg("You lift the USB drive from Choi's pocket.")
+			_: sub.text = "Just a wallet. You slip it back."; sub_t = 2.0; _plg("Nothing worth taking in %s's pocket." % _desc(v))
+		return
+	# caught
+	played.append("pp_caught"); _plg("%s catches your hand in their pocket." % _desc(v))
+	var d: Vector3 = player.position - v.body.position; v.body.rotation.y = atan2(-d.x, -d.z)
+	var sec := _find("security")
+	if v.role == "broker" and in_back: ask_busy = true; await _line(v, "deal_bad"); _killed(v); return
+	if v.role == "security": _caught(v); return
+	if v.id in ASKERS or v.role == "bartender": _line(v, "x_thief")
+	for o in people:   # everyone who heard: alarmed
+		if not o.gone and o.id in ASKERS and o.body.position.distance_to(v.body.position) < 6.0: _doubt(o, 3); o.glance = 4.0
+	if sec and not hunting and not armed and not escorting:   # security comes for you
+		hunting = true; hunted = true; hunt_wait = 0.8; sec.shadow = false; sec.timer = INF
+		if sec.slot >= 0: slots_taken.erase("%s:%d" % [sec.spot, sec.slot]); sec.slot = -1
 
 
 func _on_button(pos: Vector2) -> bool:   # is that spot on one of the buttons? (then it isn't a tap on the room)

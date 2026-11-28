@@ -123,6 +123,10 @@
   "assistant",
   "네? 에릭 신 씨는 벌써 오셨는데요..."
  ],
+ "gala/assistant_x_thief": [
+  "assistant",
+  "도둑이야!"
+ ],
  "gala/bartender_x_again": [
   "bartender",
   "네? 다시 한 번요?"
@@ -142,6 +146,10 @@
  "gala/bartender_x_huh3": [
   "bartender",
   "무슨 말씀이세요?"
+ ],
+ "gala/bartender_x_thief": [
+  "bartender",
+  "도둑이야!"
  ],
  "gala/broker_appt_asst": [
   "broker",
@@ -179,6 +187,10 @@
   "broker",
   "얼마 생각하세요?"
  ],
+ "gala/broker_x_thief": [
+  "broker",
+  "도둑이야!"
+ ],
  "gala/buyer_b_self": [
   "buyer",
   "안녕하세요. 에릭 신입니다. 최 사장님하고 약속 있어요."
@@ -195,6 +207,10 @@
   "g1",
   "저 분, 에릭 신이래요."
  ],
+ "gala/g1_x_thief": [
+  "g1",
+  "도둑이야!"
+ ],
  "gala/g2_appt_huh": [
   "g2",
   "네? 최 사장님이요?"
@@ -206,6 +222,10 @@
  "gala/g2_g_name": [
   "g2",
   "저 분, 에릭 신이래요."
+ ],
+ "gala/g2_x_thief": [
+  "g2",
+  "도둑이야!"
  ],
  "gala/g3_appt_huh": [
   "g3",
@@ -219,6 +239,10 @@
   "g3",
   "저 분, 에릭 신이래요."
  ],
+ "gala/g3_x_thief": [
+  "g3",
+  "도둑이야!"
+ ],
  "gala/g4_appt_huh": [
   "g4",
   "네? 최 사장님이요?"
@@ -230,6 +254,10 @@
  "gala/g4_g_name": [
   "g4",
   "저 분, 에릭 신이래요."
+ ],
+ "gala/g4_x_thief": [
+  "g4",
+  "도둑이야!"
  ],
  "gala/g5_appt_huh": [
   "g5",
@@ -243,6 +271,10 @@
   "g5",
   "저 분, 에릭 신이래요."
  ],
+ "gala/g5_x_thief": [
+  "g5",
+  "도둑이야!"
+ ],
  "gala/g6_appt_huh": [
   "g6",
   "네? 최 사장님이요?"
@@ -254,6 +286,10 @@
  "gala/g6_g_name": [
   "g6",
   "저 분, 에릭 신이래요."
+ ],
+ "gala/g6_x_thief": [
+  "g6",
+  "도둑이야!"
  ],
  "gala/h_blown": [
   "handler",
@@ -318,6 +354,10 @@
  "gala/host_real_huh": [
   "host",
   "네? 에릭 신 씨는 벌써 오셨는데요..."
+ ],
+ "gala/host_x_thief": [
+  "host",
+  "도둑이야!"
  ],
  "gala/security_x_freeze": [
   "security",

@@ -43,6 +43,7 @@ func _physics_process(dt: float) -> void:
 			if _at(p) and not p.coming and not p.errand and not p.tell and not p.following and not p.shadow and not p.away and not p.usher and not ((hunting or armed) and p.role == "security") and not (distract_t > 0.0 and p.role == "security"): _walk(p, dt)
 	_doubters(dt)
 	_gate_tick(dt)
+	_guard_tick(dt)
 	_real_tick(dt)
 	_waiter(dt)
 	_distract(dt)
@@ -108,7 +109,7 @@ func _process(dt: float) -> void:
 	lmat.emission_energy_multiplier = (1.4 + 1.2 * sin(clock * 6.0)) if (hunting or heat_stage >= 2) and not done else 0.6
 	if done: return
 	_doors(); _deal_tick()
-	if not in_back and not no_ask: _linger(dt)
+	if not _off_floor() and not no_ask and not disguised: _linger(dt)   # (nobody quizzes the staff)
 	if not asking.is_empty():
 		var who: Dictionary = asking
 		if player.position.distance_to(who.body.position) > 3.2: _ask_end("walked")      # walking off mid-question
