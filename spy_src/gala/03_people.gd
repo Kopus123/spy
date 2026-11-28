@@ -118,7 +118,7 @@ func _walk(p: Dictionary, dt: float) -> void:   # straight there, or veer round 
 		return
 	p.chk_t += dt
 	if p.chk_t >= 2.0:   # every couple of seconds: are they getting anywhere?
-		if p.chk_d - to.length() < 0.3 and (not p.coming or p.following):
+		if p.chk_d - to.length() < 0.3 and (not p.coming or p.following or p.away or p.usher):   # (anyone on an errand of their own gets unstuck too)
 			p.stuck += 1
 			if p.stuck >= 2 or to.length() < 1.5: b.position = dest; b.velocity = Vector3.ZERO; p.stuck = 0; return   # step in
 			p.veer = [1.5, -1.5].pick_random(); p.veer_t = 1.2   # try round the other way

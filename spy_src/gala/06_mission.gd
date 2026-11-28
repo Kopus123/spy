@@ -212,7 +212,42 @@ func _real_target() -> Dictionary:   # he asks for Choi's assistant, or failing 
 	return {}
 
 
+func _splash(r: Dictionary) -> void:   # wine all over him: "아, 이게 뭐야!", and off to the restroom to clean up
+	if r.gone or r.get("clean", "") != "": return
+	r.clean = "go"; played.append("eric_splashed")
+	_line(r, "r_ugh")
+	_plg("The real Eric Shin, dripping wine, heads for the restroom.")
+
+
+func _real_clean(dt: float) -> void:   # to the restroom, a minute at the sink, back out; then on with his evening
+	var target := Vector3.ZERO
+	match real.clean:
+		"go": target = RR_DOOR
+		"walk_in": target = RR + Vector3(-0.2, 0, -1.9)
+		"walk_out": target = RR + Vector3(-2.6, 0, 0)
+		"in":
+			real.clean_t -= dt
+			if real.clean_t <= 0.0: real.clean = "walk_out"
+			return
+	var g: Vector3 = target - real.body.position; g.y = 0
+	if g.length() > 0.5: real.goto = target; real.speed = 1.8; real.coming = true; _walk(real, dt); real.coming = false; return
+	match real.clean:
+		"go": real.clean = "walk_in"; real.body.position = RR + Vector3(-2.6, 0, 0)
+		"walk_in": real.clean = "in"; real.clean_t = 60.0; real.body.velocity = Vector3.ZERO; real.body.rotation.y = 0.0
+		"walk_out": real.clean = ""; real.body.position = RR_DOOR
+
+
+func _knock_out_real() -> void:   # out cold in the other stall: he never makes it to the meeting
+	real.gone = true; real_out = true; real.clean = "out"
+	var b: CharacterBody3D = real.body
+	b.collision_layer = 0; b.position = RR + Vector3(2.2, 0.3, 2.6); b.rotation = Vector3(-PI / 2, -PI / 2, 0)
+	played.append("ko_real"); sub.text = "Into the other stall: the real Eric Shin won't be meeting anyone tonight."; sub_t = 3.0
+	_plg("You knock the real Eric Shin out in a stall.")
+
+
 func _real_walk(dt: float) -> void:
+	if real.gone: return
+	if real.get("clean", "") != "": _real_clean(dt); return
 	var t := _real_target()
 	if t.is_empty() or real.gone: return
 	var g: Vector3 = t.body.position - real.body.position; g.y = 0

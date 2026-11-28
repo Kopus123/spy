@@ -4,8 +4,11 @@ func _glass_mesh() -> CylinderMesh:
 	var cm := CylinderMesh.new(); cm.top_radius = 0.07; cm.bottom_radius = 0.04; cm.height = 0.2; return cm
 
 
-func _glass_mat() -> StandardMaterial3D:
-	var m := _mat(Color(0.75, 0.15, 0.25)); m.emission_enabled = true; m.emission = Color(0.5, 0.05, 0.12); m.emission_energy_multiplier = 0.5; return m
+func _glass_mat(full := true) -> StandardMaterial3D:   # red with wine in it; pale and see-through when it's empty
+	if glass_full == null:
+		glass_full = _mat(Color(0.75, 0.15, 0.25)); glass_full.emission_enabled = true; glass_full.emission = Color(0.5, 0.05, 0.12); glass_full.emission_energy_multiplier = 0.5
+		glass_empty = _mat(Color(0.85, 0.92, 0.97, 0.45)); glass_empty.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return glass_full if full else glass_empty
 
 
 func _throw(at := Vector3.INF) -> void:   # the glass flies ahead of you and smashes: everyone looks there, security goes to see
@@ -15,6 +18,15 @@ func _throw(at := Vector3.INF) -> void:   # the glass flies ahead of you and sma
 		var fwd := Vector3(-sin(body_mesh.rotation.y), 0, -cos(body_mesh.rotation.y))
 		at = player.position + fwd * 6.0
 	at.y = 0; at.x = clampf(at.x, -ROOM.x / 2 + 0.6, ROOM.x / 2 - 0.6); at.z = clampf(at.z, -ROOM.y / 2 + 0.6, ROOM.y / 2 - 0.6)
+	var hit := {}; var hd := INF   # the first person in its way
+	var a0: Vector3 = player.position; a0.y = 0; var seg: Vector3 = at - a0
+	for o in people:
+		if o.gone or seg.length() < 0.1: continue
+		var q: Vector3 = o.body.position; q.y = 0
+		var tt: float = clampf((q - a0).dot(seg) / seg.length_squared(), 0.0, 1.0)
+		if tt * seg.length() < 0.5: continue   # (not someone right on top of you)
+		if q.distance_to(a0 + seg * tt) < 0.7 and tt < hd: hd = tt; hit = o
+	if hit: at = Vector3(hit.body.position.x, 0, hit.body.position.z)
 	for o in people:   # anyone right beside you sees you do it
 		if o.gone or player.position.distance_to(o.body.position) > 2.5: continue
 		_doubt(o, 1); o.glance = 3.0
@@ -26,6 +38,9 @@ func _throw(at := Vector3.INF) -> void:   # the glass flies ahead of you and sma
 	await tw.finished
 	g.queue_free()
 	_smash(at)
+	if hit:
+		played.append("splash"); _plg("Your glass hits %s." % _desc(hit))
+		if hit == real: _splash(real)
 
 
 func _smash(at: Vector3) -> void:
@@ -153,6 +168,7 @@ func _shot_sound() -> AudioStreamWAV:   # a suppressed shot: a hard thump and a 
 
 func _props() -> void:   # what you're holding shows in your hand
 	glass_prop.visible = hand == "drink"; gun_prop.visible = hand == "gun"; drive_prop.visible = hand == "drive"
+	glass_prop.material_override = _glass_mat(sips > 0)
 	if hand_btn: hand_btn.text = _hand_text()
 
 
@@ -175,7 +191,7 @@ func _item_text(it: String) -> String:
 
 func _actions() -> Array:   # what you can do with what's in your hand: [label, action]; the first is the tap
 	match hand:
-		"drink": return [["Sip", "sip"], ["Put down", "put"], ["Drop", "drop"], ["Throw", "throw"], ["Offer", "offer"]]
+		"drink": return [["Sip", "sip"], ["Put down", "put"], ["Drop", "drop"], ["Throw", "throw"], ["Offer", "offer"]] + ([["Spill", "spill"]] if sips > 0 else [])
 		"gun": return [["Shoot", "shoot"]]
 	return []
 
@@ -202,6 +218,7 @@ func _act(a: String) -> void:
 		"drop": await _drop_glass()
 		"throw": await _throw()
 		"offer": _offer_start()
+		"spill": _offer_start("spill")
 		"shoot": _shoot()
 	_props()
 
@@ -215,7 +232,7 @@ func _put_down() -> void:   # on the nearest table if there's one in reach, or o
 		var q := Vector3(clampf(player.position.x, c.x - h.x + 0.1, c.x + h.x - 0.1), sf[2], clampf(player.position.z, c.z - h.y + 0.1, c.z + h.y - 0.1))
 		var d := Vector2(q.x - player.position.x, q.z - player.position.z).length()
 		if d < bd: bd = d; at = q
-	var g := MeshInstance3D.new(); g.mesh = _glass_mesh(); g.material_override = _glass_mat(); g.position = at + Vector3(0, 0.1, 0); add_child(g)
+	var g := MeshInstance3D.new(); g.mesh = _glass_mesh(); g.material_override = _glass_mat(sips > 0); g.position = at + Vector3(0, 0.1, 0); add_child(g)
 	placed.append({"node": g, "sips": sips})
 	inv.erase("drink"); hand = ""
 	_plg("You put your glass down %s." % ("on the floor" if at.y == 0.0 else "on the table"))
@@ -230,22 +247,31 @@ func _drop_glass() -> void:   # straight down from your hand, and it smashes
 	g.queue_free(); _smash(at)
 
 
-func _offer_start() -> void:   # rings under everyone close enough: tap the one to give it to
+func _offer_start(kind := "give") -> void:   # rings under everyone close enough: tap the one to give it to (or spill it on)
 	if hand != "drink": return
-	_offer_end()
+	_offer_end(); offer_kind = kind
 	for p in people:
 		if p.gone or p.away or player.position.distance_to(p.body.position) > 2.6: continue
 		var r := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 0.42; tm.outer_radius = 0.55; r.mesh = tm
 		var m := _mat(Color(0.4, 1.0, 0.5)); m.emission_enabled = true; m.emission = Color(0.3, 0.9, 0.4); r.material_override = m
 		r.position = p.body.position + Vector3(0, 0.05, 0); add_child(r); offer_rings.append([p, r])
 	if offer_rings.is_empty(): sub.text = "Nobody close enough to offer it to"; sub_t = 2.0; return
-	offer_mode = true; sub.text = "Tap who to give it to"; sub_t = 3.0
+	offer_mode = true; sub.text = "Tap who to spill it on" if offer_kind == "spill" else "Tap who to give it to"; sub_t = 3.0
 	_plg("OFFER: tap who to give it to: " + ", ".join(offer_rings.map(func(x): return _desc(x[0]))))
 
 
 func _offer_end() -> void:
 	for x in offer_rings: x[1].queue_free()
 	offer_rings.clear(); offer_mode = false
+
+
+func _spill_on(p: Dictionary) -> void:   # you step up and your wine goes all down them; the glass is empty
+	_offer_end()
+	if hand != "drink" or sips <= 0 or p.gone: return
+	var d: Vector3 = p.body.position - player.position; body_mesh.rotation.y = atan2(-d.x, -d.z)
+	sips = 0; _props(); played.append("spill"); p.glance = 3.0
+	sub.text = "You spill your wine all over them."; sub_t = 2.0; _plg("You spill your wine on %s." % _desc(p))
+	if p == real: _splash(real)
 
 
 func _give(p: Dictionary) -> void:   # they take your glass: 감사합니다
@@ -265,7 +291,8 @@ func _world_tap(pos: Vector2) -> void:   # a tap on the room: whoever you're off
 		for x in offer_rings:
 			var sp := cam.unproject_position(x[0].body.position + Vector3(0, 0.8, 0))
 			if sp.distance_to(pos) < bd: bd = sp.distance_to(pos); best = x[0]
-		if best: _give(best)
+		if best and offer_kind == "spill": _spill_on(best)
+		elif best: _give(best)
 		else: _offer_end()
 		return
 	for g in placed:
@@ -290,6 +317,7 @@ func _world_tap(pos: Vector2) -> void:   # a tap on the room: whoever you're off
 		if sp.distance_to(pos) < wd: wd = sp.distance_to(pos); who = p
 	if who.is_empty(): return
 	if in_rest and who.id == "guard": _knock_out(who); return
+	if in_rest and who == real: _knock_out_real(); return
 	_pickpocket(who)
 
 

@@ -4,7 +4,7 @@ extends "res://gala.gd"
 ## Every section but core starts from a clean party (_fresh), so one can't break the next.
 
 
-const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "exit"]
+const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "eric", "exit"]
 
 
 func _run_test() -> void:
@@ -31,6 +31,7 @@ func _run_test() -> void:
 			"mission": await _t_mission()
 			"danger": await _t_danger()
 			"sneak": await _t_sneak()
+			"eric": await _t_eric()
 			"exit": await _t_exit()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
@@ -536,7 +537,7 @@ func _t_items() -> void:
 	_check(not ring_open and sips == SIPS - 2, "then tap Sip on the ring with a finger (sips=%d ring=%s)" % [sips, ring_open])
 	sips = SIPS - 1
 	_ring_show()
-	_check(ring_open and ring_box.get_children().map(func(b): return b.text) == ["Sip", "Put down", "Drop", "Throw", "Offer"], "hold it: Sip · Put down · Drop · Throw · Offer")
+	_check(ring_open and ring_box.get_children().map(func(b): return b.text) == ["Sip", "Put down", "Drop", "Throw", "Offer", "Spill"], "hold it: Sip · Put down · Drop · Throw · Offer · Spill")
 	await _shot("g13_ring")
 	var sip_b: Button = ring_box.get_children()[0]; sip_b.pressed.emit(); await _secs(0.1)
 	_check(not ring_open and sips == SIPS - 2, "tap an option on the ring: it does it (Sip)")
@@ -859,6 +860,54 @@ func _t_sneak() -> void:
 	no_ask = false
 
 
+func _real_now() -> Dictionary:   # (tester) the real Eric Shin, here now, standing at a spot
+	no_real = false; clock = REAL_AT + 0.05; await _secs(0.2); no_real = true
+	return real
+
+
+func _t_eric() -> void:
+	no_ask = true
+	# throw: it hits whoever's in its path
+	var r: Dictionary = await _real_now()
+	await _put(Vector3(-4.5, 0, 6.0)); body_mesh.rotation.y = -PI / 2   # (facing along +x, an empty strip of floor by the lift)
+	r.body.position = Vector3(-1.0, 0, 6.0); r.body.velocity = Vector3.ZERO
+	inv.append("drink"); hand = "drink"; sips = SIPS; _props()
+	await _act("throw"); await _secs(0.3)
+	_check(played.has("splash") and played.has("eric_splashed") and played.has("buyer_r_ugh") and r.get("clean", "") != "", "throw your glass his way: it hits him on the way (3.5 m off): 아, 이게 뭐야!")
+	for i in 300:
+		await _secs(0.1)
+		if r.get("clean", "") == "in": break
+	_check(r.get("clean", "") == "in" and r.body.position.distance_to(RR) < 4.0 and not blown, "he goes to the restroom to clean up (and hasn't blown your cover) (clean=%s at %s)" % [r.clean, r.body.position])
+	# knock him out in there
+	await _put(RR_DOOR + Vector3(-0.6, 0, 0)); await _put(RR_DOOR + Vector3(0.7, 0, 0)); await _secs(0.3)
+	await _put(r.body.position + Vector3(0, 0, 1.0)); await _secs(0.1)
+	_world_tap(cam.unproject_position(r.body.position + Vector3(0, 0.8, 0))); await _secs(0.2)
+	_check(r.gone and real_out and played.has("ko_real"), "follow him in and tap him: out cold in a stall")
+	await _shot("g18_eric_out")
+	for i in 30: await _secs(0.2)
+	_check(not blown and real_stage == 2, "he never tells anyone who he is")
+	in_rest = false; await _put(Vector3(-6.0, 0, 6.6)); await _secs(0.3)
+	await _finish(); await _secs(0.3)
+	_check(end_text.text.contains("never made it to the meeting"), "the debrief: he never made it to the meeting")
+	await _fresh()
+	# spill: tap who, step up, and the glass is empty
+	r = await _real_now()
+	r.body.position = player.position + Vector3(1.0, 0, 0); r.body.velocity = Vector3.ZERO
+	inv.append("drink"); hand = "drink"; sips = 6; _props()
+	var full_mat := glass_prop.material_override
+	_ring_show()
+	_check(ring_box.get_children().any(func(b): return b.text == "Spill"), "the ring has Spill (while there's wine in the glass)")
+	_ring_close()
+	_act("spill"); await _secs(0.1)
+	_check(offer_mode and offer_kind == "spill" and offer_rings.any(func(x): return x[0] == r), "Spill: rings under the people close by")
+	_world_tap(cam.unproject_position(r.body.position + Vector3(0, 0.8, 0))); await _secs(0.3)
+	_check(played.has("spill") and sips == 0 and hand == "drink" and glass_prop.material_override != full_mat and r.get("clean", "") != "", "tap him: your wine all over him, and the glass is empty")
+	_ring_show()
+	_check(not ring_box.get_children().any(func(b): return b.text == "Spill"), "(an empty glass: nothing left to spill)")
+	_ring_close()
+	no_ask = false
+
+
 func _fresh() -> void:   # a clean party: nobody in the middle of anything, everyone in their place, you in the middle of the room
 	hold = true; no_ask = false
 	await _wait_free()
@@ -870,7 +919,7 @@ func _fresh() -> void:   # a clean party: nobody in the middle of anything, ever
 	real = {}; real_stage = 0
 	_offer_end(); _ring_close(); bag_open = false; inv = ["gun"]; hand = ""; sips = 0; ammo = MAG; downed.clear(); _props()
 	armed = false; hits = 0; shot_dead = false; drunk = 0; force_hit = -1; _holster_hip(); hurt.color.a = 0.0
-	in_rest = false; in_staff = false; came_back_way = false; force_pp = -1; no_breaks = true; guard_t = 999.0
+	in_rest = false; in_staff = false; came_back_way = false; force_pp = -1; no_breaks = true; guard_t = 999.0; real_out = false; door_lock = Vector3.INF
 	if disguised:
 		disguised = false; (body_mesh.get_child(0) as MeshInstance3D).material_override = _mat(Color(0.25, 0.5, 0.95))
 		if my_mask: my_mask.queue_free(); my_mask = null

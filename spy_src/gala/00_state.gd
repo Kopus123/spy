@@ -60,7 +60,8 @@ const LINES := {
 	"appt_huh": ["네? 최 사장님이요?", "Sorry? President Choi?"], "deal_hi": ["어서 오세요. 앉으세요.", "Welcome. Have a seat."],
 	"deal_ok": ["좋습니다. 여기 있습니다.", "Good. Here it is."],
 	"b_self": ["안녕하세요. 에릭 신입니다. 최 사장님하고 약속 있어요.", "Hello. I'm Eric Shin. I have an appointment with President Choi."],
-	"real_huh": ["네? 에릭 신 씨는 벌써 오셨는데요...", "Sorry? Eric Shin's already here..."], "deal_bad": ["당신, 누구야?", "Who the hell are you?"], "go_bye": ["저 이만 가 볼게요.", "I'll be off now."], "r_really": ["아, 그래요?", "Oh, really?"],
+	"real_huh": ["네? 에릭 신 씨는 벌써 오셨는데요...", "Sorry? Eric Shin's already here..."],
+	"r_ugh": ["아, 이게 뭐야!", "Ugh, what the—!"], "deal_bad": ["당신, 누구야?", "Who the hell are you?"], "go_bye": ["저 이만 가 볼게요.", "I'll be off now."], "r_really": ["아, 그래요?", "Oh, really?"],
 }
 const BACK := {   # your turn: what you can ask (you've heard each of these asked of you)
 	"b_name": {"k": "b_name", "chunks": [["성함이", ""], ["어떻게 되세요?", ""]]}, "b_job": {"k": "b_job", "chunks": [["무슨 일", ""], ["하세요?", ""]]},
@@ -218,6 +219,10 @@ var holding := false
 var hold_t := 0.0
 var placed: Array = []             # glasses you put down: {node, sips}
 var offer_mode := false
+var offer_kind := "give"           # give · spill: what tapping someone does
+var real_out := false              # the real Eric Shin, out cold in a stall
+var glass_full: StandardMaterial3D
+var glass_empty: StandardMaterial3D
 var offer_rings: Array = []        # [person, ring]
 var tap_at := Vector2.ZERO
 var tap_t := 0.0

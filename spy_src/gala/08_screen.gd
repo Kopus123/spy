@@ -157,7 +157,8 @@ func _finish(walked_out := false) -> void:   # into the lift: the debrief
 	elif has_drive: t += "MISSION DONE: you got the drive out.\n\n"
 	else: t += "Mission failed: no drive.\n\n"
 	if walked_out: t += "Escorted out.\n\n"
-	if real_stage >= 2: t += "The real Eric Shin showed up%s.\n\n" % (" and blew your cover" if blown else "")
+	if real_out: t += "The real Eric Shin never made it to the meeting.\n\n"
+	elif real_stage >= 2: t += "The real Eric Shin showed up%s.\n\n" % (" and blew your cover" if blown else "")
 	if disguised: t += "You went about in a guard's jacket and mask.\n\n"
 	if downed: t += "You took down: %s.\n\n" % ", ".join(downed.map(func(id): var q := _who_is(id); return ("the real Eric Shin" if q.role == "buyer" else ("a guard" if q.role == "guard" else "a guest")) if not ROLE_NAME.has(q.role) else ROLE_NAME[q.role][1]))
 	elif hunted: t += "You got out before security reached you.\n\n"
