@@ -138,12 +138,12 @@ func _side_rooms() -> void:   # the restroom and the staff corridor, and their d
 	var fl := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(w, d); fl.mesh = pm; fl.material_override = _mat(Color(0.85, 0.86, 0.88)); fl.position = c; add_child(fl)
 	var wc := Color(0.75, 0.78, 0.8)
 	_box(c + Vector3(0, 0, -d / 2), Vector3(w, 1.6, 0.3), wc); _box(c + Vector3(0, 0, d / 2), Vector3(w, 1.6, 0.3), wc)
-	_box(c + Vector3(-w / 2, 0, 0), Vector3(0.3, 1.6, d), wc); _box(c + Vector3(w / 2, 0, -2.0), Vector3(0.3, 1.6, 2.0), wc); _box(c + Vector3(w / 2, 0, 2.0), Vector3(0.3, 1.6, 2.0), wc)
-	_box(c + Vector3(w / 2 + 0.05, 0, 0), Vector3(0.2, 1.9, 2.0), Color(0.55, 0.55, 0.6), false)
-	for z in [0.6, 2.0]:   # stall walls and doors
-		_box(c + Vector3(-2.0, 0, z - 0.7), Vector3(2.4, 1.5, 0.08), Color(0.5, 0.55, 0.6))
-	_box(c + Vector3(-0.8, 0, 1.3), Vector3(0.08, 1.5, 1.3), Color(0.45, 0.5, 0.55)); _box(c + Vector3(-0.8, 0, 2.7), Vector3(0.08, 1.5, 0.5), Color(0.45, 0.5, 0.55))
-	_box(c + Vector3(-1.0, 0, -2.6), Vector3(3.0, 0.9, 0.6), Color(0.9, 0.9, 0.92)); _glow(c + Vector3(-1.0, 1.3, -2.85), Vector3(2.6, 0.9, 0.04), Color(0.6, 0.8, 0.95))   # sink, mirror
+	_box(c + Vector3(w / 2, 0, 0), Vector3(0.3, 1.6, d), wc); _box(c + Vector3(-w / 2, 0, -2.0), Vector3(0.3, 1.6, 2.0), wc); _box(c + Vector3(-w / 2, 0, 2.0), Vector3(0.3, 1.6, 2.0), wc)
+	_box(c + Vector3(-w / 2 - 0.05, 0, 0), Vector3(0.2, 1.9, 2.0), Color(0.55, 0.55, 0.6), false)   # the door: on the side you come in from
+	for z in [0.6, 2.0]:   # stall walls and doors, across the room from the door
+		_box(c + Vector3(2.0, 0, z - 0.7), Vector3(2.4, 1.5, 0.08), Color(0.5, 0.55, 0.6))
+	_box(c + Vector3(0.8, 0, 1.3), Vector3(0.08, 1.5, 1.3), Color(0.45, 0.5, 0.55)); _box(c + Vector3(0.8, 0, 2.7), Vector3(0.08, 1.5, 0.5), Color(0.45, 0.5, 0.55))
+	_box(c + Vector3(1.0, 0, -2.6), Vector3(3.0, 0.9, 0.6), Color(0.9, 0.9, 0.92)); _glow(c + Vector3(1.0, 1.3, -2.85), Vector3(2.6, 0.9, 0.04), Color(0.6, 0.8, 0.95))   # sink, mirror
 	var lt := OmniLight3D.new(); lt.position = c + Vector3(0, 2.6, 0); lt.light_energy = 1.6; lt.omni_range = 7.0; add_child(lt)
 	# the staff corridor: long, grey, strip lights; a door at each end
 	var sw := 14.0; var sd := 3.0; var s := ST
@@ -153,7 +153,7 @@ func _side_rooms() -> void:   # the restroom and the staff corridor, and their d
 	_box(s + Vector3(sw / 2 + 0.05, 0, 0), Vector3(0.2, 1.9, 1.6), Color(0.3, 0.3, 0.33), false); _box(s + Vector3(-sw / 2 - 0.05, 0, 0), Vector3(0.2, 1.9, 1.6), Color(0.35, 0.22, 0.14), false)
 	for i in 4: _glow(s + Vector3(-5.0 + i * 3.3, 1.7, 0), Vector3(1.4, 0.04, 0.2), Color(0.9, 0.95, 1.0))
 	var sl := _sign("최 사장님 · 방 →", 36, s + Vector3(-5.0, 2.0, -1.2), self); sl.modulate = Color(1, 0.85, 0.4)
-	_box(BR + Vector3(-4.9, 0, 2.6), Vector3(0.2, 1.9, 1.3), Color(0.3, 0.3, 0.33), false)              # the back room's back door
+	_box(BR + Vector3(5.05, 0, -2.5), Vector3(0.2, 1.9, 1.2), Color(0.3, 0.3, 0.33), false)             # the back room's back door
 
 
 func _waiter(dt: float) -> void:   # he brings food round: to you if you're in, else between the sofas and the sideboard

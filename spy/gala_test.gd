@@ -421,6 +421,7 @@ func _t_core() -> void:
 
 
 func _t_chat() -> void:
+	no_ask = true   # (only the person you tap)
 	# Talk while they're chatting: they finish, then turn to you
 	hold = true
 	for p in people: p.busy = false
@@ -811,15 +812,16 @@ func _t_sneak() -> void:
 	await _fresh(); br = _find("broker"); gd = _find("guard"); sec = _find("security")
 	# the restroom: the guard comes in; knock him out, take his jacket and mask
 	await _put(RR_DOOR + Vector3(-0.6, 0, 0)); await _put(RR_DOOR + Vector3(0.7, 0, 0)); await _secs(0.3)
-	_check(in_rest, "the restroom door: in, out of sight")
-	await _put(RR + Vector3(3.2, 0, 0)); await _secs(0.3)
-	_check(in_rest, "and pushing on into the door you just came through doesn't bounce you straight back out")
+	_check(in_rest and player.position.x < RR.x - 1.5 and body_mesh.rotation.y < 0.0, "the restroom door: in, out of sight, facing on into the room (the door's behind you)")
+	var r0 := player.position.x
+	joy_vec = Vector2(1, 0); await _secs(0.5); joy_vec = Vector2.ZERO
+	_check(in_rest and player.position.x > r0 + 0.5, "keep pushing the way you came in: you walk on toward the stalls, not back out")
 	var hg: Dictionary = _guest_group()[0]; hg.pic.doubt = 2; hg.pic.told = ["from"]
 	guard_t = 0.0
 	for i in 300:
 		await _secs(0.1)
 		if gd.get("trip", "") == "in": break
-	_check(gd.trip == "in" and gd.body.position.distance_to(RR + Vector3(-1.0, 0, -1.9)) < 0.8 and played.size() > 0, "the guard walks in, over to the sink")
+	_check(gd.trip == "in" and gd.body.position.distance_to(RR + Vector3(1.0, 0, -1.9)) < 0.8 and played.size() > 0, "the guard walks in, over to the sink")
 	guard_t = 60.0   # (and stays a while: the test's clock is fast)
 	await _put(gd.body.position + Vector3(0, 0, 1.0)); await _secs(0.1)
 	_world_tap(cam.unproject_position(gd.body.position + Vector3(0, 0.8, 0))); await _secs(0.2)

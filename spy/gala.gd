@@ -548,12 +548,12 @@ func _side_rooms() -> void:   # the restroom and the staff corridor, and their d
 	var fl := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(w, d); fl.mesh = pm; fl.material_override = _mat(Color(0.85, 0.86, 0.88)); fl.position = c; add_child(fl)
 	var wc := Color(0.75, 0.78, 0.8)
 	_box(c + Vector3(0, 0, -d / 2), Vector3(w, 1.6, 0.3), wc); _box(c + Vector3(0, 0, d / 2), Vector3(w, 1.6, 0.3), wc)
-	_box(c + Vector3(-w / 2, 0, 0), Vector3(0.3, 1.6, d), wc); _box(c + Vector3(w / 2, 0, -2.0), Vector3(0.3, 1.6, 2.0), wc); _box(c + Vector3(w / 2, 0, 2.0), Vector3(0.3, 1.6, 2.0), wc)
-	_box(c + Vector3(w / 2 + 0.05, 0, 0), Vector3(0.2, 1.9, 2.0), Color(0.55, 0.55, 0.6), false)
-	for z in [0.6, 2.0]:   # stall walls and doors
-		_box(c + Vector3(-2.0, 0, z - 0.7), Vector3(2.4, 1.5, 0.08), Color(0.5, 0.55, 0.6))
-	_box(c + Vector3(-0.8, 0, 1.3), Vector3(0.08, 1.5, 1.3), Color(0.45, 0.5, 0.55)); _box(c + Vector3(-0.8, 0, 2.7), Vector3(0.08, 1.5, 0.5), Color(0.45, 0.5, 0.55))
-	_box(c + Vector3(-1.0, 0, -2.6), Vector3(3.0, 0.9, 0.6), Color(0.9, 0.9, 0.92)); _glow(c + Vector3(-1.0, 1.3, -2.85), Vector3(2.6, 0.9, 0.04), Color(0.6, 0.8, 0.95))   # sink, mirror
+	_box(c + Vector3(w / 2, 0, 0), Vector3(0.3, 1.6, d), wc); _box(c + Vector3(-w / 2, 0, -2.0), Vector3(0.3, 1.6, 2.0), wc); _box(c + Vector3(-w / 2, 0, 2.0), Vector3(0.3, 1.6, 2.0), wc)
+	_box(c + Vector3(-w / 2 - 0.05, 0, 0), Vector3(0.2, 1.9, 2.0), Color(0.55, 0.55, 0.6), false)   # the door: on the side you come in from
+	for z in [0.6, 2.0]:   # stall walls and doors, across the room from the door
+		_box(c + Vector3(2.0, 0, z - 0.7), Vector3(2.4, 1.5, 0.08), Color(0.5, 0.55, 0.6))
+	_box(c + Vector3(0.8, 0, 1.3), Vector3(0.08, 1.5, 1.3), Color(0.45, 0.5, 0.55)); _box(c + Vector3(0.8, 0, 2.7), Vector3(0.08, 1.5, 0.5), Color(0.45, 0.5, 0.55))
+	_box(c + Vector3(1.0, 0, -2.6), Vector3(3.0, 0.9, 0.6), Color(0.9, 0.9, 0.92)); _glow(c + Vector3(1.0, 1.3, -2.85), Vector3(2.6, 0.9, 0.04), Color(0.6, 0.8, 0.95))   # sink, mirror
 	var lt := OmniLight3D.new(); lt.position = c + Vector3(0, 2.6, 0); lt.light_energy = 1.6; lt.omni_range = 7.0; add_child(lt)
 	# the staff corridor: long, grey, strip lights; a door at each end
 	var sw := 14.0; var sd := 3.0; var s := ST
@@ -563,7 +563,7 @@ func _side_rooms() -> void:   # the restroom and the staff corridor, and their d
 	_box(s + Vector3(sw / 2 + 0.05, 0, 0), Vector3(0.2, 1.9, 1.6), Color(0.3, 0.3, 0.33), false); _box(s + Vector3(-sw / 2 - 0.05, 0, 0), Vector3(0.2, 1.9, 1.6), Color(0.35, 0.22, 0.14), false)
 	for i in 4: _glow(s + Vector3(-5.0 + i * 3.3, 1.7, 0), Vector3(1.4, 0.04, 0.2), Color(0.9, 0.95, 1.0))
 	var sl := _sign("최 사장님 · 방 →", 36, s + Vector3(-5.0, 2.0, -1.2), self); sl.modulate = Color(1, 0.85, 0.4)
-	_box(BR + Vector3(-4.9, 0, 2.6), Vector3(0.2, 1.9, 1.3), Color(0.3, 0.3, 0.33), false)              # the back room's back door
+	_box(BR + Vector3(5.05, 0, -2.5), Vector3(0.2, 1.9, 1.2), Color(0.3, 0.3, 0.33), false)             # the back room's back door
 
 
 func _waiter(dt: float) -> void:   # he brings food round: to you if you're in, else between the sofas and the sideboard
@@ -1540,15 +1540,15 @@ func _guard_tick(dt: float) -> void:   # now and then the guard goes to the rest
 		"going":
 			var g: Vector3 = RR_DOOR - gd.body.position; g.y = 0
 			if g.length() > 0.6: gd.goto = RR_DOOR; gd.speed = 1.6; gd.coming = true; _walk(gd, dt); gd.coming = false
-			else: gd.trip = "walk_in"; gd.body.position = RR + Vector3(2.6, 0, 0); _plg("%s goes into the restroom." % _desc(gd))
+			else: gd.trip = "walk_in"; gd.body.position = RR + Vector3(-2.6, 0, 0); _plg("%s goes into the restroom." % _desc(gd))
 		"walk_in":   # through the door and over to the sink
-			var sink := RR + Vector3(-1.0, 0, -1.9); var g2: Vector3 = sink - gd.body.position; g2.y = 0
+			var sink := RR + Vector3(1.0, 0, -1.9); var g2: Vector3 = sink - gd.body.position; g2.y = 0
 			if g2.length() > 0.4: gd.goto = sink; gd.speed = 1.4; gd.coming = true; _walk(gd, dt); gd.coming = false
 			else: gd.trip = "in"; gd.body.velocity = Vector3.ZERO; gd.body.rotation.y = 0.0; guard_t = 15.0
 		"in":
 			if guard_t <= 0.0: gd.trip = "walk_out"   # done: back to the door
 		"walk_out":
-			var dr := RR + Vector3(2.6, 0, 0); var g3: Vector3 = dr - gd.body.position; g3.y = 0
+			var dr := RR + Vector3(-2.6, 0, 0); var g3: Vector3 = dr - gd.body.position; g3.y = 0
 			if g3.length() > 0.4: gd.goto = dr; gd.speed = 1.4; gd.coming = true; _walk(gd, dt); gd.coming = false
 			else: gd.trip = ""; gd.away = false; gd.busy = false; gd.body.position = RR_DOOR; _send_back(gd); guard_t = randf_range(70.0, 100.0)
 
@@ -1556,7 +1556,7 @@ func _guard_tick(dt: float) -> void:   # now and then the guard goes to the rest
 func _knock_out(gd: Dictionary) -> void:   # in a stall, out cold: his jacket and mask are yours, and nobody knows you now
 	gd.gone = true; gd.trip = "out"
 	var b: CharacterBody3D = gd.body
-	b.collision_layer = 0; b.position = RR + Vector3(-2.2, 0.3, 1.3); b.rotation = Vector3(-PI / 2, PI / 2, 0)
+	b.collision_layer = 0; b.position = RR + Vector3(2.2, 0.3, 1.3); b.rotation = Vector3(-PI / 2, -PI / 2, 0)
 	for m in gd.look.get_children():   # (his mask goes with you)
 		if m is MeshInstance3D and m.mesh is BoxMesh and (m.mesh as BoxMesh).size.x == 0.5: m.visible = false
 	disguised = true
@@ -1615,8 +1615,8 @@ func _doors() -> void:   # walk into the door: from one room to the other
 			elif sub_t <= 0.0: sub.text = "Locked: a card reader"; sub_t = 1.5
 	elif in_back:
 		if p.x > BR.x + 4.6 and absf(p.z - BR.z) < 1.1: _through(false)
-		elif p.x < BR.x - 4.35 and absf(p.z - 2.6) < 0.9: _go_room("staff", true)
-	elif in_rest and p.x > RR.x + 3.1 and absf(p.z - RR.z) < 1.0: _go_room("party", false, RR_DOOR)
+		elif p.x > BR.x + 4.6 and absf(p.z - BR.z + 2.5) < 0.9: _go_room("staff", true)
+	elif in_rest and p.x < RR.x - 3.1 and absf(p.z - RR.z) < 1.0: _go_room("party", false, RR_DOOR)
 	elif in_staff:
 		if p.x > ST.x + 6.5: _go_room("party", false, ST_DOOR)
 		elif p.x < ST.x - 6.5: _go_room("back")
@@ -1626,10 +1626,10 @@ func _go_room(r: String, from_back := false, at := Vector3.ZERO) -> void:   # th
 	in_back = r == "back"; in_rest = r == "rest"; in_staff = r == "staff"
 	fade.color.a = 1.0; player.velocity = Vector3.ZERO
 	match r:
-		"rest": player.position = RR + Vector3(2.1, 0, 0); body_mesh.rotation.y = PI / 2
+		"rest": player.position = RR + Vector3(-2.1, 0, 0); body_mesh.rotation.y = -PI / 2   # walking on in, toward the stalls
 		"staff": player.position = ST + (Vector3(-5.6, 0, 0) if from_back else Vector3(5.6, 0, 0)); body_mesh.rotation.y = -PI / 2 if from_back else PI / 2
 		"back":
-			player.position = BR + Vector3(-3.7, 0, 2.6); body_mesh.rotation.y = -PI / 2; came_back_way = true
+			player.position = BR + Vector3(3.8, 0, -2.5); body_mesh.rotation.y = PI / 2; came_back_way = true
 		"party": player.position = at; body_mesh.rotation.y = PI / 2 if at.x > 0.0 else -PI / 2   # facing into the room
 	cam.position = player.position + CAM_OFF; door_lock = player.position
 	create_tween().tween_property(fade, "color:a", 0.0, 0.45)
