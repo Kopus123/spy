@@ -61,10 +61,17 @@ func _guard_tick(dt: float) -> void:   # now and then the guard goes to the rest
 		"going":
 			var g: Vector3 = RR_DOOR - gd.body.position; g.y = 0
 			if g.length() > 0.6: gd.goto = RR_DOOR; gd.speed = 1.6; gd.coming = true; _walk(gd, dt); gd.coming = false
-			else: gd.trip = "in"; gd.body.position = RR + Vector3(-1.0, 0, -1.9); gd.body.rotation.y = 0.0; guard_t = 15.0; _plg("%s goes into the restroom." % _desc(gd))
+			else: gd.trip = "walk_in"; gd.body.position = RR + Vector3(2.6, 0, 0); _plg("%s goes into the restroom." % _desc(gd))
+		"walk_in":   # through the door and over to the sink
+			var sink := RR + Vector3(-1.0, 0, -1.9); var g2: Vector3 = sink - gd.body.position; g2.y = 0
+			if g2.length() > 0.4: gd.goto = sink; gd.speed = 1.4; gd.coming = true; _walk(gd, dt); gd.coming = false
+			else: gd.trip = "in"; gd.body.velocity = Vector3.ZERO; gd.body.rotation.y = 0.0; guard_t = 15.0
 		"in":
-			if guard_t <= 0.0:   # out again
-				gd.trip = ""; gd.away = false; gd.busy = false; gd.body.position = RR_DOOR; _send_back(gd); guard_t = randf_range(70.0, 100.0)
+			if guard_t <= 0.0: gd.trip = "walk_out"   # done: back to the door
+		"walk_out":
+			var dr := RR + Vector3(2.6, 0, 0); var g3: Vector3 = dr - gd.body.position; g3.y = 0
+			if g3.length() > 0.4: gd.goto = dr; gd.speed = 1.4; gd.coming = true; _walk(gd, dt); gd.coming = false
+			else: gd.trip = ""; gd.away = false; gd.busy = false; gd.body.position = RR_DOOR; _send_back(gd); guard_t = randf_range(70.0, 100.0)
 
 
 func _knock_out(gd: Dictionary) -> void:   # in a stall, out cold: his jacket and mask are yours, and nobody knows you now
@@ -118,6 +125,9 @@ func _broker_tick(dt: float) -> void:   # Choi goes to his room: for your meetin
 func _doors() -> void:   # walk into the door: from one room to the other
 	if done or killed or escorting or not asking.is_empty() or back: return
 	var p := player.position
+	if door_lock != Vector3.INF:
+		if p.distance_to(door_lock) < 1.3: return   # (just came through: no bouncing straight back)
+		door_lock = Vector3.INF
 	if not _off_floor():
 		if door_open and p.x < -9.15 and absf(p.z - 2.5) < 0.9: _through(true)
 		elif p.x > 9.15 and absf(p.z - 4.6) < 0.9: _go_room("rest")
@@ -137,12 +147,12 @@ func _go_room(r: String, from_back := false, at := Vector3.ZERO) -> void:   # th
 	in_back = r == "back"; in_rest = r == "rest"; in_staff = r == "staff"
 	fade.color.a = 1.0; player.velocity = Vector3.ZERO
 	match r:
-		"rest": player.position = RR + Vector3(2.4, 0, 0); body_mesh.rotation.y = PI / 2
+		"rest": player.position = RR + Vector3(2.1, 0, 0); body_mesh.rotation.y = PI / 2
 		"staff": player.position = ST + (Vector3(-5.6, 0, 0) if from_back else Vector3(5.6, 0, 0)); body_mesh.rotation.y = -PI / 2 if from_back else PI / 2
 		"back":
 			player.position = BR + Vector3(-3.7, 0, 2.6); body_mesh.rotation.y = -PI / 2; came_back_way = true
-		"party": player.position = at; body_mesh.rotation.y = 0.0
-	cam.position = player.position + CAM_OFF
+		"party": player.position = at; body_mesh.rotation.y = PI / 2 if at.x > 0.0 else -PI / 2   # facing into the room
+	cam.position = player.position + CAM_OFF; door_lock = player.position
 	create_tween().tween_property(fade, "color:a", 0.0, 0.45)
 	_plg("You go through the door, into %s." % {"rest": "the restroom", "staff": "the staff corridor", "back": "Choi's room, by the back door", "party": "the party"}[r])
 	if r != "party":
@@ -165,7 +175,7 @@ func _through(going_in: bool) -> void:
 	player.velocity = Vector3.ZERO
 	player.position = BR_ENTRY if going_in else DOOR_IN + Vector3(0.8, 0, 0)
 	body_mesh.rotation.y = PI / 2 if going_in else -PI / 2
-	cam.position = player.position + CAM_OFF
+	cam.position = player.position + CAM_OFF; door_lock = player.position
 	create_tween().tween_property(fade, "color:a", 0.0, 0.45)
 	_plg("You go through the door, into %s" % ("the back room. The party's out of sight behind you." if going_in else "the party again."))
 	if going_in:

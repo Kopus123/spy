@@ -812,12 +812,14 @@ func _t_sneak() -> void:
 	# the restroom: the guard comes in; knock him out, take his jacket and mask
 	await _put(RR_DOOR + Vector3(-0.6, 0, 0)); await _put(RR_DOOR + Vector3(0.7, 0, 0)); await _secs(0.3)
 	_check(in_rest, "the restroom door: in, out of sight")
+	await _put(RR + Vector3(3.2, 0, 0)); await _secs(0.3)
+	_check(in_rest, "and pushing on into the door you just came through doesn't bounce you straight back out")
 	var hg: Dictionary = _guest_group()[0]; hg.pic.doubt = 2; hg.pic.told = ["from"]
 	guard_t = 0.0
 	for i in 300:
 		await _secs(0.1)
 		if gd.get("trip", "") == "in": break
-	_check(gd.trip == "in" and gd.body.position.distance_to(RR) < 4.0, "the guard comes in")
+	_check(gd.trip == "in" and gd.body.position.distance_to(RR + Vector3(-1.0, 0, -1.9)) < 0.8 and played.size() > 0, "the guard walks in, over to the sink")
 	guard_t = 60.0   # (and stays a while: the test's clock is fast)
 	await _put(gd.body.position + Vector3(0, 0, 1.0)); await _secs(0.1)
 	_world_tap(cam.unproject_position(gd.body.position + Vector3(0, 0.8, 0))); await _secs(0.2)
@@ -825,6 +827,7 @@ func _t_sneak() -> void:
 	_check(hg.pic.doubt == 0 and hg.pic.told.is_empty(), "and nobody knows you now (what they thought of you is gone)")
 	await _shot("g17_disguised")
 	# as a guard, in the back way: he lets you be; then the 3% pickpocket
+	await _put(RR + Vector3(0, 0, 0)); await _secs(0.1)
 	no_breaks = false; clock = BREAKS[0][0] + 1.0   # (on his break, so he stays in there)
 	inv.append("card"); br.away = true; br.busy = true; br.inside = true; br.body.position = BR_SEAT
 	if br.slot >= 0: slots_taken.erase("%s:%d" % [br.spot, br.slot]); br.slot = -1
@@ -844,6 +847,13 @@ func _t_sneak() -> void:
 	force_pp = -1
 	for i in 400: n_ok += 1 if randf() < 0.03 else 0
 	_check(n_ok < 40, "(lifting the drive is about 3%%: %d of 400)" % n_ok)
+	# or shoot him, and take it off his body
+	await _fresh(); br = _find("broker"); await _beside(br)
+	_bag_pick("gun"); var tb: Vector3 = br.body.position - player.position; body_mesh.rotation.y = atan2(-tb.x, -tb.z)
+	_drop(br); await _secs(0.5)
+	_world_tap(cam.unproject_position(br.body.position)); await _secs(0.2)
+	_check(has_drive and hand == "drive" and played.has("loot_drive"), "shoot Choi: walk up and take the drive off him")
+	br.gone = false; br.busy = false; br.body.rotation.x = 0.0; br.body.position.y = 0.0; br.body.collision_layer = 8; _send_back(br); downed.clear()
 	no_ask = false
 
 

@@ -258,6 +258,7 @@ const RR_DOOR := Vector3(8.6, 0, 4.6)      # in front of the restroom door (righ
 const ST_DOOR := Vector3(-8.6, 0, -4.5)    # in front of the staff door (left wall: a card reader)
 const BREAKS := [[60.0, 105.0], [150.0, 180.0]]   # when Choi steps into his room for a while
 var in_rest := false
+var door_lock := Vector3.INF       # where you came through: doors wait till you've walked away from it
 var in_staff := false
 var came_back_way := false         # you came into Choi's room through the staff corridor
 var disguised := false             # in the guard's jacket and mask: nobody knows you

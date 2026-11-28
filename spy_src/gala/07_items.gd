@@ -275,6 +275,13 @@ func _world_tap(pos: Vector2) -> void:   # a tap on the room: whoever you're off
 		if hand == "drink" or "drink" in inv: sub.text = "You've already got a glass"; sub_t = 1.5; return
 		sips = g.sips; g.node.queue_free(); placed.erase(g)
 		inv.append("drink"); hand = "drink"; _props(); _plg("You pick the glass back up."); return
+	if not has_drive:
+		for b in people:   # Choi, on the floor: the drive's in his jacket
+			if not (b.role == "broker" and b.gone and b.id in downed): continue
+			if player.position.distance_to(Vector3(b.body.position.x, 0, b.body.position.z)) > 1.8: continue
+			if cam.unproject_position(b.body.position).distance_to(pos) > 130.0: continue
+			has_drive = true; inv.append("drive"); hand = "drive"; _props(); _handler("h_got"); played.append("loot_drive")
+			sub.text = "You take the USB drive from his jacket."; sub_t = 2.5; _plg("You take the drive off Choi's body."); return
 	var who := {}; var wd := 120.0
 	for p in people:   # someone close enough to reach
 		if p.gone or player.position.distance_to(p.body.position) > 1.6: continue
