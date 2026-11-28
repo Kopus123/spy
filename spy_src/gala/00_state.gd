@@ -221,6 +221,13 @@ var placed: Array = []             # glasses you put down: {node, sips}
 var offer_mode := false
 var offer_kind := "give"           # give · spill: what tapping someone does
 var real_out := false              # the real Eric Shin, out cold in a stall
+var deal_now: Array = []           # tonight's deal: the broker's three questions and their answers
+var guest_ans := {}               # each guest's answers tonight: {gid: {"name": [index, Korean, English], …}}
+const NAMES_F := [["이민지", "Lee Min-ji"], ["한소희", "Han So-hee"], ["오수진", "Oh Su-jin"], ["김하은", "Kim Ha-eun"], ["정유나", "Jung Yu-na"]]
+const NAMES_M := [["박준호", "Park Jun-ho"], ["정우진", "Jung Woo-jin"], ["강태호", "Kang Tae-ho"], ["이도현", "Lee Do-hyun"], ["임지훈", "Lim Ji-hoon"]]
+const JOBS := [["의사예요.", "I'm a doctor."], ["변호사예요.", "I'm a lawyer."], ["IT 회사 다녀요.", "I work at an IT company."], ["디자이너예요.", "I'm a designer."], ["은행에서 일해요.", "I work at a bank."], ["기자예요.", "I'm a journalist."]]
+const FROM := [["대구에서 왔어요.", "I'm from Daegu."], ["서울 사람이에요.", "I'm from Seoul."], ["인천에서 왔어요.", "I'm from Incheon."], ["제주도에서 왔어요.", "I'm from Jeju."], ["대전에서 왔어요.", "I'm from Daejeon."], ["광주에서 왔어요.", "I'm from Gwangju."]]
+const HOSTS := [["대학교 친구예요.", "We're friends from university."], ["같이 일했어요.", "We worked together."], ["골프 친구예요.", "Golf buddies."], ["동생 친구예요.", "A friend of my younger sibling."], ["사업 파트너예요.", "Business partners."], ["옛날 이웃이에요.", "We used to be neighbours."]]
 var glass_full: StandardMaterial3D
 var glass_empty: StandardMaterial3D
 var offer_rings: Array = []        # [person, ring]

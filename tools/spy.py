@@ -67,7 +67,9 @@ def test(args):
     else: cmd = [GODOT, "--path", SPY, "res://gala_test.tscn", "--", "--test" + ("=" + which if which else "")]
     t0 = time.time()
     try: r = run(cmd, timeout=400, quiet=True); out = r.stdout + r.stderr
-    except subprocess.TimeoutExpired as e: out = (e.stdout or b"").decode("utf-8", "replace") + "\nTIMED OUT"
+    except subprocess.TimeoutExpired as e:
+        o = e.stdout or ""
+        out = (o.decode("utf-8", "replace") if isinstance(o, bytes) else o) + "\nTIMED OUT"
     (BUILD / "test_last.log").write_text(out, encoding="utf-8")
     keep = [l for l in out.splitlines() if l.startswith(("FAIL", "DONE", "== ", "TIMED")) or "SCRIPT ERROR" in l or "Parse Error" in l]
     print("\n".join(keep)); print("(%.0f s; full log: build/test_last.log)" % (time.time() - t0))

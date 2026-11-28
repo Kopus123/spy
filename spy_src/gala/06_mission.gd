@@ -300,7 +300,7 @@ func _deal_ask() -> void:
 	var br := _find("broker")
 	if br.is_empty() or done: return
 	deal_ask = true
-	_ask(br, [br], "", Cover.DEAL[deal_step].k, 0)
+	_ask(br, [br], "", deal_now[deal_step].k, 0)
 
 
 func _deal_answer(how: String) -> void:   # right, and he moves on; wrong, and you know too much to leave
@@ -308,7 +308,7 @@ func _deal_answer(how: String) -> void:   # right, and he moves on; wrong, and y
 	asking = {}; ask_ui.visible = false; deal_ask = false; ask_busy = true
 	if how == "good":
 		deal_step += 1
-		if deal_step < Cover.DEAL.size(): ask_busy = false; _deal_ask(); return
+		if deal_step < deal_now.size(): ask_busy = false; _deal_ask(); return
 		await _line(br, "deal_ok")
 		has_drive = true; inv.append("drive"); hand = "drive"; _props(); ask_busy = false; br.busy = true
 		_handler("h_got"); _plg("He slides a USB drive across the table. You have the drive.")

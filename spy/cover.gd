@@ -30,11 +30,39 @@ const FACTS := [   # pieces of who you are, not answers to set questions ("~" = 
 		"qs": [["한국에 처음 오셨어요?", "Is this your first time in Korea?"], ["한국 자주 오세요?", "Do you come to Korea often?"]],
 		"chunks": [["두 번", "twice"], ["왔습니다", "came"]]},
 ]
-const DEAL := [   # the deal, for the broker's check in the back room (not cover: things only the buyer would know)
-	{"k": "item", "ko": "USB요.", "en": "The USB.", "qs": [["뭐 찾으세요?", "What are you after?"]], "chunks": [["USB", "USB"], ["~요", "(polite)"]]},
-	{"k": "price", "ko": "오천만 원이요.", "en": "Fifty million won.", "qs": [["얼마 생각하세요?", "What price are you thinking?"]], "chunks": [["오천만 원", "50 million won"], ["~이요", "(polite)"]]},
-	{"k": "brought", "yn": true, "ko": "가져왔어요.", "en": "I brought it.", "qs": [["가져오셨어요?", "Did you bring it?"]], "chunks": [["가져왔어요", "brought (it)"]]},
-]
+# the deal, for the broker's check in the back room: what's on sale and the price change every party (it never makes it harder,
+# but you have to listen to the briefing); you always brought the money
+const ITEMS := [["usb", "USB", "USB", "the USB", "요"], ["hdd", "하드 드라이브", "hard drive", "the hard drive", "요"], ["phone", "휴대폰", "phone", "the phone", "이요"], ["docs", "서류", "documents", "the documents", "요"]]   # [audio key, Korean, English, "the …", polite ending]
+const PRICES := [["p3", "삼천만 원", "30 million won", "thirty million won"], ["p5", "오천만 원", "50 million won", "fifty million won"], ["p7", "칠천만 원", "70 million won", "seventy million won"], ["p10", "1억 원", "100 million won", "a hundred million won"]]
+const DEAL_FILE := "user://deal"
+const DEAL_FRESH := "user://deal_fresh"   # the car just briefed this one
+
+
+static func deal_pick() -> Array:   # a new deal: [item, price]
+	var d := [randi() % ITEMS.size(), randi() % PRICES.size()]
+	var f := FileAccess.open(DEAL_FILE, FileAccess.WRITE)
+	if f: f.store_string("%d,%d" % d)
+	return d
+
+
+static func deal_load() -> Array:   # tonight's deal, or a new one if there isn't one yet
+	if FileAccess.file_exists(DEAL_FILE):
+		var p := FileAccess.get_file_as_string(DEAL_FILE).split(",")
+		if p.size() == 2 and int(p[0]) < ITEMS.size() and int(p[1]) < PRICES.size(): return [int(p[0]), int(p[1])]
+	return deal_pick()
+
+
+static func deal_facts(d: Array) -> Array:   # the broker's three questions, with tonight's answers
+	var it: Array = ITEMS[d[0]]; var pr: Array = PRICES[d[1]]
+	return [
+		{"k": "item", "aud": "item_" + it[0], "ko": it[1] + it[4] + ".", "en": "The %s." % it[2], "qs": [["뭐 찾으세요?", "What are you after?"]], "chunks": [[it[1], it[2]], ["~" + it[4], "(polite)"]]},
+		{"k": "price", "aud": "price_" + pr[0], "ko": pr[1] + "이요.", "en": "%s." % pr[2].capitalize(), "qs": [["얼마 생각하세요?", "What price are you thinking?"]], "chunks": [[pr[1], pr[2]], ["~이요", "(polite)"]]},
+		{"k": "brought", "aud": "brought", "yn": true, "ko": "가져왔어요.", "en": "I brought it.", "qs": [["가져오셨어요?", "Did you bring it?"]], "chunks": [["가져왔어요", "brought (it)"]]},
+	]
+
+
+static func deal_subs(d: Array) -> Dictionary:   # what the handler says about it
+	return {"h_item_" + ITEMS[d[0]][0]: "If he asks what you're after: %s." % ITEMS[d[0]][3], "h_price_" + PRICES[d[1]][0]: "The price is %s." % PRICES[d[1]][3]}
 const APPT := ["최 사장님하고 약속 있어요.", "I have an appointment with President Choi."]
 const YN := {"k": "yn", "chunks": [["네", "yes"], ["아니요", "no"]]}   # always yours to add in front, or not
 const TITLES := [   # who you're there for, and what people call them: the words to listen for at the party
@@ -54,14 +82,15 @@ const SUBS := {   # what the handler says, as quiet subtitles
 	"h_t_broker": "The broker is Choi. His people call him...", "h_t_assistant": "His assistant is Yoon. He calls her...",
 	"h_t_security": "The head of security gets called...", "h_t_bartender": "And the bartender is the one behind the bar.",
 	"h_no": "No. It's this.", "h_noticed": "Fine in here. At the party, someone waiting would notice that.", "h_done": "We're here. Be Eric.",
-	"h_deal": "Now the deal. Choi, the broker, is selling a USB drive. You're the buyer.", "h_item": "If he asks what you're after: the USB.",
-	"h_price": "The price is fifty million won.", "h_brought": "And yes, you brought the money.",
+	"h_deal": "Now the deal. Choi, the broker, is selling. You're the buyer.", "h_brought": "And yes, you brought the money.",
 	"h_appt": "To get to him, tell his assistant, or the host, that you have an appointment with President Choi.",
 }
 const STYLE := "Confident. Short answers. Steer back to business."
 const SEEN_FILE := "user://cover_seen"
 
 var test := false
+var deal_now: Array = []           # tonight's deal (picked when you get in the car)
+var deal_said := {}
 var clips := {}
 var voice: AudioStreamPlayer
 var side: AudioStreamPlayer      # lines you play yourself (phone, pieces): the handler waits for them
@@ -105,13 +134,16 @@ var end_text: Label
 func _ready() -> void:
 	test = "--test" in OS.get_cmdline_user_args()
 	randomize()
+	var d := deal_pick(); deal_now = deal_facts(d); deal_said = deal_subs(d)
+	var ff := FileAccess.open(DEAL_FRESH, FileAccess.WRITE)
+	if ff: ff.store_string("1")
 	voice = AudioStreamPlayer.new(); add_child(voice)
 	side = AudioStreamPlayer.new(); add_child(side)
 	side.finished.connect(func(): voice.stream_paused = false)
 	var ids := ["h_intro", "h_name", "h_from", "h_job", "h_stay", "h_invited", "h_parents", "h_korean", "h_twice", "h_style", "h_dodge",
 		"h_phone", "h_practice", "h_good", "h_good2", "h_close", "h_no", "h_noticed", "h_done", "d_work", "d_secret", "d_well", "h_listen", "h_t_bartender",
 		"h_deal", "h_appt", "a_appt"]
-	for f in DEAL: ids += ["h_" + f.k, "a_" + f.k]
+	for f in deal_now: ids += ["h_" + f.aud, "a_" + f.aud]
 	for t in TITLES: ids += ["h_t_" + t[0], "k_t_" + t[0]]
 	for f in FACTS:
 		ids.append("a_" + f.k)
@@ -241,7 +273,7 @@ func _phone_screen(root: Control) -> void:   # your cover, all of it, with a Hea
 	var hd := _label(22); hd.text = "When you don't know: dodge"; hd.modulate = Color(1, 0.8, 0.4); box.add_child(hd)
 	for d in DODGES: box.add_child(_phone_line(d[0], d[1], d[2]))
 	var hl := _label(22); hl.text = "The deal: get the USB"; hl.modulate = Color(1, 0.8, 0.4); box.add_child(hl)
-	for f in DEAL: box.add_child(_phone_line("a_" + f.k, f.ko, f.en))
+	for f in deal_now: box.add_child(_phone_line("a_" + f.aud, f.ko, f.en))
 	box.add_child(_phone_line("a_appt", APPT[0], APPT[1]))
 	var ht := _label(22); ht.text = "Who to listen for"; ht.modulate = Color(1, 0.8, 0.4); box.add_child(ht)
 	for tt in TITLES: box.add_child(_phone_line("k_t_" + tt[0], tt[1], tt[2]))
@@ -282,6 +314,7 @@ func _talk_screen(root: Control) -> void:   # the rehearsal panel
 func _play(id: String) -> void:
 	voice.stream = clips[id]; voice.play()
 	if SUBS.has(id): sub.text = SUBS[id]
+	elif deal_said.has(id): sub.text = deal_said[id]
 
 
 func _aside(id: String) -> void:   # you play a line: the handler pauses mid-sentence and picks up after
@@ -366,11 +399,11 @@ func _brief(n: int) -> void:
 		if not await _speak(d[0], n): return
 	# the deal: what the broker will check, and how to reach him
 	if not await _speak("h_deal", n): return
-	_heading("The deal: get the USB")
-	for f in DEAL:
-		if not await _speak("h_" + f.k, n): return
+	_heading("The deal: get %s" % ITEMS[int(deal_load()[0])][3])
+	for f in deal_now:
+		if not await _speak("h_" + f.aud, n): return
 		_card(f.ko, f.en)
-		if not await _speak("a_" + f.k, n): return
+		if not await _speak("a_" + f.aud, n): return
 		await get_tree().create_timer(0.3).timeout
 	if not await _speak("h_appt", n): return
 	_card(APPT[0], APPT[1])

@@ -62,7 +62,7 @@ func _screen() -> void:
 	for f in Cover.FACTS:
 		var k := _label(22); k.text = "%s   %s" % [f.ko, f.en]; k.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; box.add_child(k)
 	var dl := _label(22); dl.text = "The deal: get the USB"; dl.modulate = Color(1, 0.8, 0.4); box.add_child(dl)
-	for f in Cover.DEAL + [{"ko": Cover.APPT[0], "en": Cover.APPT[1]}]:
+	for f in deal_now + [{"ko": Cover.APPT[0], "en": Cover.APPT[1]}]:
 		var k2 := _label(22); k2.text = "%s   %s" % [f.ko, f.en]; k2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; box.add_child(k2)
 	phone_ui.visible = false
 	leave_btn = _btn("Leave", 30, Vector2(170, 80)); leave_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -77,7 +77,7 @@ func _screen() -> void:
 	var es := ScrollContainer.new(); es.size_flags_vertical = Control.SIZE_EXPAND_FILL; es.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; eb.add_child(es)
 	end_text = _label(24); end_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; end_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	end_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL; es.add_child(end_text)
-	var again := _btn("Again", 30, Vector2(0, 80)); eb.add_child(again); again.pressed.connect(func(): get_tree().reload_current_scene()); again_btn = again
+	var again := _btn("Again", 30, Vector2(0, 80)); eb.add_child(again); again.pressed.connect(func(): Cover.deal_pick(); get_tree().reload_current_scene()); again_btn = again
 	var car := _btn("Back to the car", 24, Vector2(0, 64)); eb.add_child(car); car.pressed.connect(func(): get_tree().change_scene_to_file("res://cover.tscn"))
 	end_ui.visible = false
 
@@ -211,11 +211,13 @@ func _ask_screen(root: Control) -> void:   # answering someone: build it from yo
 func _en_map() -> void:   # every Korean line and piece, to its English
 	for l in LINES.values(): EN[l[0]] = l[1]
 	for l in REACT.values(): EN[l[0]] = l[1]
-	for f in Cover.FACTS + Cover.DEAL + [Cover.YN]:
+	for f in Cover.FACTS + deal_now + [Cover.YN]:
 		if f.has("ko"): EN[f.ko] = f.en
 		for q in f.get("qs", []): EN[q[0]] = q[1]
 		for c in f.chunks: EN[c[0].trim_prefix("~")] = c[1]
 	for k in EN_MORE: EN[k] = EN_MORE[k]
+	for g in guest_ans:
+		for q in guest_ans[g]: EN[guest_ans[g][q][1]] = guest_ans[g][q][2]
 	english = FileAccess.file_exists("user://english")
 
 

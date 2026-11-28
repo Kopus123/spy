@@ -11,6 +11,22 @@
   "me",
   "USB요."
  ],
+ "cover/a_item_docs": [
+  "me",
+  "서류요."
+ ],
+ "cover/a_item_hdd": [
+  "me",
+  "하드 드라이브요."
+ ],
+ "cover/a_item_phone": [
+  "me",
+  "휴대폰이요."
+ ],
+ "cover/a_item_usb": [
+  "me",
+  "USB요."
+ ],
  "cover/a_name": [
   "me",
   "에릭 신입니다."
@@ -18,6 +34,22 @@
  "cover/a_price": [
   "me",
   "오천만 원이요."
+ ],
+ "cover/a_price_p10": [
+  "me",
+  "1억 원이요."
+ ],
+ "cover/a_price_p3": [
+  "me",
+  "삼천만 원이요."
+ ],
+ "cover/a_price_p5": [
+  "me",
+  "오천만 원이요."
+ ],
+ "cover/a_price_p7": [
+  "me",
+  "칠천만 원이요."
  ],
  "cover/ask_b_appt": [
   "me",
@@ -37,7 +69,7 @@
  ],
  "cover/h_deal": [
   "handler",
-  "Now the deal. Choi, the broker, is selling a USB drive. You're the buyer."
+  "Now the deal. Choi, the broker, is selling. You're the buyer."
  ],
  "cover/h_done": [
   "handler",
@@ -51,9 +83,41 @@
   "handler",
   "If he asks what you're after: the USB."
  ],
+ "cover/h_item_docs": [
+  "handler",
+  "If he asks what you're after: the documents."
+ ],
+ "cover/h_item_hdd": [
+  "handler",
+  "If he asks what you're after: the hard drive."
+ ],
+ "cover/h_item_phone": [
+  "handler",
+  "If he asks what you're after: the phone."
+ ],
+ "cover/h_item_usb": [
+  "handler",
+  "If he asks what you're after: the USB."
+ ],
  "cover/h_price": [
   "handler",
   "The price is fifty million won."
+ ],
+ "cover/h_price_p10": [
+  "handler",
+  "The price is a hundred million won."
+ ],
+ "cover/h_price_p3": [
+  "handler",
+  "The price is thirty million won."
+ ],
+ "cover/h_price_p5": [
+  "handler",
+  "The price is fifty million won."
+ ],
+ "cover/h_price_p7": [
+  "handler",
+  "The price is seventy million won."
  ],
  "cover/h_style": [
   "handler",
@@ -87,6 +151,38 @@
   "me",
   "요"
  ],
+ "cover/t_item_docs_0": [
+  "me",
+  "서류"
+ ],
+ "cover/t_item_docs_1": [
+  "me",
+  "요"
+ ],
+ "cover/t_item_hdd_0": [
+  "me",
+  "하드 드라이브"
+ ],
+ "cover/t_item_hdd_1": [
+  "me",
+  "요"
+ ],
+ "cover/t_item_phone_0": [
+  "me",
+  "휴대폰"
+ ],
+ "cover/t_item_phone_1": [
+  "me",
+  "이요"
+ ],
+ "cover/t_item_usb_0": [
+  "me",
+  "USB"
+ ],
+ "cover/t_item_usb_1": [
+  "me",
+  "요"
+ ],
  "cover/t_name_0": [
   "me",
   "에릭 신"
@@ -96,6 +192,38 @@
   "오천만 원"
  ],
  "cover/t_price_1": [
+  "me",
+  "이요"
+ ],
+ "cover/t_price_p10_0": [
+  "me",
+  "1억 원"
+ ],
+ "cover/t_price_p10_1": [
+  "me",
+  "이요"
+ ],
+ "cover/t_price_p3_0": [
+  "me",
+  "삼천만 원"
+ ],
+ "cover/t_price_p3_1": [
+  "me",
+  "이요"
+ ],
+ "cover/t_price_p5_0": [
+  "me",
+  "오천만 원"
+ ],
+ "cover/t_price_p5_1": [
+  "me",
+  "이요"
+ ],
+ "cover/t_price_p7_0": [
+  "me",
+  "칠천만 원"
+ ],
+ "cover/t_price_p7_1": [
   "me",
   "이요"
  ],
@@ -199,6 +327,98 @@
   "buyer",
   "아, 이게 뭐야!"
  ],
+ "gala/g1_ans_from_0": [
+  "g1",
+  "대구에서 왔어요."
+ ],
+ "gala/g1_ans_from_1": [
+  "g1",
+  "서울 사람이에요."
+ ],
+ "gala/g1_ans_from_2": [
+  "g1",
+  "인천에서 왔어요."
+ ],
+ "gala/g1_ans_from_3": [
+  "g1",
+  "제주도에서 왔어요."
+ ],
+ "gala/g1_ans_from_4": [
+  "g1",
+  "대전에서 왔어요."
+ ],
+ "gala/g1_ans_from_5": [
+  "g1",
+  "광주에서 왔어요."
+ ],
+ "gala/g1_ans_host_0": [
+  "g1",
+  "대학교 친구예요."
+ ],
+ "gala/g1_ans_host_1": [
+  "g1",
+  "같이 일했어요."
+ ],
+ "gala/g1_ans_host_2": [
+  "g1",
+  "골프 친구예요."
+ ],
+ "gala/g1_ans_host_3": [
+  "g1",
+  "동생 친구예요."
+ ],
+ "gala/g1_ans_host_4": [
+  "g1",
+  "사업 파트너예요."
+ ],
+ "gala/g1_ans_host_5": [
+  "g1",
+  "옛날 이웃이에요."
+ ],
+ "gala/g1_ans_job_0": [
+  "g1",
+  "의사예요."
+ ],
+ "gala/g1_ans_job_1": [
+  "g1",
+  "변호사예요."
+ ],
+ "gala/g1_ans_job_2": [
+  "g1",
+  "IT 회사 다녀요."
+ ],
+ "gala/g1_ans_job_3": [
+  "g1",
+  "디자이너예요."
+ ],
+ "gala/g1_ans_job_4": [
+  "g1",
+  "은행에서 일해요."
+ ],
+ "gala/g1_ans_job_5": [
+  "g1",
+  "기자예요."
+ ],
+ "gala/g1_ans_name_0": [
+  "g1",
+  "이민지입니다."
+ ],
+ "gala/g1_ans_name_1": [
+  "g1",
+  "한소희입니다."
+ ],
+ "gala/g1_ans_name_2": [
+  "g1",
+  "오수진입니다."
+ ],
+ "gala/g1_ans_name_3": [
+  "g1",
+  "김하은입니다."
+ ],
+ "gala/g1_ans_name_4": [
+  "g1",
+  "정유나입니다."
+ ],
  "gala/g1_appt_huh": [
   "g1",
   "네? 최 사장님이요?"
@@ -214,6 +434,98 @@
  "gala/g1_x_thief": [
   "g1",
   "도둑이야!"
+ ],
+ "gala/g2_ans_from_0": [
+  "g2",
+  "대구에서 왔어요."
+ ],
+ "gala/g2_ans_from_1": [
+  "g2",
+  "서울 사람이에요."
+ ],
+ "gala/g2_ans_from_2": [
+  "g2",
+  "인천에서 왔어요."
+ ],
+ "gala/g2_ans_from_3": [
+  "g2",
+  "제주도에서 왔어요."
+ ],
+ "gala/g2_ans_from_4": [
+  "g2",
+  "대전에서 왔어요."
+ ],
+ "gala/g2_ans_from_5": [
+  "g2",
+  "광주에서 왔어요."
+ ],
+ "gala/g2_ans_host_0": [
+  "g2",
+  "대학교 친구예요."
+ ],
+ "gala/g2_ans_host_1": [
+  "g2",
+  "같이 일했어요."
+ ],
+ "gala/g2_ans_host_2": [
+  "g2",
+  "골프 친구예요."
+ ],
+ "gala/g2_ans_host_3": [
+  "g2",
+  "동생 친구예요."
+ ],
+ "gala/g2_ans_host_4": [
+  "g2",
+  "사업 파트너예요."
+ ],
+ "gala/g2_ans_host_5": [
+  "g2",
+  "옛날 이웃이에요."
+ ],
+ "gala/g2_ans_job_0": [
+  "g2",
+  "의사예요."
+ ],
+ "gala/g2_ans_job_1": [
+  "g2",
+  "변호사예요."
+ ],
+ "gala/g2_ans_job_2": [
+  "g2",
+  "IT 회사 다녀요."
+ ],
+ "gala/g2_ans_job_3": [
+  "g2",
+  "디자이너예요."
+ ],
+ "gala/g2_ans_job_4": [
+  "g2",
+  "은행에서 일해요."
+ ],
+ "gala/g2_ans_job_5": [
+  "g2",
+  "기자예요."
+ ],
+ "gala/g2_ans_name_0": [
+  "g2",
+  "박준호입니다."
+ ],
+ "gala/g2_ans_name_1": [
+  "g2",
+  "정우진입니다."
+ ],
+ "gala/g2_ans_name_2": [
+  "g2",
+  "강태호입니다."
+ ],
+ "gala/g2_ans_name_3": [
+  "g2",
+  "이도현입니다."
+ ],
+ "gala/g2_ans_name_4": [
+  "g2",
+  "임지훈입니다."
  ],
  "gala/g2_appt_huh": [
   "g2",
@@ -231,6 +543,98 @@
   "g2",
   "도둑이야!"
  ],
+ "gala/g3_ans_from_0": [
+  "g3",
+  "대구에서 왔어요."
+ ],
+ "gala/g3_ans_from_1": [
+  "g3",
+  "서울 사람이에요."
+ ],
+ "gala/g3_ans_from_2": [
+  "g3",
+  "인천에서 왔어요."
+ ],
+ "gala/g3_ans_from_3": [
+  "g3",
+  "제주도에서 왔어요."
+ ],
+ "gala/g3_ans_from_4": [
+  "g3",
+  "대전에서 왔어요."
+ ],
+ "gala/g3_ans_from_5": [
+  "g3",
+  "광주에서 왔어요."
+ ],
+ "gala/g3_ans_host_0": [
+  "g3",
+  "대학교 친구예요."
+ ],
+ "gala/g3_ans_host_1": [
+  "g3",
+  "같이 일했어요."
+ ],
+ "gala/g3_ans_host_2": [
+  "g3",
+  "골프 친구예요."
+ ],
+ "gala/g3_ans_host_3": [
+  "g3",
+  "동생 친구예요."
+ ],
+ "gala/g3_ans_host_4": [
+  "g3",
+  "사업 파트너예요."
+ ],
+ "gala/g3_ans_host_5": [
+  "g3",
+  "옛날 이웃이에요."
+ ],
+ "gala/g3_ans_job_0": [
+  "g3",
+  "의사예요."
+ ],
+ "gala/g3_ans_job_1": [
+  "g3",
+  "변호사예요."
+ ],
+ "gala/g3_ans_job_2": [
+  "g3",
+  "IT 회사 다녀요."
+ ],
+ "gala/g3_ans_job_3": [
+  "g3",
+  "디자이너예요."
+ ],
+ "gala/g3_ans_job_4": [
+  "g3",
+  "은행에서 일해요."
+ ],
+ "gala/g3_ans_job_5": [
+  "g3",
+  "기자예요."
+ ],
+ "gala/g3_ans_name_0": [
+  "g3",
+  "박준호입니다."
+ ],
+ "gala/g3_ans_name_1": [
+  "g3",
+  "정우진입니다."
+ ],
+ "gala/g3_ans_name_2": [
+  "g3",
+  "강태호입니다."
+ ],
+ "gala/g3_ans_name_3": [
+  "g3",
+  "이도현입니다."
+ ],
+ "gala/g3_ans_name_4": [
+  "g3",
+  "임지훈입니다."
+ ],
  "gala/g3_appt_huh": [
   "g3",
   "네? 최 사장님이요?"
@@ -246,6 +650,98 @@
  "gala/g3_x_thief": [
   "g3",
   "도둑이야!"
+ ],
+ "gala/g4_ans_from_0": [
+  "g4",
+  "대구에서 왔어요."
+ ],
+ "gala/g4_ans_from_1": [
+  "g4",
+  "서울 사람이에요."
+ ],
+ "gala/g4_ans_from_2": [
+  "g4",
+  "인천에서 왔어요."
+ ],
+ "gala/g4_ans_from_3": [
+  "g4",
+  "제주도에서 왔어요."
+ ],
+ "gala/g4_ans_from_4": [
+  "g4",
+  "대전에서 왔어요."
+ ],
+ "gala/g4_ans_from_5": [
+  "g4",
+  "광주에서 왔어요."
+ ],
+ "gala/g4_ans_host_0": [
+  "g4",
+  "대학교 친구예요."
+ ],
+ "gala/g4_ans_host_1": [
+  "g4",
+  "같이 일했어요."
+ ],
+ "gala/g4_ans_host_2": [
+  "g4",
+  "골프 친구예요."
+ ],
+ "gala/g4_ans_host_3": [
+  "g4",
+  "동생 친구예요."
+ ],
+ "gala/g4_ans_host_4": [
+  "g4",
+  "사업 파트너예요."
+ ],
+ "gala/g4_ans_host_5": [
+  "g4",
+  "옛날 이웃이에요."
+ ],
+ "gala/g4_ans_job_0": [
+  "g4",
+  "의사예요."
+ ],
+ "gala/g4_ans_job_1": [
+  "g4",
+  "변호사예요."
+ ],
+ "gala/g4_ans_job_2": [
+  "g4",
+  "IT 회사 다녀요."
+ ],
+ "gala/g4_ans_job_3": [
+  "g4",
+  "디자이너예요."
+ ],
+ "gala/g4_ans_job_4": [
+  "g4",
+  "은행에서 일해요."
+ ],
+ "gala/g4_ans_job_5": [
+  "g4",
+  "기자예요."
+ ],
+ "gala/g4_ans_name_0": [
+  "g4",
+  "이민지입니다."
+ ],
+ "gala/g4_ans_name_1": [
+  "g4",
+  "한소희입니다."
+ ],
+ "gala/g4_ans_name_2": [
+  "g4",
+  "오수진입니다."
+ ],
+ "gala/g4_ans_name_3": [
+  "g4",
+  "김하은입니다."
+ ],
+ "gala/g4_ans_name_4": [
+  "g4",
+  "정유나입니다."
  ],
  "gala/g4_appt_huh": [
   "g4",
@@ -263,6 +759,98 @@
   "g4",
   "도둑이야!"
  ],
+ "gala/g5_ans_from_0": [
+  "g5",
+  "대구에서 왔어요."
+ ],
+ "gala/g5_ans_from_1": [
+  "g5",
+  "서울 사람이에요."
+ ],
+ "gala/g5_ans_from_2": [
+  "g5",
+  "인천에서 왔어요."
+ ],
+ "gala/g5_ans_from_3": [
+  "g5",
+  "제주도에서 왔어요."
+ ],
+ "gala/g5_ans_from_4": [
+  "g5",
+  "대전에서 왔어요."
+ ],
+ "gala/g5_ans_from_5": [
+  "g5",
+  "광주에서 왔어요."
+ ],
+ "gala/g5_ans_host_0": [
+  "g5",
+  "대학교 친구예요."
+ ],
+ "gala/g5_ans_host_1": [
+  "g5",
+  "같이 일했어요."
+ ],
+ "gala/g5_ans_host_2": [
+  "g5",
+  "골프 친구예요."
+ ],
+ "gala/g5_ans_host_3": [
+  "g5",
+  "동생 친구예요."
+ ],
+ "gala/g5_ans_host_4": [
+  "g5",
+  "사업 파트너예요."
+ ],
+ "gala/g5_ans_host_5": [
+  "g5",
+  "옛날 이웃이에요."
+ ],
+ "gala/g5_ans_job_0": [
+  "g5",
+  "의사예요."
+ ],
+ "gala/g5_ans_job_1": [
+  "g5",
+  "변호사예요."
+ ],
+ "gala/g5_ans_job_2": [
+  "g5",
+  "IT 회사 다녀요."
+ ],
+ "gala/g5_ans_job_3": [
+  "g5",
+  "디자이너예요."
+ ],
+ "gala/g5_ans_job_4": [
+  "g5",
+  "은행에서 일해요."
+ ],
+ "gala/g5_ans_job_5": [
+  "g5",
+  "기자예요."
+ ],
+ "gala/g5_ans_name_0": [
+  "g5",
+  "박준호입니다."
+ ],
+ "gala/g5_ans_name_1": [
+  "g5",
+  "정우진입니다."
+ ],
+ "gala/g5_ans_name_2": [
+  "g5",
+  "강태호입니다."
+ ],
+ "gala/g5_ans_name_3": [
+  "g5",
+  "이도현입니다."
+ ],
+ "gala/g5_ans_name_4": [
+  "g5",
+  "임지훈입니다."
+ ],
  "gala/g5_appt_huh": [
   "g5",
   "네? 최 사장님이요?"
@@ -278,6 +866,98 @@
  "gala/g5_x_thief": [
   "g5",
   "도둑이야!"
+ ],
+ "gala/g6_ans_from_0": [
+  "g6",
+  "대구에서 왔어요."
+ ],
+ "gala/g6_ans_from_1": [
+  "g6",
+  "서울 사람이에요."
+ ],
+ "gala/g6_ans_from_2": [
+  "g6",
+  "인천에서 왔어요."
+ ],
+ "gala/g6_ans_from_3": [
+  "g6",
+  "제주도에서 왔어요."
+ ],
+ "gala/g6_ans_from_4": [
+  "g6",
+  "대전에서 왔어요."
+ ],
+ "gala/g6_ans_from_5": [
+  "g6",
+  "광주에서 왔어요."
+ ],
+ "gala/g6_ans_host_0": [
+  "g6",
+  "대학교 친구예요."
+ ],
+ "gala/g6_ans_host_1": [
+  "g6",
+  "같이 일했어요."
+ ],
+ "gala/g6_ans_host_2": [
+  "g6",
+  "골프 친구예요."
+ ],
+ "gala/g6_ans_host_3": [
+  "g6",
+  "동생 친구예요."
+ ],
+ "gala/g6_ans_host_4": [
+  "g6",
+  "사업 파트너예요."
+ ],
+ "gala/g6_ans_host_5": [
+  "g6",
+  "옛날 이웃이에요."
+ ],
+ "gala/g6_ans_job_0": [
+  "g6",
+  "의사예요."
+ ],
+ "gala/g6_ans_job_1": [
+  "g6",
+  "변호사예요."
+ ],
+ "gala/g6_ans_job_2": [
+  "g6",
+  "IT 회사 다녀요."
+ ],
+ "gala/g6_ans_job_3": [
+  "g6",
+  "디자이너예요."
+ ],
+ "gala/g6_ans_job_4": [
+  "g6",
+  "은행에서 일해요."
+ ],
+ "gala/g6_ans_job_5": [
+  "g6",
+  "기자예요."
+ ],
+ "gala/g6_ans_name_0": [
+  "g6",
+  "이민지입니다."
+ ],
+ "gala/g6_ans_name_1": [
+  "g6",
+  "한소희입니다."
+ ],
+ "gala/g6_ans_name_2": [
+  "g6",
+  "오수진입니다."
+ ],
+ "gala/g6_ans_name_3": [
+  "g6",
+  "김하은입니다."
+ ],
+ "gala/g6_ans_name_4": [
+  "g6",
+  "정유나입니다."
  ],
  "gala/g6_appt_huh": [
   "g6",

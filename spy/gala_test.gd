@@ -4,7 +4,7 @@ extends "res://gala.gd"
 ## Every section but core starts from a clean party (_fresh), so one can't break the next.
 
 
-const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "eric", "exit"]
+const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "eric", "shuffle", "exit"]
 
 
 func _run_test() -> void:
@@ -32,6 +32,7 @@ func _run_test() -> void:
 			"danger": await _t_danger()
 			"sneak": await _t_sneak()
 			"eric": await _t_eric()
+			"shuffle": await _t_shuffle()
 			"exit": await _t_exit()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
@@ -134,7 +135,7 @@ func _t_core() -> void:
 	_check(back and asking == g and ask_ui.visible and ask_label.text.begins_with("Your turn") and tile_box.get_children().any(func(b): return b.text == "성함이"), "answer well, and it's your turn: ask them something")
 	await _shot("g7_turn")
 	picked = [["b_name", 0], ["b_name", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
-	_check(played.has(_vk(g) + "_ans_name") and "name" in g.pic.asked and not back and asking.is_empty(), "성함이 어떻게 되세요? and they tell you: " + ANS[_vk(g)].name)
+	_check(played.any(func(x): return x.begins_with(_vk(g) + "_ans_name")) and "name" in g.pic.asked and not back and asking.is_empty(), "성함이 어떻게 되세요? and they tell you: " + (guest_ans[g.id].name[1] if guest_ans.has(g.id) else ANS[_vk(g)].name))
 	_turn(g); picked = [["b_name", 0], ["b_name", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
 	_check(g.pic.doubt == 1 and not back, "ask the same person the same thing twice: now they're curious about you")
 	var _w4 := clock
@@ -908,6 +909,49 @@ func _t_eric() -> void:
 	no_ask = false
 
 
+func _t_shuffle() -> void:
+	# the deal changes from party to party (the briefing tells you which), and every version has its voice
+	var seen := {}
+	for i in 60:
+		var f := Cover.deal_facts([randi() % Cover.ITEMS.size(), randi() % Cover.PRICES.size()])
+		seen[f[0].ko + f[1].ko] = 1
+	_check(seen.size() >= 10, "the deal changes: %d different item-and-price pairs in 60 parties" % seen.size())
+	var missing := []
+	for a in Cover.ITEMS.size():
+		for b in Cover.PRICES.size():
+			for f in Cover.deal_facts([a, b]):
+				for id in ["a_" + f.aud] + range(f.chunks.size()).map(func(i): return "t_%s_%d" % [f.aud, i]):
+					if not ResourceLoader.exists("res://voice/cover/%s.mp3" % id): missing.append(id)
+			for id in Cover.deal_subs([a, b]).keys():
+				if not ResourceLoader.exists("res://voice/cover/%s.mp3" % id): missing.append(id)
+	_check(missing.is_empty(), "every deal can be said and briefed (missing: %s)" % [missing])
+	# the broker checks tonight's deal
+	deal_now = Cover.deal_facts([1, 2])
+	var br := _find("broker"); await _beside(br); deal_ask = true; ask_busy = false
+	_ask(br, [br], "", "item", 0); await _secs(0.1)
+	_check(ask_fact.ko == "하드 드라이브요." and tile_map.has("하드 드라이브"), "tonight it's a hard drive: the broker wants to hear 하드 드라이브요")
+	_check(_aud("item") == "item_hdd" and _aud("price") == "price_p7", "and your pieces play in tonight's words (item_hdd, price_p7)")
+	await _wait_free(); asking = {}; deal_ask = false; deal_step = -1; ask_busy = false; ask_ui.visible = false; br.busy = false
+	deal_now = Cover.deal_facts(Cover.deal_load())
+	# tonight's guests: names, jobs, home towns, how they know the host
+	var first := guest_ans.duplicate(true)
+	var differs := 0
+	for i in 5:
+		_assign_answers()
+		if guest_ans != first: differs += 1
+	var all_have := true; var names := {}
+	for g in guest_ans:
+		names[guest_ans[g].name[1]] = 1
+		for q in ["name", "job", "from", "host"]:
+			var vk: String = g
+			if not ResourceLoader.exists("res://voice/gala/%s_ans_%s_%d.mp3" % [vk, q, guest_ans[g][q][0]]): all_have = false
+	_check(differs >= 4 and names.size() == 6 and all_have, "the guests are new people each party: names, jobs, towns, how they know her (all six different, all voiced)")
+	var gq: Dictionary = _guest_group()[0]; await _beside(gq); no_ask = true; await _clear_ask()
+	gq.busy = false; ask_busy = false; _talk_to(gq); await _secs(0.1); picked = [["b_job", 0], ["b_job", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
+	_check(played.has("%s_ans_job_%d" % [gq.id, guest_ans[gq.id].job[0]]), "ask what they do: tonight's answer, %s (heard: %s)" % [guest_ans[gq.id].job[1], played.slice(-4)])
+	no_ask = false
+
+
 func _fresh() -> void:   # a clean party: nobody in the middle of anything, everyone in their place, you in the middle of the room
 	hold = true; no_ask = false
 	await _wait_free()
@@ -915,7 +959,7 @@ func _fresh() -> void:   # a clean party: nobody in the middle of anything, ever
 	hunting = false; hunted = false; escorting = false; hunt_wait = 0.0; done = false; killed = false; end_ui.visible = false; fade.color.a = 0.0; body_mesh.rotation.x = 0.0
 	heat_stage = 0; distract_t = 0.0; blow_t = 0.0; blown = false; skip_turn = true; english = false; en_btn.text = "English: off"
 	in_back = false; door_open = false; gate = ""; gate_by = {}; deal_step = -1; has_drive = false; back_door.position.z = 2.5
-	if not real.is_empty() and not real.gone: real.gone = true; real.body.queue_free()
+	if not real.is_empty() and not real.get("gone", true): real.gone = true; real.body.queue_free()
 	real = {}; real_stage = 0
 	_offer_end(); _ring_close(); bag_open = false; inv = ["gun"]; hand = ""; sips = 0; ammo = MAG; downed.clear(); _props()
 	armed = false; hits = 0; shot_dead = false; drunk = 0; force_hit = -1; _holster_hip(); hurt.color.a = 0.0

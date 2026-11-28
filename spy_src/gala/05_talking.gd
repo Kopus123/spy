@@ -108,7 +108,7 @@ func _question() -> void:
 	var tiles := []
 	for i in ask_fact.chunks.size(): tiles.append([ask_fact.k, i])
 	tiles += [["yn", 0], ["yn", 1]]
-	var others: Array = (Cover.DEAL if deal_ask else Cover.FACTS).filter(func(o): return o.k != ask_fact.k); others.shuffle()
+	var others: Array = (deal_now if deal_ask else Cover.FACTS).filter(func(o): return o.k != ask_fact.k); others.shuffle()
 	for i in others[0].chunks.size(): tiles.append([others[0].k, i])
 	var seen := {}; var deck := []
 	for t in tiles:
@@ -130,10 +130,12 @@ func _question() -> void:
 
 func _line(p: Dictionary, id: String) -> void:   # one person says one line out loud, and you see it if you're close
 	if p.gone: return
-	var vid := _vk(p) + "_" + id
+	var cid := id
+	if id.begins_with("ans_") and guest_ans.has(p.id): cid = "ans_%s_%d" % [id.trim_prefix("ans_"), guest_ans[p.id][id.trim_prefix("ans_")][0]]   # tonight's answer
+	var vid := _vk(p) + "_" + cid
 	p.audio.stream = _clip(vid); p.audio.play(); played.append(vid)
 	p["said"] = ask_text if id == ask_clip else REACT.get(id.trim_prefix("x_"), [""])[0]
-	if id.begins_with("ans_"): p["said"] = ANS[_vk(p)][id.trim_prefix("ans_")]
+	if id.begins_with("ans_"): p["said"] = guest_ans[p.id][id.trim_prefix("ans_")][1] if guest_ans.has(p.id) else ANS[_vk(p)][id.trim_prefix("ans_")]
 	if LINES.has(id): p["said"] = LINES[id][0]
 	_perceive(p, p.said)
 	await _wait_line(p.audio)
@@ -142,7 +144,7 @@ func _line(p: Dictionary, id: String) -> void:   # one person says one line out 
 
 func _fact(k: String) -> Dictionary:
 	if BACK.has(k): return BACK[k]
-	for f in Cover.DEAL:
+	for f in deal_now:
 		if f.k == k: return f
 	if k == "yn": return Cover.YN
 	for f in Cover.FACTS:
@@ -157,7 +159,7 @@ func _chunk(t: Array) -> Array:
 func _pick(t: Array) -> void:
 	if ask_busy or picked.size() >= 4: return
 	picked.append(t); _show_pick()
-	me_voice.stream = _mine("t_%s_%d" % t); me_voice.play()
+	me_voice.stream = _mine("t_%s_%d" % [_aud(t[0]), t[1]]); me_voice.play()
 
 
 func _joined(ts: Array) -> String:
@@ -216,9 +218,9 @@ func _say_it() -> void:
 	var r := _judge_check(picked, ask_fact) if ask_check else _judge(picked, ask_fact)
 	if r == "good":
 		if picked[0][0] == "yn": await _me("t_yn_%d" % picked[0][1])
-		if picked.size() > 1 or picked[0][0] != "yn": await _me("a_" + ask_fact.k)
+		if picked.size() > 1 or picked[0][0] != "yn": await _me("a_" + _aud(ask_fact.k))
 	else:
-		for t in picked: await _me("t_%s_%d" % t)
+		for t in picked: await _me("t_%s_%d" % [_aud(t[0]), t[1]])
 	if asking != who: return
 	if r == "differ": _ask_end("differ"); return
 	if r != "good" and r != "wrong" and ask_tries == 0:   # close: they didn't quite catch it
@@ -297,7 +299,7 @@ func _say_back() -> void:
 	var q := _judge_back(picked)
 	if q != "": await _me("ask_" + q)
 	else:
-		for t in picked: await _me("t_%s_%d" % t)
+		for t in picked: await _me("t_%s_%d" % [_aud(t[0]), t[1]])
 	if asking != who or not back: return
 	if q == "":
 		if ask_tries == 0:   # they try to work out what you meant

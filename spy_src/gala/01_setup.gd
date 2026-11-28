@@ -3,9 +3,10 @@
 func _ready() -> void:
 	test = Array(OS.get_cmdline_user_args()).any(func(x): return x == "--test" or x.begins_with("--test="))
 	playing = "--play" in OS.get_cmdline_user_args()
+	randomize()
+	deal_now = Cover.deal_facts(Cover.deal_load()); _assign_answers()
 	_en_map()
 	if playing: test = true
-	randomize()
 	hvoice = AudioStreamPlayer.new(); add_child(hvoice)
 	me_voice = AudioStreamPlayer.new(); add_child(me_voice)
 	_room()
@@ -17,6 +18,33 @@ func _ready() -> void:
 	else:
 		await get_tree().create_timer(1.0).timeout
 		_handler("h_in")
+		if not FileAccess.file_exists(Cover.DEAL_FRESH): _deal_recap()   # (came round again without the car: a new deal, so he tells you)
+		else: DirAccess.remove_absolute(Cover.DEAL_FRESH)
+
+
+func _assign_answers() -> void:   # who the guests are tonight: names, jobs, home towns, how they know the host (no two the same)
+	guest_ans.clear()
+	var fem := range(NAMES_F.size()); fem.shuffle(); var mal := range(NAMES_M.size()); mal.shuffle()
+	var jobs := range(JOBS.size()); jobs.shuffle(); var froms := range(FROM.size()); froms.shuffle(); var hosts := range(HOSTS.size()); hosts.shuffle()
+	var gs := ["g1", "g2", "g3", "g4", "g5", "g6"]
+	for i in gs.size():
+		var g: String = gs[i]
+		var nm: int = fem.pop_back() if g in FEMALE else mal.pop_back()
+		var names: Array = NAMES_F if g in FEMALE else NAMES_M
+		guest_ans[g] = {"name": [nm, names[nm][0] + "입니다.", "I'm %s." % names[nm][1]], "job": [jobs[i], JOBS[jobs[i]][0], JOBS[jobs[i]][1]],
+			"from": [froms[i], FROM[froms[i]][0], FROM[froms[i]][1]], "host": [hosts[i], HOSTS[hosts[i]][0], HOSTS[hosts[i]][1]]}
+
+
+func _deal_recap() -> void:   # a new deal: what he's selling, and the price, in your ear
+	await get_tree().create_timer(4.0).timeout
+	sub.text = "Handler: New deal tonight: %s, for %s." % [deal_now[0].en.trim_suffix(".").to_lower(), deal_now[1].en.trim_suffix(".").to_lower()]; sub_t = 6.0
+	await _me("a_" + deal_now[0].aud); await _me("a_" + deal_now[1].aud)
+
+
+func _aud(k: String) -> String:   # the sound file for a fact (tonight's deal has its own)
+	for f in deal_now:
+		if f.k == k: return f.aud
+	return k
 
 
 func _clip(id: String) -> AudioStream:

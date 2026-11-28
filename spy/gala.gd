@@ -222,6 +222,13 @@ var placed: Array = []             # glasses you put down: {node, sips}
 var offer_mode := false
 var offer_kind := "give"           # give · spill: what tapping someone does
 var real_out := false              # the real Eric Shin, out cold in a stall
+var deal_now: Array = []           # tonight's deal: the broker's three questions and their answers
+var guest_ans := {}               # each guest's answers tonight: {gid: {"name": [index, Korean, English], …}}
+const NAMES_F := [["이민지", "Lee Min-ji"], ["한소희", "Han So-hee"], ["오수진", "Oh Su-jin"], ["김하은", "Kim Ha-eun"], ["정유나", "Jung Yu-na"]]
+const NAMES_M := [["박준호", "Park Jun-ho"], ["정우진", "Jung Woo-jin"], ["강태호", "Kang Tae-ho"], ["이도현", "Lee Do-hyun"], ["임지훈", "Lim Ji-hoon"]]
+const JOBS := [["의사예요.", "I'm a doctor."], ["변호사예요.", "I'm a lawyer."], ["IT 회사 다녀요.", "I work at an IT company."], ["디자이너예요.", "I'm a designer."], ["은행에서 일해요.", "I work at a bank."], ["기자예요.", "I'm a journalist."]]
+const FROM := [["대구에서 왔어요.", "I'm from Daegu."], ["서울 사람이에요.", "I'm from Seoul."], ["인천에서 왔어요.", "I'm from Incheon."], ["제주도에서 왔어요.", "I'm from Jeju."], ["대전에서 왔어요.", "I'm from Daejeon."], ["광주에서 왔어요.", "I'm from Gwangju."]]
+const HOSTS := [["대학교 친구예요.", "We're friends from university."], ["같이 일했어요.", "We worked together."], ["골프 친구예요.", "Golf buddies."], ["동생 친구예요.", "A friend of my younger sibling."], ["사업 파트너예요.", "Business partners."], ["옛날 이웃이에요.", "We used to be neighbours."]]
 var glass_full: StandardMaterial3D
 var glass_empty: StandardMaterial3D
 var offer_rings: Array = []        # [person, ring]
@@ -299,9 +306,10 @@ var _fails := 0
 func _ready() -> void:
 	test = Array(OS.get_cmdline_user_args()).any(func(x): return x == "--test" or x.begins_with("--test="))
 	playing = "--play" in OS.get_cmdline_user_args()
+	randomize()
+	deal_now = Cover.deal_facts(Cover.deal_load()); _assign_answers()
 	_en_map()
 	if playing: test = true
-	randomize()
 	hvoice = AudioStreamPlayer.new(); add_child(hvoice)
 	me_voice = AudioStreamPlayer.new(); add_child(me_voice)
 	_room()
@@ -313,6 +321,33 @@ func _ready() -> void:
 	else:
 		await get_tree().create_timer(1.0).timeout
 		_handler("h_in")
+		if not FileAccess.file_exists(Cover.DEAL_FRESH): _deal_recap()   # (came round again without the car: a new deal, so he tells you)
+		else: DirAccess.remove_absolute(Cover.DEAL_FRESH)
+
+
+func _assign_answers() -> void:   # who the guests are tonight: names, jobs, home towns, how they know the host (no two the same)
+	guest_ans.clear()
+	var fem := range(NAMES_F.size()); fem.shuffle(); var mal := range(NAMES_M.size()); mal.shuffle()
+	var jobs := range(JOBS.size()); jobs.shuffle(); var froms := range(FROM.size()); froms.shuffle(); var hosts := range(HOSTS.size()); hosts.shuffle()
+	var gs := ["g1", "g2", "g3", "g4", "g5", "g6"]
+	for i in gs.size():
+		var g: String = gs[i]
+		var nm: int = fem.pop_back() if g in FEMALE else mal.pop_back()
+		var names: Array = NAMES_F if g in FEMALE else NAMES_M
+		guest_ans[g] = {"name": [nm, names[nm][0] + "입니다.", "I'm %s." % names[nm][1]], "job": [jobs[i], JOBS[jobs[i]][0], JOBS[jobs[i]][1]],
+			"from": [froms[i], FROM[froms[i]][0], FROM[froms[i]][1]], "host": [hosts[i], HOSTS[hosts[i]][0], HOSTS[hosts[i]][1]]}
+
+
+func _deal_recap() -> void:   # a new deal: what he's selling, and the price, in your ear
+	await get_tree().create_timer(4.0).timeout
+	sub.text = "Handler: New deal tonight: %s, for %s." % [deal_now[0].en.trim_suffix(".").to_lower(), deal_now[1].en.trim_suffix(".").to_lower()]; sub_t = 6.0
+	await _me("a_" + deal_now[0].aud); await _me("a_" + deal_now[1].aud)
+
+
+func _aud(k: String) -> String:   # the sound file for a fact (tonight's deal has its own)
+	for f in deal_now:
+		if f.k == k: return f.aud
+	return k
 
 
 func _clip(id: String) -> AudioStream:
@@ -1255,7 +1290,7 @@ func _question() -> void:
 	var tiles := []
 	for i in ask_fact.chunks.size(): tiles.append([ask_fact.k, i])
 	tiles += [["yn", 0], ["yn", 1]]
-	var others: Array = (Cover.DEAL if deal_ask else Cover.FACTS).filter(func(o): return o.k != ask_fact.k); others.shuffle()
+	var others: Array = (deal_now if deal_ask else Cover.FACTS).filter(func(o): return o.k != ask_fact.k); others.shuffle()
 	for i in others[0].chunks.size(): tiles.append([others[0].k, i])
 	var seen := {}; var deck := []
 	for t in tiles:
@@ -1277,10 +1312,12 @@ func _question() -> void:
 
 func _line(p: Dictionary, id: String) -> void:   # one person says one line out loud, and you see it if you're close
 	if p.gone: return
-	var vid := _vk(p) + "_" + id
+	var cid := id
+	if id.begins_with("ans_") and guest_ans.has(p.id): cid = "ans_%s_%d" % [id.trim_prefix("ans_"), guest_ans[p.id][id.trim_prefix("ans_")][0]]   # tonight's answer
+	var vid := _vk(p) + "_" + cid
 	p.audio.stream = _clip(vid); p.audio.play(); played.append(vid)
 	p["said"] = ask_text if id == ask_clip else REACT.get(id.trim_prefix("x_"), [""])[0]
-	if id.begins_with("ans_"): p["said"] = ANS[_vk(p)][id.trim_prefix("ans_")]
+	if id.begins_with("ans_"): p["said"] = guest_ans[p.id][id.trim_prefix("ans_")][1] if guest_ans.has(p.id) else ANS[_vk(p)][id.trim_prefix("ans_")]
 	if LINES.has(id): p["said"] = LINES[id][0]
 	_perceive(p, p.said)
 	await _wait_line(p.audio)
@@ -1289,7 +1326,7 @@ func _line(p: Dictionary, id: String) -> void:   # one person says one line out 
 
 func _fact(k: String) -> Dictionary:
 	if BACK.has(k): return BACK[k]
-	for f in Cover.DEAL:
+	for f in deal_now:
 		if f.k == k: return f
 	if k == "yn": return Cover.YN
 	for f in Cover.FACTS:
@@ -1304,7 +1341,7 @@ func _chunk(t: Array) -> Array:
 func _pick(t: Array) -> void:
 	if ask_busy or picked.size() >= 4: return
 	picked.append(t); _show_pick()
-	me_voice.stream = _mine("t_%s_%d" % t); me_voice.play()
+	me_voice.stream = _mine("t_%s_%d" % [_aud(t[0]), t[1]]); me_voice.play()
 
 
 func _joined(ts: Array) -> String:
@@ -1363,9 +1400,9 @@ func _say_it() -> void:
 	var r := _judge_check(picked, ask_fact) if ask_check else _judge(picked, ask_fact)
 	if r == "good":
 		if picked[0][0] == "yn": await _me("t_yn_%d" % picked[0][1])
-		if picked.size() > 1 or picked[0][0] != "yn": await _me("a_" + ask_fact.k)
+		if picked.size() > 1 or picked[0][0] != "yn": await _me("a_" + _aud(ask_fact.k))
 	else:
-		for t in picked: await _me("t_%s_%d" % t)
+		for t in picked: await _me("t_%s_%d" % [_aud(t[0]), t[1]])
 	if asking != who: return
 	if r == "differ": _ask_end("differ"); return
 	if r != "good" and r != "wrong" and ask_tries == 0:   # close: they didn't quite catch it
@@ -1444,7 +1481,7 @@ func _say_back() -> void:
 	var q := _judge_back(picked)
 	if q != "": await _me("ask_" + q)
 	else:
-		for t in picked: await _me("t_%s_%d" % t)
+		for t in picked: await _me("t_%s_%d" % [_aud(t[0]), t[1]])
 	if asking != who or not back: return
 	if q == "":
 		if ask_tries == 0:   # they try to work out what you meant
@@ -1784,7 +1821,7 @@ func _deal_ask() -> void:
 	var br := _find("broker")
 	if br.is_empty() or done: return
 	deal_ask = true
-	_ask(br, [br], "", Cover.DEAL[deal_step].k, 0)
+	_ask(br, [br], "", deal_now[deal_step].k, 0)
 
 
 func _deal_answer(how: String) -> void:   # right, and he moves on; wrong, and you know too much to leave
@@ -1792,7 +1829,7 @@ func _deal_answer(how: String) -> void:   # right, and he moves on; wrong, and y
 	asking = {}; ask_ui.visible = false; deal_ask = false; ask_busy = true
 	if how == "good":
 		deal_step += 1
-		if deal_step < Cover.DEAL.size(): ask_busy = false; _deal_ask(); return
+		if deal_step < deal_now.size(): ask_busy = false; _deal_ask(); return
 		await _line(br, "deal_ok")
 		has_drive = true; inv.append("drive"); hand = "drive"; _props(); ask_busy = false; br.busy = true
 		_handler("h_got"); _plg("He slides a USB drive across the table. You have the drive.")
@@ -2314,7 +2351,7 @@ func _screen() -> void:
 	for f in Cover.FACTS:
 		var k := _label(22); k.text = "%s   %s" % [f.ko, f.en]; k.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; box.add_child(k)
 	var dl := _label(22); dl.text = "The deal: get the USB"; dl.modulate = Color(1, 0.8, 0.4); box.add_child(dl)
-	for f in Cover.DEAL + [{"ko": Cover.APPT[0], "en": Cover.APPT[1]}]:
+	for f in deal_now + [{"ko": Cover.APPT[0], "en": Cover.APPT[1]}]:
 		var k2 := _label(22); k2.text = "%s   %s" % [f.ko, f.en]; k2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; box.add_child(k2)
 	phone_ui.visible = false
 	leave_btn = _btn("Leave", 30, Vector2(170, 80)); leave_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -2329,7 +2366,7 @@ func _screen() -> void:
 	var es := ScrollContainer.new(); es.size_flags_vertical = Control.SIZE_EXPAND_FILL; es.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; eb.add_child(es)
 	end_text = _label(24); end_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; end_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	end_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL; es.add_child(end_text)
-	var again := _btn("Again", 30, Vector2(0, 80)); eb.add_child(again); again.pressed.connect(func(): get_tree().reload_current_scene()); again_btn = again
+	var again := _btn("Again", 30, Vector2(0, 80)); eb.add_child(again); again.pressed.connect(func(): Cover.deal_pick(); get_tree().reload_current_scene()); again_btn = again
 	var car := _btn("Back to the car", 24, Vector2(0, 64)); eb.add_child(car); car.pressed.connect(func(): get_tree().change_scene_to_file("res://cover.tscn"))
 	end_ui.visible = false
 
@@ -2463,11 +2500,13 @@ func _ask_screen(root: Control) -> void:   # answering someone: build it from yo
 func _en_map() -> void:   # every Korean line and piece, to its English
 	for l in LINES.values(): EN[l[0]] = l[1]
 	for l in REACT.values(): EN[l[0]] = l[1]
-	for f in Cover.FACTS + Cover.DEAL + [Cover.YN]:
+	for f in Cover.FACTS + deal_now + [Cover.YN]:
 		if f.has("ko"): EN[f.ko] = f.en
 		for q in f.get("qs", []): EN[q[0]] = q[1]
 		for c in f.chunks: EN[c[0].trim_prefix("~")] = c[1]
 	for k in EN_MORE: EN[k] = EN_MORE[k]
+	for g in guest_ans:
+		for q in guest_ans[g]: EN[guest_ans[g][q][1]] = guest_ans[g][q][2]
 	english = FileAccess.file_exists("user://english")
 
 
