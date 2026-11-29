@@ -235,6 +235,7 @@ func _ask_end(how: String) -> void:   # how it went decides what they think of y
 	if back: _back_end(); return
 	var who: Dictionary = asking
 	if who.is_empty(): return
+	if door_ask: _door_answer(how); return
 	if deal_ask: _deal_answer(how); return
 	if gate_check and who == gate_by: _gate_result(how); return
 	asking = {}; ask_ui.visible = false; ask_busy = true

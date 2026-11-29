@@ -61,6 +61,8 @@ const LINES := {
 	"deal_ok": ["좋습니다. 여기 있습니다.", "Good. Here it is."],
 	"b_self": ["안녕하세요. 에릭 신입니다. 최 사장님하고 약속 있어요.", "Hello. I'm Eric Shin. I have an appointment with President Choi."],
 	"real_huh": ["네? 에릭 신 씨는 벌써 오셨는데요...", "Sorry? Eric Shin's already here..."],
+	"dm_ok": ["네, 확인됐습니다. 올라가세요.", "Yes, you're on the list. Go on up."], "dm_again": ["명단에 없는데요. 다시 한 번 말씀해 주시겠어요?", "That's not on my list. Could you say it once more?"],
+	"dm_no": ["죄송합니다. 명단에 안 계십니다.", "I'm sorry. You're not on the list."], "dm_sorry": ["죄송합니다, 손님.", "I'm sorry, sir."],
 	"r_ugh": ["아, 이게 뭐야!", "Ugh, what the—!"], "deal_bad": ["당신, 누구야?", "Who the hell are you?"], "go_bye": ["저 이만 가 볼게요.", "I'll be off now."], "r_really": ["아, 그래요?", "Oh, really?"],
 }
 const BACK := {   # your turn: what you can ask (you've heard each of these asked of you)
@@ -112,7 +114,10 @@ const HANDLER := {"h_in": "You're in. Choi has the drive. Get to him through his
 	"h_out": "Okay, we're out. Let's see what you got.",
 	"h_heat1": "Careful. People are starting to talk about you.", "h_heat2": "Security's watching you now. Keep it clean, or head for the lift.",
 	"h_heat3": "They're onto you. Get to the lift. Now.", "h_calm": "Okay. Security's backed off.",
-	"h_shot": "What are you doing?! Get out of there. Now."}
+	"h_shot": "What are you doing?! Get out of there. Now.",
+	"h_lobby": "The doorman has the guest list. Be Eric.",
+	"h_planb": "Not on his list. Plan B: the caterers' door, on the left. Take their lift.",
+	"h_in_staff": "You're in, the back way. The party's through the door on your right."}
 const HEAT := [2, 4, 6]          # how much doubt in the room (everyone's added up) before: talk, security watches you, security comes
 const ASKERS := ["host", "broker", "assistant", "g1", "g2", "g3", "g4", "g5", "g6"]   # who might ask who you are
 const REACT := {"ok": ["아, 반갑습니다.", "Ah, nice to meet you."], "again": ["네? 다시 한 번요?", "Sorry? Once more?"], "cool": ["아... 네.", "Ah... right."],

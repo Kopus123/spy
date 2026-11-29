@@ -157,6 +157,8 @@ func _finish(walked_out := false) -> void:   # into the lift: the debrief
 	elif has_drive: t += "MISSION DONE: you got the drive out.\n\n"
 	else: t += "Mission failed: no drive.\n\n"
 	if walked_out: t += "Escorted out.\n\n"
+	if entered == "service": t += "The doorman turned you away: you came up in the caterers' lift.\n\n"
+	elif entered == "lift": t += "The doorman let you up.\n\n"
 	if real_out: t += "The real Eric Shin never made it to the meeting.\n\n"
 	elif real_stage >= 2: t += "The real Eric Shin showed up%s.\n\n" % (" and blew your cover" if blown else "")
 	if disguised: t += "You went about in a guard's jacket and mask.\n\n"

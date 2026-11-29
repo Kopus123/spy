@@ -62,6 +62,8 @@ const LINES := {
 	"deal_ok": ["좋습니다. 여기 있습니다.", "Good. Here it is."],
 	"b_self": ["안녕하세요. 에릭 신입니다. 최 사장님하고 약속 있어요.", "Hello. I'm Eric Shin. I have an appointment with President Choi."],
 	"real_huh": ["네? 에릭 신 씨는 벌써 오셨는데요...", "Sorry? Eric Shin's already here..."],
+	"dm_ok": ["네, 확인됐습니다. 올라가세요.", "Yes, you're on the list. Go on up."], "dm_again": ["명단에 없는데요. 다시 한 번 말씀해 주시겠어요?", "That's not on my list. Could you say it once more?"],
+	"dm_no": ["죄송합니다. 명단에 안 계십니다.", "I'm sorry. You're not on the list."], "dm_sorry": ["죄송합니다, 손님.", "I'm sorry, sir."],
 	"r_ugh": ["아, 이게 뭐야!", "Ugh, what the—!"], "deal_bad": ["당신, 누구야?", "Who the hell are you?"], "go_bye": ["저 이만 가 볼게요.", "I'll be off now."], "r_really": ["아, 그래요?", "Oh, really?"],
 }
 const BACK := {   # your turn: what you can ask (you've heard each of these asked of you)
@@ -113,7 +115,10 @@ const HANDLER := {"h_in": "You're in. Choi has the drive. Get to him through his
 	"h_out": "Okay, we're out. Let's see what you got.",
 	"h_heat1": "Careful. People are starting to talk about you.", "h_heat2": "Security's watching you now. Keep it clean, or head for the lift.",
 	"h_heat3": "They're onto you. Get to the lift. Now.", "h_calm": "Okay. Security's backed off.",
-	"h_shot": "What are you doing?! Get out of there. Now."}
+	"h_shot": "What are you doing?! Get out of there. Now.",
+	"h_lobby": "The doorman has the guest list. Be Eric.",
+	"h_planb": "Not on his list. Plan B: the caterers' door, on the left. Take their lift.",
+	"h_in_staff": "You're in, the back way. The party's through the door on your right."}
 const HEAT := [2, 4, 6]          # how much doubt in the room (everyone's added up) before: talk, security watches you, security comes
 const ASKERS := ["host", "broker", "assistant", "g1", "g2", "g3", "g4", "g5", "g6"]   # who might ask who you are
 const REACT := {"ok": ["아, 반갑습니다.", "Ah, nice to meet you."], "again": ["네? 다시 한 번요?", "Sorry? Once more?"], "cool": ["아... 네.", "Ah... right."],
@@ -313,14 +318,16 @@ func _ready() -> void:
 	hvoice = AudioStreamPlayer.new(); add_child(hvoice)
 	me_voice = AudioStreamPlayer.new(); add_child(me_voice)
 	_room()
+	_lobby()
 	_screen()
 	_cast()
 	leave_at = randf_range(95.0, 130.0)
 	if playing: _run_play()
 	elif test: _run_test()
 	else:
+		_lobby_start()
 		await get_tree().create_timer(1.0).timeout
-		_handler("h_in")
+		_handler("h_lobby")
 		if not FileAccess.file_exists(Cover.DEAL_FRESH): _deal_recap()   # (came round again without the car: a new deal, so he tells you)
 		else: DirAccess.remove_absolute(Cover.DEAL_FRESH)
 
@@ -365,6 +372,14 @@ func _vk(p: Dictionary) -> String:   # whose voice: guests by name, everyone els
 
 
 func _physics_process(dt: float) -> void:
+	if in_lobby: _lobby_tick(dt)
+	else: _party_tick(dt)
+	if escorting: _escort(dt); return
+	if done or killed: return
+	_move(dt)
+
+
+func _party_tick(dt: float) -> void:   # everything upstairs: it waits until you're there
 	clock += dt
 	if not hold: _people(dt)
 	else:   # (tester) nobody walks off, but they still turn to look
@@ -381,8 +396,9 @@ func _physics_process(dt: float) -> void:
 	_heat(dt)
 	_hunt(dt)
 	_armed_tick(dt)
-	if escorting: _escort(dt); return
-	if done or killed: return
+
+
+func _move(_dt: float) -> void:   # you: keys, or the stick
 	var dir := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): dir.x -= 1
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT): dir.x += 1
@@ -415,7 +431,7 @@ func _process(dt: float) -> void:
 		if tw.gone or done or not asking.is_empty() or back or player.position.distance_to(tw.body.position) > 3.2: talk_wait = {}; talk_btn.text = "Talk"
 		elif not tw.busy: talk_wait = {}; talk_btn.text = "Talk"; _talk_to(tw)
 	talk_cd -= dt
-	if talk_cd <= 0.0:
+	if talk_cd <= 0.0 and not in_lobby:
 		_maybe_talk(); talk_cd = randf_range(1.5, 3.5)
 	for p in people:   # right beside them you can make out the words (in Korean); otherwise you only hear them
 		if p.gone: continue
@@ -429,6 +445,7 @@ func _process(dt: float) -> void:
 	sub_t -= dt
 	if sub_t <= 0.0: sub.text = ""
 	goal.text = "Marked: %d of 5" % guesses.size()
+	goal.visible = not in_lobby
 	var n := _nearest() if phone_open and not done else {}
 	ring.visible = not n.is_empty()
 	if ring.visible: ring.position = n.body.position + Vector3(0, 0.05, 0)
@@ -1417,6 +1434,7 @@ func _ask_end(how: String) -> void:   # how it went decides what they think of y
 	if back: _back_end(); return
 	var who: Dictionary = asking
 	if who.is_empty(): return
+	if door_ask: _door_answer(how); return
 	if deal_ask: _deal_answer(how); return
 	if gate_check and who == gate_by: _gate_result(how); return
 	asking = {}; ask_ui.visible = false; ask_busy = true
@@ -1614,7 +1632,7 @@ func _knock_out(gd: Dictionary) -> void:   # in a stall, out cold: his jacket an
 
 
 func _off_floor() -> bool:   # in one of the side rooms, out of the party's sight
-	return in_back or in_rest or in_staff
+	return in_back or in_rest or in_staff or in_lobby
 
 
 func _on_break() -> bool:
@@ -1658,6 +1676,7 @@ func _doors() -> void:   # walk into the door: from one room to the other
 	elif in_back:
 		if p.x > BR.x + 4.6 and absf(p.z - BR.z) < 1.1: _through(false)
 		elif p.x > BR.x + 4.6 and absf(p.z - BR.z + 2.5) < 0.9: _go_room("staff", true)
+	elif in_lobby: _lobby_doors()
 	elif in_rest and p.x < RR.x - 3.1 and absf(p.z - RR.z) < 1.0: _go_room("party", false, RR_DOOR)
 	elif in_staff:
 		if p.x > ST.x + 6.5: _go_room("party", false, ST_DOOR)
@@ -2446,6 +2465,8 @@ func _finish(walked_out := false) -> void:   # into the lift: the debrief
 	elif has_drive: t += "MISSION DONE: you got the drive out.\n\n"
 	else: t += "Mission failed: no drive.\n\n"
 	if walked_out: t += "Escorted out.\n\n"
+	if entered == "service": t += "The doorman turned you away: you came up in the caterers' lift.\n\n"
+	elif entered == "lift": t += "The doorman let you up.\n\n"
 	if real_out: t += "The real Eric Shin never made it to the meeting.\n\n"
 	elif real_stage >= 2: t += "The real Eric Shin showed up%s.\n\n" % (" and blew your cover" if blown else "")
 	if disguised: t += "You went about in a guard's jacket and mask.\n\n"
@@ -2783,3 +2804,142 @@ func _do(c: String) -> void:
 		"quit": pass
 		"heat": _plg("(debug) room doubt %d, heat stage %d, hunting=%s, security shadow=%s | " % [_room_doubt(), heat_stage, hunting, _find("security").get("shadow", false)] + ", ".join(people.filter(func(p): return p.id in ASKERS and not p.gone).map(func(p): return "%s=%d" % [tags.get(p.id, "?"), p.pic.doubt])))
 		_: _plg("(unknown command)")
+
+# ---------------------------------------------------------------- the entrance: the building's lobby, before the party
+
+# You come in off the street. The doorman has the guest list: he asks your name, then who invited you. Get both right
+# and the rope opens to the lift up. Two misses and you're not on the list: he turns you away, and the caterers'
+# service door is your way in (its lift comes up in the staff corridor). The party's clock doesn't start until you're up.
+const LB := Vector3(-50.0, 0, 60.0)        # the lobby (far off, like the other rooms)
+const LB_START := Vector3(-50.0, 0, 64.0)  # just inside the street doors
+const DM_AT := Vector3(-48.6, 0, 57.8)     # where the doorman stands, beside the rope
+const DM_QS := ["name", "invited"]         # what he checks, in order
+const DM_STRIKES := 2                      # wrong this many times and you're not on the list
+var in_lobby := false
+var doorman := {}
+var dm_step := 0                           # which of his questions you're on
+var dm_strikes := 0
+var dm_cleared := false                    # he let you through: the rope's open
+var dm_turned := false                     # he turned you away: the service door's open
+var dm_wait := 0.0                         # a breath before he asks (again)
+var door_ask := false                      # the doorman's waiting for your answer
+var entered := ""                          # how you got up: "lift" or "service"
+var rope: Node3D
+var service_door: Node3D
+
+
+func _lobby() -> void:   # marble, a gold lift behind a velvet rope, the doorman at his podium, a grey service door
+	var c := LB; var w := 12.0; var d := 10.0
+	var fl := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(w, d); fl.mesh = pm; fl.material_override = _mat(Color(0.82, 0.8, 0.76)); fl.position = c; add_child(fl)
+	var wc := Color(0.3, 0.28, 0.26)
+	_box(c + Vector3(0, 0, -d / 2), Vector3(w, 1.6, 0.3), wc); _box(c + Vector3(w / 2, 0, 0), Vector3(0.3, 1.6, d), wc)
+	_box(c + Vector3(-w / 2, 0, -2.8), Vector3(0.3, 1.6, 4.4), wc); _box(c + Vector3(-w / 2, 0, 3.3), Vector3(0.3, 1.6, 3.4), wc)   # a gap for the service door (z -0.6 to 1.6)
+	_box(c + Vector3(-3.8, 0, d / 2), Vector3(4.4, 1.6, 0.3), wc); _box(c + Vector3(3.8, 0, d / 2), Vector3(4.4, 1.6, 0.3), wc)
+	_box(c + Vector3(0, 0, d / 2 + 0.05), Vector3(3.0, 1.9, 0.2), Color(0.5, 0.65, 0.75), false)          # glass street doors behind you
+	_box(c + Vector3(0, 0, d / 2 + 0.4), Vector3(3.2, 1.6, 0.3), Color(0.5, 0.65, 0.75))                  # (shut)
+	var gold := Color(0.95, 0.75, 0.25)
+	_box(c + Vector3(0, 0, 0.5), Vector3(3.0, 0.02, 7.0), Color(0.15, 0.12, 0.12), false)                 # a dark runner up the middle
+	for x in [-1.52, 1.52]: _glow(c + Vector3(x, 0.02, 0.5), Vector3(0.06, 0.02, 7.0), gold)
+	# the lift: gold doors at the back, behind a low partition and the rope
+	_glow(c + Vector3(0, 0, -d / 2 + 0.2), Vector3(1.8, 1.9, 0.1), gold)
+	_sign("LIFT · 엘리베이터 · 42F", 48, c + Vector3(0, 2.3, -d / 2 + 0.3), self)
+	var lp := MeshInstance3D.new(); var lpm := BoxMesh.new(); lpm.size = Vector3(2.0, 0.03, 1.2); lp.mesh = lpm
+	var lm := _mat(Color(0.95, 0.85, 0.45)); lm.emission_enabled = true; lm.emission = Color(0.95, 0.8, 0.35); lm.emission_energy_multiplier = 0.6
+	lp.material_override = lm; lp.position = c + Vector3(0, 0.02, -3.9); add_child(lp)
+	for x in [-3.9, 3.9]: _box(c + Vector3(x, 0, -2.6), Vector3(4.2, 0.9, 0.4), Color(0.2, 0.35, 0.25))   # planters either side of the rope
+	for x in [-1.75, 1.75]: _box(c + Vector3(x, 0, -2.6), Vector3(0.14, 1.0, 0.14), gold)                 # the rope's posts
+	rope = _box(c + Vector3(0, 0.75, -2.6), Vector3(3.4, 0.25, 0.3), Color(0.55, 0.05, 0.1))              # the velvet rope (solid: you can't pass)
+	_box(c + Vector3(2.6, 0, -1.8), Vector3(1.0, 1.1, 0.6), Color(0.18, 0.12, 0.08))                       # his podium, the guest list on it
+	_glow(c + Vector3(2.6, 1.1, -1.8), Vector3(0.5, 0.03, 0.35), Color(0.95, 0.95, 0.85))
+	# the service door, left wall
+	service_door = _box(c + Vector3(-w / 2 - 0.05, 0, 0.5), Vector3(0.2, 1.9, 2.2), Color(0.4, 0.4, 0.42))   # solid: shut till it's opened
+	var ss := _sign("직원 출입구 · SERVICE", 34, c + Vector3(-w / 2 + 0.4, 2.3, 0.5), self); ss.modulate = Color(0.8, 0.85, 0.9)
+	_box(ST + Vector3(0, 0, 1.4), Vector3(1.4, 1.9, 0.1), Color(0.5, 0.5, 0.52), false)                 # up in the staff corridor: the service lift's doors
+	var sl := _sign("화물용 · SERVICE LIFT", 30, ST + Vector3(0, 2.1, 1.2), self); sl.modulate = Color(0.8, 0.85, 0.9)
+	for x in [-4.5, 4.5]: _box(c + Vector3(x, 0, 3.6), Vector3(0.6, 1.2, 0.6), Color(0.2, 0.45, 0.25))   # plants by the doors
+	var lt := OmniLight3D.new(); lt.position = c + Vector3(0, 3.0, 0); lt.light_color = Color(1.0, 0.9, 0.75); lt.light_energy = 1.8; lt.omni_range = 10.0; add_child(lt)
+	# the doorman: black suit, the staff's mask
+	var b := CharacterBody3D.new(); b.collision_layer = 8; b.collision_mask = 1; add_child(b)
+	var s := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.28; cap.height = 1.5; s.shape = cap; s.position.y = 0.75; b.add_child(s)
+	var look := _look(Color(0.08, 0.08, 0.1)); b.add_child(look); look.add_child(_mask_mesh())
+	var au := AudioStreamPlayer3D.new(); au.position.y = 1.5; au.unit_size = 2.4; au.max_distance = 18.0; au.max_db = 2.0; b.add_child(au)
+	var ko := _sign("", 40, Vector3(0, 2.4, 0), b)
+	b.position = DM_AT; b.rotation.y = 0.0
+	doorman = {"id": "doorman", "role": "doorman", "body": b, "look": look, "audio": au, "ko": ko, "busy": false, "gone": false, "glance": 0.0, "said": ""}
+
+
+func _lobby_start() -> void:   # (every run, and the tester) you, just inside the street doors; nothing decided yet
+	in_lobby = true; in_back = false; in_rest = false; in_staff = false
+	dm_step = 0; dm_strikes = 0; dm_cleared = false; dm_turned = false; dm_wait = 1.5; door_ask = false; entered = ""
+	rope.visible = true; (rope as StaticBody3D).collision_layer = 1
+	service_door.position.z = LB.z + 0.5
+	doorman.busy = false; doorman.said = ""; doorman.body.position = DM_AT; doorman.body.rotation.y = 0.0
+	player.velocity = Vector3.ZERO; player.position = LB_START; body_mesh.rotation.y = 0.0   # facing in, toward the lift
+	cam.position = player.position + CAM_OFF; door_lock = Vector3.INF
+	_plg("You come in off the street into the lobby. The doorman stands by a velvet rope in front of the lift; there's a grey service door on the left.")
+
+
+func _lobby_tick(dt: float) -> void:   # the doorman: he asks when you walk up, and turns to keep you in view
+	var dm: Dictionary = doorman
+	var d := player.position.distance_to(dm.body.position)
+	dm.ko.text = _en(dm.said) if d < READ + 0.6 else ""
+	if dm.busy or door_ask: return
+	var m: Vector3 = player.position - dm.body.position; m.y = 0
+	var face := atan2(-m.x, -m.z) if d < 5.0 and not dm_cleared else 0.0
+	dm.body.rotation.y = lerp_angle(dm.body.rotation.y, face, 1.0 - exp(-5.0 * dt))
+	if dm_cleared or done: return
+	dm_wait -= dt
+	if dm_wait > 0.0 or d >= 2.4 or not asking.is_empty(): return
+	if dm_turned: _line(dm, "dm_sorry"); dm_wait = 6.0   # he won't look at the list again
+	else: _door_question()
+
+
+func _door_question() -> void:
+	door_ask = true
+	_ask(doorman, [doorman], "", DM_QS[dm_step], 0)
+
+
+func _door_answer(how: String) -> void:   # right: on to the next, or up you go · wrong: once more, then you're not on the list
+	var dm: Dictionary = doorman
+	asking = {}; ask_ui.visible = false; ask_busy = true; door_ask = false
+	if how == "walked": dm.busy = false; ask_busy = false; dm_wait = 1.0; return   # he waits for you to come back
+	if how == "good":
+		dm_step += 1
+		if dm_step < DM_QS.size():
+			dm.busy = false; ask_busy = false; dm_wait = 0.3; return
+		await _line(dm, "dm_ok")
+		dm_cleared = true; dm.busy = false; ask_busy = false; played.append("dm_cleared")
+		rope.visible = false; (rope as StaticBody3D).collision_layer = 0
+		_plg("The doorman unhooks the rope. The lift is yours.")
+		return
+	dm_strikes += 1
+	if dm_strikes < DM_STRIKES:
+		await _line(dm, "dm_again"); dm.busy = false; ask_busy = false; dm_wait = 0.2; return
+	await _line(dm, "dm_no")
+	dm_turned = true; dm.busy = false; ask_busy = false; played.append("dm_turned")
+	create_tween().tween_property(service_door, "position:z", LB.z - 1.7, 0.6)   # (the caterers prop it open: it slides into the wall)
+	_handler("h_planb")
+	_plg("The doorman won't let you up. The service door on the left swings open.")
+
+
+func _lobby_doors() -> void:   # the lift (once he's let you through), and the service door (once he's turned you away)
+	var p := player.position
+	if absf(p.x - LB.x) < 1.0 and p.z < LB.z - 3.4:
+		if dm_cleared: _go_up("lift")
+	elif p.x < LB.x - 5.4 and absf(p.z - LB.z - 0.5) < 1.0:
+		if dm_turned: _go_up("service")
+		elif sub_t <= 0.0: sub.text = "Locked: staff only"; sub_t = 1.5
+
+
+func _go_up(how: String) -> void:   # up to the 42nd floor: the party's clock starts now
+	in_lobby = false; entered = how
+	fade.color.a = 1.0; player.velocity = Vector3.ZERO
+	if how == "lift":
+		player.position = START; body_mesh.rotation.y = 0.0
+	else:   # the caterers' lift comes up in the staff corridor
+		in_staff = true; player.position = ST + Vector3(0, 0, 0.6); body_mesh.rotation.y = -PI / 2
+	cam.position = player.position + CAM_OFF; door_lock = player.position
+	create_tween().tween_property(fade, "color:a", 0.0, 0.8)
+	played.append("up_" + how)
+	_plg("The lift goes up. " + ("You step out into the party." if how == "lift" else "You come out in a grey staff corridor: the party's through the door on the right, Choi's room through the brown one on the left."))
+	_handler("h_in" if how == "lift" else "h_in_staff")

@@ -260,5 +260,18 @@
  "gala/g6_ans_job_2": "g6|IT 회사 다녀요.",
  "gala/g6_ans_name_2": "g6|오수진입니다.",
  "gala/g6_ans_name_3": "g6|김하은입니다.",
- "gala/g6_ans_name_4": "g6|정유나입니다."
+ "gala/g6_ans_name_4": "g6|정유나입니다.",
+ "gala/doorman_x_huh2": "doorman|죄송해요, 잘 못 들었어요.",
+ "gala/doorman_x_huh1": "doorman|뭐라고요?",
+ "gala/doorman_x_huh3": "doorman|무슨 말씀이세요?",
+ "gala/doorman_q_name_0": "doorman|성함이 어떻게 되세요?",
+ "gala/doorman_q_invited_0": "doorman|누가 초대했어요?",
+ "gala/doorman_x_again": "doorman|네? 다시 한 번요?",
+ "gala/doorman_dm_sorry": "doorman|죄송합니다, 손님.",
+ "gala/doorman_dm_again": "doorman|명단에 없는데요. 다시 한 번 말씀해 주시겠어요?",
+ "gala/doorman_dm_no": "doorman|죄송합니다. 명단에 안 계십니다.",
+ "gala/doorman_dm_ok": "doorman|네, 확인됐습니다. 올라가세요.",
+ "gala/h_lobby": "handler|The doorman has the guest list. Be Eric.",
+ "gala/h_planb": "handler|Not on his list. Plan B: the caterers' door, on the left. Take their lift.",
+ "gala/h_in_staff": "handler|You're in, the back way. The party's through the door on your right."
 }

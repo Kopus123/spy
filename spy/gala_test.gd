@@ -4,7 +4,7 @@ extends "res://gala.gd"
 ## Every section but core starts from a clean party (_fresh), so one can't break the next.
 
 
-const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "eric", "shuffle", "exit"]
+const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "eric", "shuffle", "entrance", "exit"]
 
 
 func _run_test() -> void:
@@ -33,6 +33,7 @@ func _run_test() -> void:
 			"sneak": await _t_sneak()
 			"eric": await _t_eric()
 			"shuffle": await _t_shuffle()
+			"entrance": await _t_entrance()
 			"exit": await _t_exit()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
@@ -878,6 +879,7 @@ func _t_eric() -> void:
 	for i in 300:
 		await _secs(0.1)
 		if r.get("clean", "") == "in": break
+		hunting = false; escorting = false   # (a chat left over from an earlier test can send security after you: not what this tests)
 	_check(r.get("clean", "") == "in" and r.body.position.distance_to(RR) < 4.0 and not blown, "he goes to the restroom to clean up (and hasn't blown your cover) (clean=%s at %s)" % [r.clean, r.body.position])
 	# knock him out in there
 	await _put(RR_DOOR + Vector3(-0.6, 0, 0)); await _put(RR_DOOR + Vector3(0.7, 0, 0)); await _secs(0.3)
@@ -952,6 +954,53 @@ func _t_shuffle() -> void:
 	no_ask = false
 
 
+func _door_wait() -> void:   # (tester) until the doorman's asking, or has given up
+	for i in 80:
+		if (door_ask and not ask_busy) or dm_cleared or dm_turned: return
+		await _secs(0.1)
+
+
+func _t_entrance() -> void:
+	_lobby_start(); await _secs(0.3)
+	var c0 := clock
+	await _secs(2.0)
+	_check(in_lobby and clock == c0 and player.position.distance_to(LB_START) < 0.5, "you start downstairs in the lobby, and the party's clock waits for you")
+	dm_wait = 999.0
+	await _put(LB + Vector3(0, 0, -1.6)); joy_vec = Vector2(0, -1); await _secs(1.5); joy_vec = Vector2.ZERO
+	_check(in_lobby and player.position.z > LB.z - 2.4, "the velvet rope stops you walking to the lift (got to z %.1f)" % (player.position.z - LB.z))
+	await _put(LB + Vector3(-4.6, 0, 0.5)); joy_vec = Vector2(-1, 0); await _secs(1.0); joy_vec = Vector2.ZERO
+	_check(in_lobby and not in_staff, "the service door's shut before he's turned you away")
+	await _put(DM_AT + Vector3(-0.6, 0, 1.2)); dm_wait = 0.0
+	await _door_wait()
+	_check(door_ask and asking == doorman and ask_fact.k == "name" and ask_text == "성함이 어떻게 되세요?", "walk up and the doorman asks your name: 성함이 어떻게 되세요?")
+	await _shot("entrance_ask")
+	picked = _right_pieces(_fact("name")); await _say_it(); await _secs(0.3); await _door_wait()
+	_check(door_ask and ask_fact.k == "invited", "then who invited you")
+	picked = _right_pieces(_fact("invited")); await _say_it(); await _secs(0.3); await _door_wait(); await _wait_free()
+	_check(dm_cleared and not rope.visible and played.has("doorman_dm_ok"), "both right: 확인됐습니다. 올라가세요, and the rope opens")
+	await _put(LB + Vector3(0, 0, -2.4)); joy_vec = Vector2(0, -1)
+	for i in 40:
+		if not in_lobby: break
+		await get_tree().physics_frame
+	joy_vec = Vector2.ZERO
+	_check(not in_lobby and entered == "lift" and player.position.distance_to(START) < 1.5 and played.has("h_in"), "onto the lift: up to the party, and the handler says you're in")
+	var c1 := clock; await _secs(1.0)
+	_check(clock > c1, "the party's clock runs once you're up")
+	_lobby_start(); await _put(DM_AT + Vector3(-0.6, 0, 1.2)); dm_wait = 0.0
+	for i in 2:
+		await _door_wait()
+		if door_ask: picked = [["stay", 0], ["stay", 1]]; await _say_it(); await _secs(0.3)
+	await _door_wait(); await _wait_free()
+	_check(dm_turned and played.has("doorman_dm_again") and played.has("doorman_dm_no") and played.has("h_planb"), "wrong, a second chance, wrong again: 명단에 안 계십니다, and the handler sends you to the service door")
+	await _put(LB + Vector3(-4.6, 0, 0.5)); joy_vec = Vector2(-1, 0)
+	for i in 60:
+		if not in_lobby: break
+		await get_tree().physics_frame
+	joy_vec = Vector2.ZERO
+	_check(not in_lobby and in_staff and entered == "service" and played.has("h_in_staff"), "through it: the caterers' lift comes up in the staff corridor")
+	await _shot("entrance_staff")
+
+
 func _fresh() -> void:   # a clean party: nobody in the middle of anything, everyone in their place, you in the middle of the room
 	hold = true; no_ask = false
 	await _wait_free()
@@ -963,7 +1012,7 @@ func _fresh() -> void:   # a clean party: nobody in the middle of anything, ever
 	real = {}; real_stage = 0
 	_offer_end(); _ring_close(); bag_open = false; inv = ["gun"]; hand = ""; sips = 0; ammo = MAG; downed.clear(); _props()
 	armed = false; hits = 0; shot_dead = false; drunk = 0; force_hit = -1; _holster_hip(); hurt.color.a = 0.0
-	in_rest = false; in_staff = false; came_back_way = false; force_pp = -1; no_breaks = true; guard_t = 999.0; real_out = false; door_lock = Vector3.INF
+	in_lobby = false; entered = ""; in_rest = false; in_staff = false; came_back_way = false; force_pp = -1; no_breaks = true; guard_t = 999.0; real_out = false; door_lock = Vector3.INF
 	if disguised:
 		disguised = false; (body_mesh.get_child(0) as MeshInstance3D).material_override = _mat(Color(0.25, 0.5, 0.95))
 		if my_mask: my_mask.queue_free(); my_mask = null
@@ -984,3 +1033,4 @@ func _fresh() -> void:   # a clean party: nobody in the middle of anything, ever
 		if p.slot >= 0: p.body.position = _slot_pos(p.spot, p.slot)
 	_reset_pics()
 	await _put(Vector3(-0.5, 0, 6.3)); await _secs(0.2)   # (the empty space by the lift: nobody notices you there)
+

@@ -27,7 +27,7 @@ VOICES = {
     "host": (IJ, "-6Hz", "-5%"), "broker": (IJ, "-22Hz", "-15%"), "assistant": (SH, "+0Hz", "-5%"),
     "g1": (SH, "-10Hz", "-5%"), "g2": (HS, "+10Hz", "+0%"), "g3": (IJ, "+12Hz", "+5%"), "g4": (SH, "+6Hz", "+5%"),
     "g5": (HS, "+0Hz", "-5%"), "g6": (SH, "-4Hz", "-10%"), "security": (HS, "-16Hz", "-5%"), "bartender": (SH, "+16Hz", "+0%"),
-    "buyer": (HS, "-8Hz", "+0%"), "handler": (HS, "+0Hz", "-5%"), "me": (IJ, "+0Hz", "-10%"),
+    "buyer": (HS, "-8Hz", "+0%"), "doorman": (IJ, "-14Hz", "-8%"), "handler": (HS, "+0Hz", "-5%"), "me": (IJ, "+0Hz", "-10%"),
 }
 
 

@@ -10,14 +10,16 @@ func _ready() -> void:
 	hvoice = AudioStreamPlayer.new(); add_child(hvoice)
 	me_voice = AudioStreamPlayer.new(); add_child(me_voice)
 	_room()
+	_lobby()
 	_screen()
 	_cast()
 	leave_at = randf_range(95.0, 130.0)
 	if playing: _run_play()
 	elif test: _run_test()
 	else:
+		_lobby_start()
 		await get_tree().create_timer(1.0).timeout
-		_handler("h_in")
+		_handler("h_lobby")
 		if not FileAccess.file_exists(Cover.DEAL_FRESH): _deal_recap()   # (came round again without the car: a new deal, so he tells you)
 		else: DirAccess.remove_absolute(Cover.DEAL_FRESH)
 
@@ -62,6 +64,14 @@ func _vk(p: Dictionary) -> String:   # whose voice: guests by name, everyone els
 
 
 func _physics_process(dt: float) -> void:
+	if in_lobby: _lobby_tick(dt)
+	else: _party_tick(dt)
+	if escorting: _escort(dt); return
+	if done or killed: return
+	_move(dt)
+
+
+func _party_tick(dt: float) -> void:   # everything upstairs: it waits until you're there
 	clock += dt
 	if not hold: _people(dt)
 	else:   # (tester) nobody walks off, but they still turn to look
@@ -78,8 +88,9 @@ func _physics_process(dt: float) -> void:
 	_heat(dt)
 	_hunt(dt)
 	_armed_tick(dt)
-	if escorting: _escort(dt); return
-	if done or killed: return
+
+
+func _move(_dt: float) -> void:   # you: keys, or the stick
 	var dir := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): dir.x -= 1
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT): dir.x += 1
@@ -112,7 +123,7 @@ func _process(dt: float) -> void:
 		if tw.gone or done or not asking.is_empty() or back or player.position.distance_to(tw.body.position) > 3.2: talk_wait = {}; talk_btn.text = "Talk"
 		elif not tw.busy: talk_wait = {}; talk_btn.text = "Talk"; _talk_to(tw)
 	talk_cd -= dt
-	if talk_cd <= 0.0:
+	if talk_cd <= 0.0 and not in_lobby:
 		_maybe_talk(); talk_cd = randf_range(1.5, 3.5)
 	for p in people:   # right beside them you can make out the words (in Korean); otherwise you only hear them
 		if p.gone: continue
@@ -126,6 +137,7 @@ func _process(dt: float) -> void:
 	sub_t -= dt
 	if sub_t <= 0.0: sub.text = ""
 	goal.text = "Marked: %d of 5" % guesses.size()
+	goal.visible = not in_lobby
 	var n := _nearest() if phone_open and not done else {}
 	ring.visible = not n.is_empty()
 	if ring.visible: ring.position = n.body.position + Vector3(0, 0.05, 0)

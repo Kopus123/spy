@@ -93,7 +93,7 @@ func _knock_out(gd: Dictionary) -> void:   # in a stall, out cold: his jacket an
 
 
 func _off_floor() -> bool:   # in one of the side rooms, out of the party's sight
-	return in_back or in_rest or in_staff
+	return in_back or in_rest or in_staff or in_lobby
 
 
 func _on_break() -> bool:
@@ -137,6 +137,7 @@ func _doors() -> void:   # walk into the door: from one room to the other
 	elif in_back:
 		if p.x > BR.x + 4.6 and absf(p.z - BR.z) < 1.1: _through(false)
 		elif p.x > BR.x + 4.6 and absf(p.z - BR.z + 2.5) < 0.9: _go_room("staff", true)
+	elif in_lobby: _lobby_doors()
 	elif in_rest and p.x < RR.x - 3.1 and absf(p.z - RR.z) < 1.0: _go_room("party", false, RR_DOOR)
 	elif in_staff:
 		if p.x > ST.x + 6.5: _go_room("party", false, ST_DOOR)
