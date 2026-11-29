@@ -1,0 +1,4 @@
+__pycache__/
+build/
+spy/.godot/
+.claude/settings.local.json

@@ -7,7 +7,7 @@
                                         set the version, export, install on the phone (must be plugged in),
                                         launch, check for script errors, then commit and push
 
-Sections: core chat heat gun english items mission exit (see spy/gala_test.gd).
+Sections: core chat heat gun english items mission danger sneak eric shuffle entrance exit (see spy/gala_test.gd).
 """
 import asyncio, json, os, pathlib, re, subprocess, sys, time
 
