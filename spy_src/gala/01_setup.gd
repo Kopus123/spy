@@ -5,10 +5,11 @@ func _ready() -> void:
 	playing = "--play" in OS.get_cmdline_user_args()
 	randomize()
 	deal_now = Cover.deal_facts(Cover.deal_load()); _assign_answers()
-	_en_map()
+	_en_map(); _load_words()
 	if playing: test = true
 	hvoice = AudioStreamPlayer.new(); add_child(hvoice)
 	me_voice = AudioStreamPlayer.new(); add_child(me_voice)
+	log_voice = AudioStreamPlayer.new(); add_child(log_voice)
 	_room()
 	_lobby()
 	_screen()

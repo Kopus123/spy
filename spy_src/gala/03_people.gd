@@ -359,6 +359,7 @@ func _talk(kind: String, lines: Array) -> void:
 			p.body.rotation.y = atan2(-dm.x, -dm.z)
 		var voice_id: String = _vk(p) + "_" + l[1]
 		p.audio.stream = _clip(voice_id); p.audio.play(); played.append(voice_id)
+		if LINES.has(l[1]): _hear(p, LINES[l[1]][0] if english else GLOSS.get(l[1], LINES[l[1]][0]), voice_id)
 		p["line"] = l[1]
 		if LINES.has(l[1]): _perceive(p, LINES[l[1]][0])
 		await _wait_line(p.audio)

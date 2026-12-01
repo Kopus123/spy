@@ -4,7 +4,7 @@ extends "res://gala.gd"
 ## Every section but core starts from a clean party (_fresh), so one can't break the next.
 
 
-const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "eric", "shuffle", "clues", "entrance", "exit"]
+const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "eric", "shuffle", "clues", "phone", "entrance", "exit"]
 
 
 func _run_test() -> void:
@@ -34,6 +34,7 @@ func _run_test() -> void:
 			"eric": await _t_eric()
 			"shuffle": await _t_shuffle()
 			"clues": await _t_clues()
+			"phone": await _t_phone()
 			"entrance": await _t_entrance()
 			"exit": await _t_exit()
 	print("DONE %d failed" % _fails)
@@ -968,7 +969,7 @@ func _t_clues() -> void:
 	# hearing: the whole group's words, and voices you can make out from a few steps off
 	var gs0 := people.filter(func(o): return o.role == "guest" and not o.gone and not o.leaving)
 	var a: Dictionary = gs0[0]; var b: Dictionary = gs0[1]
-	var sp0: String = GUEST_SPOTS.filter(func(s): return _free_slots(s) >= 2 and s != "bar")[0]
+	var sp0: String = _spot_for_two()
 	for o in [a, b]: _go(o, sp0); o.body.position = _slot_pos(o.spot, o.slot); o.timer = 999.0   # (two guests, side by side, staying put, somewhere with room)
 	_check(a.audio.unit_size >= 4.0 and a.audio.attenuation_filter_db > -20.0, "voices carry: clear a few steps off, not only right beside them")
 	var away: Vector3 = (a.body.position - SPOTS[a.spot]); away.y = 0
@@ -1029,7 +1030,7 @@ func _t_clues() -> void:
 	g.body.position = _slot_pos(g.spot, g.slot)
 	# the staff, between themselves
 	var sc := _find("security")
-	var sp1: String = GUEST_SPOTS.filter(func(s): return _free_slots(s) >= 2 and s != "bar")[0]
+	var sp1: String = _spot_for_two()
 	for o in [gd, sc]: _go(o, sp1); o.body.position = _slot_pos(o.spot, o.slot); o.timer = 999.0
 	var kinds := _options().map(func(o): return o[0])
 	_check("staff_card" in kinds and "staff_door" in kinds, "the guard and the head of security, together: the keycard, and where the staff door goes")
@@ -1042,6 +1043,83 @@ func _t_clues() -> void:
 	var gs := people.filter(func(o): return o.role == "guest" and not o.gone)
 	_check(not _news([h] + gs).any(func(o): return o[1][0][1] == "n_eric2") and _news([h, asst]).any(func(o): return o[1][0][1] == "n_eric2"), "two Eric Shins: something they say only to each other")
 	no_ask = false; talk_cd = 3.0; no_clues = true
+
+
+func _t_phone() -> void:
+	no_ask = true; talk_cd = 999.0
+	await _wait_talks()
+	var gs0 := people.filter(func(o): return o.role == "guest" and not o.gone and not o.leaving)
+	var a: Dictionary = gs0[0]; var b: Dictionary = gs0[1]
+	var sp0: String = _spot_for_two()
+	for o in [a, b]: _go(o, sp0); o.body.position = _slot_pos(o.spot, o.slot); o.timer = 999.0
+	var away: Vector3 = (a.body.position - SPOTS[a.spot]); away.y = 0
+	await _put(a.body.position + (away.normalized() if away.length() > 0.1 else Vector3(1, 0, 0)) * 1.2)
+	_talk("small", [[a, "sq_cold"], [b, "sa_cold"]]); await _wait_talks()
+	_check(heard.size() == 2 and heard[0].text == LINES.sa_cold[0] and heard[1].text == LINES.sq_cold[0], "what you heard goes on your phone, newest first")
+	var want := "%s 옷 %s" % [COLOR_KO[look_names[a.id]], "여자" if a.id in FEMALE else "남자"]
+	_check(heard[1].who == want, "who said it, the way you'd say it in Korean: %s" % heard[1].who)
+	if not phone_open: _toggle_phone()
+	await _secs(0.1)
+	var rows := heard_box.get_children().filter(func(c): return not c.is_queued_for_deletion())
+	_check(rows.size() == 2 and (rows[0].get_child(1).get_child(0) as Label).text == heard[0].who + ":", "the phone shows them: 'who: what they said'")
+	var wb := (rows[1].get_child(1) as Container).get_children().filter(func(c): return c is Button)
+	(wb[1] as Button).pressed.emit(); await _secs(0.1)
+	_check(search_ui.visible and looked.back() == "날씨" and search_body.get_child_count() >= 2, "tap a word: the phone looks it up (%s)" % str(looked.back()))
+	await _shot("phone_search_1")
+	_search("들어가셨어요."); await _secs(0.1); await _shot("phone_search_2")
+	_check(search_ui.visible and words.has("들어가셨어요") and _word_key("방[room]에") == "방에", "a word with its parts: 들어가 · 셨 · 어요 (and 방[room]에 looks up 방에)")
+	_search("없는단어"); await _secs(0.1)
+	_check((search_body.get_children().filter(func(c): return not c.is_queued_for_deletion())[0] as Label).text.begins_with("No results"), "a word it doesn't know: no results")
+	search_ui.visible = false
+	(rows[1].get_child(0) as Button).pressed.emit(); await _secs(0.05)
+	_check(played.has("replay_" + heard[1].clip), "▶ plays it again")
+	await _shot("phone_heard")
+	_toggle_phone()
+	for i in 6:
+		_talk("small", [[a, "sq_food"], [b, "sa_food"]]); await _wait_talks()
+	_check(heard.size() == HEARD_MAX, "ten lines at most: the oldest drop off (%d)" % heard.size())
+	# the phone: tabs, and a list you can scroll with your finger, even starting on a word
+	_toggle_phone(); await _secs(0.2)
+	_check(phone_tab == "heard" and phone_pages.heard.visible and not phone_pages.who.visible, "the phone opens on what you heard")
+	var bar := phone_scroll.get_v_scroll_bar()
+	_check(bar.max_value > bar.page, "ten lines are more than fit: the list scrolls")
+	var wbtn: Button = null
+	for r in heard_box.get_children():
+		if r.is_queued_for_deletion() or r.get_child_count() < 2: continue
+		for c in r.get_child(1).get_children():
+			if c is Button and c.get_global_rect().get_center().y > phone_scroll.get_global_rect().get_center().y: wbtn = c; break
+		if wbtn: break
+	var at := wbtn.get_global_rect().get_center(); var s0 := phone_scroll.scroll_vertical; var n_look := looked.size()
+	var ev := InputEventScreenTouch.new(); ev.index = 0; ev.position = at; ev.pressed = true; Input.parse_input_event(ev)
+	for i in 12:
+		await get_tree().process_frame
+		var dr := InputEventScreenDrag.new(); dr.index = 0; dr.position = at - Vector2(0, 20.0 * (i + 1)); dr.relative = Vector2(0, -20); Input.parse_input_event(dr)
+	var up := InputEventScreenTouch.new(); up.index = 0; up.position = at - Vector2(0, 240); up.pressed = false; Input.parse_input_event(up)
+	await _secs(0.2)
+	_check(phone_scroll.scroll_vertical > s0 and looked.size() == n_look, "drag up with your finger on a word: the list scrolls, and nothing gets looked up (%d -> %d)" % [s0, phone_scroll.scroll_vertical])
+	await _finger(wbtn.get_global_rect().get_center(), 0.05)
+	_check(looked.size() == n_look + 1 and search_ui.visible, "tap a word: it's looked up")
+	search_ui.visible = false
+	await _finger(phone_tab_btns.who.get_global_rect().get_center(), 0.05)
+	_check(phone_pages.who.visible and not phone_pages.heard.visible and role_btns.host.is_visible_in_tree(), "the Who's who tab: the marking buttons")
+	await _finger(phone_tab_btns.cover.get_global_rect().get_center(), 0.05)
+	_check(phone_pages.cover.visible, "the My cover tab: your cover and the deal")
+	await _shot("phone_cover")
+	_phone_tab("heard"); _toggle_phone()
+	var n0 := heard.size(); var top: String = heard[0].clip
+	await _put(a.body.position + Vector3(0, 0, 6.0))
+	_talk("small", [[a, "sq_view"], [b, "sa_view"]]); await _wait_talks()
+	_check(heard[0].clip == top, "too far off to read it: it doesn't go on your phone")
+	_check(people.filter(func(o): return o.role in ["security", "guard"]).all(func(o): return _who_ko(o) == "가면 쓴 남자") and _who_ko(_find("bartender")) == "바텐더", "staff: 가면 쓴 남자 (the guards), 바텐더")
+	no_ask = false; talk_cd = 3.0
+
+
+func _spot_for_two() -> String:   # (tester) a small round spot with two free places (anyone else there is moved off)
+	var sp := "window_l"
+	for o in people:
+		if o.spot == sp and not o.gone:
+			slots_taken.erase("%s:%d" % [o.spot, o.slot]); o.spot = ""; o.slot = -1; o.body.position = Vector3(6.0, 0, 2.0 + randf() * 2.0)
+	return sp
 
 
 func _wait_talks() -> void:   # (tester) until nobody's mid-chat
@@ -1108,6 +1186,7 @@ func _fresh() -> void:   # a clean party: nobody in the middle of anything, ever
 	real = {}; real_stage = 0
 	_offer_end(); _ring_close(); bag_open = false; inv = ["gun"]; hand = ""; sips = 0; ammo = MAG; downed.clear(); _props()
 	armed = false; hits = 0; shot_dead = false; drunk = 0; force_hit = -1; _holster_hip(); hurt.color.a = 0.0
+	heard.clear(); _heard_ui()
 	in_lobby = false; entered = ""; in_rest = false; in_staff = false; came_back_way = false; force_pp = -1; no_breaks = true; guard_t = 999.0; real_out = false; door_lock = Vector3.INF
 	if disguised:
 		disguised = false; (body_mesh.get_child(0) as MeshInstance3D).material_override = _mat(Color(0.25, 0.5, 0.95))

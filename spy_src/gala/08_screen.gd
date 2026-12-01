@@ -51,20 +51,33 @@ func _screen() -> void:
 	phone_ui = PanelContainer.new(); phone_ui.add_theme_stylebox_override("panel", _style(0.97)); root.add_child(phone_ui)
 	phone_ui.anchor_left = 1; phone_ui.anchor_right = 1; phone_ui.anchor_top = 0; phone_ui.anchor_bottom = 1
 	phone_ui.offset_left = -520; phone_ui.offset_right = -16; phone_ui.offset_top = 100; phone_ui.offset_bottom = -16
-	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; phone_ui.add_child(sc)
-	var box := VBoxContainer.new(); box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; box.add_theme_constant_override("separation", 8); sc.add_child(box)
+	var pv := VBoxContainer.new(); pv.add_theme_constant_override("separation", 10); phone_ui.add_child(pv)
+	var tabs := HBoxContainer.new(); tabs.add_theme_constant_override("separation", 6); pv.add_child(tabs)   # three tabs: what you heard, who's who, your cover
+	phone_scroll = ScrollContainer.new(); phone_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; phone_scroll.scroll_deadzone = 12
+	phone_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; pv.add_child(phone_scroll)
+	var pages := VBoxContainer.new(); pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL; phone_scroll.add_child(pages)
+	for tb in [["heard", "들은 말\nHeard"], ["who", "누구?\nWho's who"], ["cover", "나\nMy cover"]]:
+		var pg := VBoxContainer.new(); pg.size_flags_horizontal = Control.SIZE_EXPAND_FILL; pg.add_theme_constant_override("separation", 8); pages.add_child(pg)
+		phone_pages[tb[0]] = pg
+		var b0 := _btn(tb[1], 18, Vector2(0, 64)); b0.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b0.toggle_mode = true
+		b0.pressed.connect(_phone_tab.bind(tb[0])); tabs.add_child(b0); phone_tab_btns[tb[0]] = b0
+	heard_box = VBoxContainer.new(); heard_box.add_theme_constant_override("separation", 6); phone_pages.heard.add_child(heard_box); _heard_ui()
+	var box: VBoxContainer = phone_pages.who
 	var t := _label(28); t.text = "Who's who"; box.add_child(t)
 	var h := _label(18); h.text = "Stand next to someone (they light up), then mark who you think they are. You can change it."; h.modulate = Color(0.8, 0.8, 0.8)
 	h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; box.add_child(h)
 	for r in ROLES:
 		var b := _btn("%s  ·  %s" % ROLE_NAME[r], 24, Vector2(0, 58)); b.pressed.connect(_tag.bind(r)); box.add_child(b); role_btns[r] = b
+	box = phone_pages.cover
 	var c := _label(22); c.text = "Your cover: Eric Shin"; c.modulate = Color(1, 0.8, 0.4); box.add_child(c)
 	for f in Cover.FACTS:
 		var k := _label(22); k.text = "%s   %s" % [f.ko, f.en]; k.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; box.add_child(k)
-	var dl := _label(22); dl.text = "The deal: get the USB"; dl.modulate = Color(1, 0.8, 0.4); box.add_child(dl)
+	var dl := _label(22); dl.text = "The deal: %s" % deal_now[0].en.trim_suffix(".").to_lower(); dl.modulate = Color(1, 0.8, 0.4); box.add_child(dl)
 	for f in deal_now + [{"ko": Cover.APPT[0], "en": Cover.APPT[1]}]:
 		var k2 := _label(22); k2.text = "%s   %s" % [f.ko, f.en]; k2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; box.add_child(k2)
 	phone_ui.visible = false
+	_drag_through(phone_ui); _phone_tab("heard")
+	_search_screen(root)
 	leave_btn = _btn("Leave", 30, Vector2(170, 80)); leave_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	leave_btn.position = Vector2(-85, -110); root.add_child(leave_btn); leave_btn.pressed.connect(_finish); leave_btn.visible = false
 	_ask_screen(root)
@@ -112,6 +125,7 @@ func _handler(id: String) -> void:
 func _toggle_phone() -> void:
 	phone_open = not phone_open
 	phone_ui.visible = phone_open; phone_prop.visible = phone_open
+	if not phone_open: search_ui.visible = false
 	if phone_open and not asking.is_empty(): ask_phone = true   # they're waiting, and they see you look it up
 	phone_btn.text = "Put away" if phone_open else "Phone"
 	sub.offset_left = -630.0 if phone_open else -420.0; sub.offset_right = sub.offset_left + 840.0   # out from under the phone

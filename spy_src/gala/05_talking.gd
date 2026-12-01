@@ -138,6 +138,7 @@ func _line(p: Dictionary, id: String) -> void:   # one person says one line out 
 	if id.begins_with("ans_"): p["said"] = guest_ans[p.id][id.trim_prefix("ans_")][1] if guest_ans.has(p.id) else ANS[_vk(p)][id.trim_prefix("ans_")]
 	if LINES.has(id): p["said"] = LINES[id][0]
 	_perceive(p, p.said)
+	_hear(p, _en(p.said) if english else GLOSS.get(id, p.said), vid)
 	await _wait_line(p.audio)
 	p["said"] = ""
 
