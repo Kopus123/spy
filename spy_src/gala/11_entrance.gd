@@ -55,7 +55,7 @@ func _lobby() -> void:   # marble, a gold lift behind a velvet rope, the doorman
 	var b := CharacterBody3D.new(); b.collision_layer = 8; b.collision_mask = 1; add_child(b)
 	var s := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.28; cap.height = 1.5; s.shape = cap; s.position.y = 0.75; b.add_child(s)
 	var look := _look(Color(0.08, 0.08, 0.1)); b.add_child(look); look.add_child(_mask_mesh())
-	var au := AudioStreamPlayer3D.new(); au.position.y = 1.5; au.unit_size = 2.4; au.max_distance = 18.0; au.max_db = 2.0; b.add_child(au)
+	var au := AudioStreamPlayer3D.new(); au.position.y = 1.5; au.unit_size = 4.5; au.max_distance = 18.0; au.max_db = 2.0; b.add_child(au)
 	var ko := _sign("", 40, Vector3(0, 2.4, 0), b)
 	b.position = DM_AT; b.rotation.y = 0.0
 	doorman = {"id": "doorman", "role": "doorman", "body": b, "look": look, "audio": au, "ko": ko, "busy": false, "gone": false, "glance": 0.0, "said": ""}
@@ -75,7 +75,7 @@ func _lobby_start() -> void:   # (every run, and the tester) you, just inside th
 func _lobby_tick(dt: float) -> void:   # the doorman: he asks when you walk up, and turns to keep you in view
 	var dm: Dictionary = doorman
 	var d := player.position.distance_to(dm.body.position)
-	dm.ko.text = _en(dm.said) if d < READ + 0.6 else ""
+	dm.ko.text = _en(dm.said) if d < HEAR else ""
 	if dm.busy or door_ask: return
 	var m: Vector3 = player.position - dm.body.position; m.y = 0
 	var face := atan2(-m.x, -m.z) if d < 5.0 and not dm_cleared else 0.0

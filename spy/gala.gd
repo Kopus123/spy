@@ -9,7 +9,8 @@ const Cover = preload("res://cover.gd")
 const SPEED := 3.6
 const CAM_OFF := Vector3(0, 15.0, 9.5)
 const ROOM := Vector2(20, 14)
-const READ := 1.6                # right beside them: you can make out the words (Korean only, never English)
+const READ := 1.6                # right beside them
+const HEAR := 3.2                # this close you can make out the words: everyone in the group you're standing with (Korean only, never English)
 const NOTICE := 2.5              # stand this close to a group for a moment and they notice you
 const LINGER := 1.0
 const FAST := 20.0                # (tester) the clock runs this much faster, and lines take their length without playing
@@ -62,10 +63,22 @@ const LINES := {
 	"deal_ok": ["좋습니다. 여기 있습니다.", "Good. Here it is."],
 	"b_self": ["안녕하세요. 에릭 신입니다. 최 사장님하고 약속 있어요.", "Hello. I'm Eric Shin. I have an appointment with President Choi."],
 	"real_huh": ["네? 에릭 신 씨는 벌써 오셨는데요...", "Sorry? Eric Shin's already here..."],
+	# news: what people saw, passed on (and the staff, between themselves)
+	"n_choi_in": ["최 사장님이 저 방에 들어가셨어요.", "President Choi went into that room."], "n_choi_out": ["최 사장님 방에서 나오셨네요.", "President Choi's come out of his room."],
+	"n_wc": ["경호원이 화장실에 갔어요.", "The guard went to the restroom."], "n_eric2": ["에릭 신 씨가 두 명이에요?", "There are two Eric Shins?"],
+	"s_card": ["팀장님, 카드 갖고 계시죠?", "Team leader, you've got the card, right?"], "s_card2": ["응, 여기 있어.", "Yeah, right here."],
+	"s_door": ["저 문 뒤로 가면 사장님 방 뒷문이에요.", "Through that door, you get round to the boss's back door."],
 	"dm_ok": ["네, 확인됐습니다. 올라가세요.", "Yes, you're on the list. Go on up."], "dm_again": ["명단에 없는데요. 다시 한 번 말씀해 주시겠어요?", "That's not on my list. Could you say it once more?"],
 	"dm_no": ["죄송합니다. 명단에 안 계십니다.", "I'm sorry. You're not on the list."], "dm_sorry": ["죄송합니다, 손님.", "I'm sorry, sir."],
 	"r_ugh": ["아, 이게 뭐야!", "Ugh, what the—!"], "deal_bad": ["당신, 누구야?", "Who the hell are you?"], "go_bye": ["저 이만 가 볼게요.", "I'll be off now."], "r_really": ["아, 그래요?", "Oh, really?"],
 }
+const GLOSS := {   # the hard words come translated, so you can work out the rest (fewer each mission)
+	"n_choi_in": "최 사장님[President Choi]이 저 방[room]에 들어가셨어요.", "n_choi_out": "최 사장님[President Choi] 방[room]에서 나오셨네요.",
+	"n_wc": "경호원[guard]이 화장실[restroom]에 갔어요.", "s_card": "팀장님, 카드[card] 갖고 계시죠?",
+	"s_door": "저 문[door] 뒤로 가면 사장님 방[room] 뒷문[back door]이에요."}
+var no_clues := false             # (tester) nobody sees, tells, or talks shop: other tests stay predictable
+const NEWS_SEE := 8.0              # this close to something happening, a guest sees it
+const NEWS_WHO := {"eric2": ["host", "assistant"]}   # who passes it on to whom (everything else: anyone at the party but Choi)
 const BACK := {   # your turn: what you can ask (you've heard each of these asked of you)
 	"b_name": {"k": "b_name", "chunks": [["성함이", ""], ["어떻게 되세요?", ""]]}, "b_job": {"k": "b_job", "chunks": [["무슨 일", ""], ["하세요?", ""]]},
 	"b_from": {"k": "b_from", "chunks": [["어디에서", ""], ["오셨어요?", ""]]}, "b_host": {"k": "b_host", "chunks": [["대표님하고", ""], ["어떻게 아세요?", ""]]},
@@ -438,8 +451,8 @@ func _process(dt: float) -> void:
 		var line: String = p.get("line", "")
 		var d := player.position.distance_to(p.body.position)
 		var said: String = p.get("said", "")
-		if d >= READ: p.ko.text = ""
-		elif line != "" and LINES.has(line): p.ko.text = _en(LINES[line][0])
+		if d >= HEAR: p.ko.text = ""
+		elif line != "" and LINES.has(line): p.ko.text = _shown(line)
 		else: p.ko.text = _en(said)
 		p.audio.volume_db = -12.0 if p.pic.wary and d < 4.5 else 0.0   # wary of you: they lower their voices
 	sub_t -= dt
@@ -649,8 +662,8 @@ func _spawn(id: String, c: Color, late: bool) -> Dictionary:
 	var b := CharacterBody3D.new(); b.collision_layer = 8; b.collision_mask = 1; add_child(b)
 	var s := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.28; cap.height = 1.5; s.shape = cap; s.position.y = 0.75; b.add_child(s)
 	var look := _look(c); b.add_child(look)
-	var au := AudioStreamPlayer3D.new(); au.position.y = 1.5; au.unit_size = 2.4; au.max_distance = 18.0; au.max_db = 2.0
-	au.attenuation_filter_cutoff_hz = 2500.0; au.attenuation_filter_db = -30.0; b.add_child(au)   # far voices go muffled
+	var au := AudioStreamPlayer3D.new(); au.position.y = 1.5; au.unit_size = 4.5; au.max_distance = 18.0; au.max_db = 2.0
+	au.attenuation_filter_cutoff_hz = 6000.0; au.attenuation_filter_db = -14.0; b.add_child(au)   # far voices go muffled
 	var ko := _sign("", 40, Vector3(0, 2.4, 0), b)
 	var tag := _sign("", 30, Vector3(0, -0.15, 0), b); tag.modulate = Color(1, 0.85, 0.3); tag.visible = false
 	var role := id if id in ROLES or id == "guard" else "guest"
@@ -722,6 +735,9 @@ func _pick_spot(p: Dictionary) -> String:   # where each kind of person wants to
 			if br: opts.append(br.spot)
 			opts = opts.filter(func(s): return s != p.spot and _has_room(s))
 			return opts.pick_random() if opts else p.spot
+	if p.role == "guard":   # half the time he checks in with the head of security
+		var sc := _find("security")
+		if sc and sc.spot != "" and sc.spot != p.spot and _has_room(sc.spot) and randf() < 0.5: return sc.spot
 	var g := GUEST_SPOTS.filter(func(s): return s != p.spot and _has_room(s))
 	return g.pick_random() if g else p.spot
 
@@ -849,9 +865,50 @@ func _options() -> Array:   # every conversation that could start now: [kind, [[
 			if randf() < 0.5: out.append(["bar", [[bt[0], "t2"], [g2, "t1"], [bt[0], "r_wine"]]])
 			else: out.append(["bar", [[g2, "t1"], [bt[0], "r_wine"]]])
 		for o in _gossip(m): out.append(o)
+		for o in _news(m): out.append(o)
+		var gd := _who(m, ["guard"])
+		if gd and sec and not no_clues:   # the staff, between themselves
+			out.append(["staff_card", [[gd[0], "s_card"], [sec[0], "s_card2"]]])
+			out.append(["staff_door", [[sec[0], "s_door"], [gd[0], "r_yes"]]])
 		if asst: out.append(["phone", [[asst[0], "a2"]]])
 		if sec: out.append(["radio", [[sec[0], "s1"]]])
 	return out
+
+
+func _witness(k: String, at: Vector3, roles := ["guest"]) -> void:   # whoever sees it happen mentions it, the next time they're chatting
+	if no_clues: return
+	var other := "choi_out" if k == "choi_in" else ("choi_in" if k == "choi_out" else "")
+	for p in people:
+		if other != "" and p.has("news"): p.news.erase(other)   # (old news now)
+		if p.gone or p.leaving or not (p.role in roles): continue
+		if p.body.position.distance_to(at) <= NEWS_SEE: _learn(p, k, 0, randf_range(10.0, 20.0))
+
+
+func _learn(p: Dictionary, k: String, hops: int, wait: float) -> void:   # hops: 0 saw it · 1 heard it (can pass it on once more) · 2 heard it secondhand
+	if not p.has("news"): p.news = {}
+	if not p.news.has(k): p.news[k] = {"hops": hops, "at": clock + wait, "told": false}
+
+
+func _news(m: Array) -> Array:   # someone here knows what happened and the others don't
+	var out := []
+	for p in m:
+		if not p.has("news") or p.role == "broker": continue
+		for k in p.news:
+			var n: Dictionary = p.news[k]
+			if n.told or n.hops > 1 or clock < n.at: continue
+			for o in m:
+				if o == p or o.role == "broker" or not (o.id in ASKERS) or (o.has("news") and o.news.has(k)): continue
+				if NEWS_WHO.has(k) and not (o.role in NEWS_WHO[k]): continue
+				out.append(["news", [[p, "n_" + k], [o, "r_really"]]])
+	return out
+
+
+func _heard_news(p: Dictionary, k: String) -> void:   # told: everyone standing there knows now
+	var hops := 2
+	if p.has("news") and p.news.has(k): p.news[k].told = true; hops = p.news[k].hops + 1
+	for o in people:
+		if o == p or o.gone or o.spot != p.spot or not (o.id in ASKERS): continue
+		_learn(o, k, hops, randf_range(5.0, 15.0))
 
 
 func _gossip(m: Array) -> Array:   # someone here knows something about you the others don't: they pass it on
@@ -910,6 +967,9 @@ func _maybe_talk() -> void:
 	if talks >= 2: return
 	var opts := _options()
 	if opts.is_empty(): return
+	var news := opts.filter(func(o): return o[0] == "news")
+	if news and randf() < 0.85:
+		var nw: Array = news.pick_random(); _talk(nw[0], nw[1]); return
 	var gossip := opts.filter(func(o): return o[0] == "gossip" or o[0] == "vouch")
 	if gossip and randf() < 0.7:
 		var g: Array = gossip.pick_random(); _talk(g[0], g[1]); return
@@ -951,6 +1011,7 @@ func _talk(kind: String, lines: Array) -> void:
 		await _wait_line(p.audio)
 		p["line"] = ""
 		if l[1].begins_with("g_") and not p.gone: _spread(p, l[1].trim_prefix("g_"))
+		if l[1].begins_with("n_") and not p.gone: _heard_news(p, l[1].trim_prefix("n_"))
 		if l[1] == "v_ok":   # they take it from someone they trust
 			for o in people:
 				if o == p or o.gone or o.spot != p.spot: continue
@@ -1537,6 +1598,11 @@ func _back_end() -> void:   # your turn's over: they go back to their talk
 func _hear_q() -> void:
 	if not asking.is_empty() and not ask_busy: _line(asking, ask_clip)
 
+
+func _shown(id: String) -> String:   # a line as it shows over their head: Korean, the hard words translated (or all English, in English mode)
+	if english: return _en(LINES[id][0])
+	return GLOSS.get(id, LINES[id][0])
+
 # ---------------------------------------------------------------- the mission: getting to the broker, the back room, the real buyer
 
 func _appt(who: Dictionary) -> void:   # "최 사장님하고 약속 있어요": only two people at the party can take you to him
@@ -1600,7 +1666,7 @@ func _guard_tick(dt: float) -> void:   # now and then the guard goes to the rest
 		"going":
 			var g: Vector3 = RR_DOOR - gd.body.position; g.y = 0
 			if g.length() > 0.6: gd.goto = RR_DOOR; gd.speed = 1.6; gd.coming = true; _walk(gd, dt); gd.coming = false
-			else: gd.trip = "walk_in"; gd.body.position = RR + Vector3(-2.6, 0, 0); _plg("%s goes into the restroom." % _desc(gd))
+			else: gd.trip = "walk_in"; _witness("wc", RR_DOOR); gd.body.position = RR + Vector3(-2.6, 0, 0); _plg("%s goes into the restroom." % _desc(gd))
 		"walk_in":   # through the door and over to the sink
 			var sink := RR + Vector3(1.0, 0, -1.9); var g2: Vector3 = sink - gd.body.position; g2.y = 0
 			if g2.length() > 0.4: gd.goto = sink; gd.speed = 1.4; gd.coming = true; _walk(gd, dt); gd.coming = false
@@ -1610,7 +1676,7 @@ func _guard_tick(dt: float) -> void:   # now and then the guard goes to the rest
 		"walk_out":
 			var dr := RR + Vector3(-2.6, 0, 0); var g3: Vector3 = dr - gd.body.position; g3.y = 0
 			if g3.length() > 0.4: gd.goto = dr; gd.speed = 1.4; gd.coming = true; _walk(gd, dt); gd.coming = false
-			else: gd.trip = ""; gd.away = false; gd.busy = false; gd.body.position = RR_DOOR; _send_back(gd); guard_t = randf_range(70.0, 100.0)
+			else: gd.trip = ""; gd.away = false; gd.busy = false; gd.body.position = RR_DOOR; _send_back(gd); guard_t = 85.0   # (always the same: timings never change)
 
 
 func _knock_out(gd: Dictionary) -> void:   # in a stall, out cold: his jacket and mask are yours, and nobody knows you now
@@ -1655,10 +1721,12 @@ func _broker_tick(dt: float) -> void:   # Choi goes to his room: for your meetin
 		if g.length() > 0.6: br.goto = DOOR_IN; br.speed = 1.8; br.coming = true; _walk(br, dt); br.coming = false
 		else:
 			br.inside = true; br.body.velocity = Vector3.ZERO; br.body.position = BR_SEAT; br.body.rotation.y = PI
+			_witness("choi_in", DOOR_IN)
 			if gate != "": door_open = true; create_tween().tween_property(back_door, "position:z", back_door.position.z + 1.25, 0.6)
 			if in_back and came_back_way: _back_way_check()   # you're already in there: he walks in on you
 	elif br.inside and gate == "" and not _on_break() and not (in_back and deal_step >= 0):   # break's over: back out to the party
 		br.inside = false; br.away = false; br.busy = false; br.body.position = DOOR_IN + Vector3(0.8, 0, 0); _send_back(br)
+		_witness("choi_out", DOOR_IN)
 
 
 func _doors() -> void:   # walk into the door: from one room to the other
@@ -1742,6 +1810,9 @@ func _real_arrive() -> void:
 	real = _spawn("buyer", Color(0.45, 0.7, 1.0), true)
 	real.role = "buyer"; real.usher = true; real.busy = true
 	if real.slot >= 0: slots_taken.erase("%s:%d" % [real.spot, real.slot]); real.slot = -1
+	for r in ["host", "assistant"]:   # they see him come in
+		var w := _find(r)
+		if w and not no_clues: _learn(w, "eric2", 0, randf_range(10.0, 20.0))
 	_handler("h_real2"); _plg("Someone steps out of the lift: a man in light blue. The real Eric Shin.")
 
 
@@ -2647,7 +2718,7 @@ func _desc(p: Dictionary) -> String:
 func _perceive(p: Dictionary, text: String) -> void:   # what you'd catch of a line, from where you stand
 	if not playing or text == "" or p.gone: return
 	var d := player.position.distance_to(p.body.position)
-	if d < READ: _plg("%s says, right beside you (the words show on screen): %s" % [_desc(p), text])
+	if d < HEAR: _plg("%s says, right beside you (the words show on screen): %s" % [_desc(p), text])
 	elif d < 5.0: _plg("%s says, %.0f m away (you hear it; no text on screen): %s" % [_desc(p), d, text])
 	elif d < 10.0: _plg("%s is talking, %.0f m away: too far to make out" % [_desc(p), d])
 
@@ -2862,7 +2933,7 @@ func _lobby() -> void:   # marble, a gold lift behind a velvet rope, the doorman
 	var b := CharacterBody3D.new(); b.collision_layer = 8; b.collision_mask = 1; add_child(b)
 	var s := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.28; cap.height = 1.5; s.shape = cap; s.position.y = 0.75; b.add_child(s)
 	var look := _look(Color(0.08, 0.08, 0.1)); b.add_child(look); look.add_child(_mask_mesh())
-	var au := AudioStreamPlayer3D.new(); au.position.y = 1.5; au.unit_size = 2.4; au.max_distance = 18.0; au.max_db = 2.0; b.add_child(au)
+	var au := AudioStreamPlayer3D.new(); au.position.y = 1.5; au.unit_size = 4.5; au.max_distance = 18.0; au.max_db = 2.0; b.add_child(au)
 	var ko := _sign("", 40, Vector3(0, 2.4, 0), b)
 	b.position = DM_AT; b.rotation.y = 0.0
 	doorman = {"id": "doorman", "role": "doorman", "body": b, "look": look, "audio": au, "ko": ko, "busy": false, "gone": false, "glance": 0.0, "said": ""}
@@ -2882,7 +2953,7 @@ func _lobby_start() -> void:   # (every run, and the tester) you, just inside th
 func _lobby_tick(dt: float) -> void:   # the doorman: he asks when you walk up, and turns to keep you in view
 	var dm: Dictionary = doorman
 	var d := player.position.distance_to(dm.body.position)
-	dm.ko.text = _en(dm.said) if d < READ + 0.6 else ""
+	dm.ko.text = _en(dm.said) if d < HEAR else ""
 	if dm.busy or door_ask: return
 	var m: Vector3 = player.position - dm.body.position; m.y = 0
 	var face := atan2(-m.x, -m.z) if d < 5.0 and not dm_cleared else 0.0

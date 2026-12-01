@@ -1098,5 +1098,125 @@
  "gala/h_in_staff": [
   "handler",
   "You're in, the back way. The party's through the door on your right."
+ ],
+ "gala/g1_n_choi_in": [
+  "g1",
+  "최 사장님이 저 방에 들어가셨어요."
+ ],
+ "gala/g1_n_choi_out": [
+  "g1",
+  "최 사장님 방에서 나오셨네요."
+ ],
+ "gala/g1_n_wc": [
+  "g1",
+  "경호원이 화장실에 갔어요."
+ ],
+ "gala/g2_n_choi_in": [
+  "g2",
+  "최 사장님이 저 방에 들어가셨어요."
+ ],
+ "gala/g2_n_choi_out": [
+  "g2",
+  "최 사장님 방에서 나오셨네요."
+ ],
+ "gala/g2_n_wc": [
+  "g2",
+  "경호원이 화장실에 갔어요."
+ ],
+ "gala/g3_n_choi_in": [
+  "g3",
+  "최 사장님이 저 방에 들어가셨어요."
+ ],
+ "gala/g3_n_choi_out": [
+  "g3",
+  "최 사장님 방에서 나오셨네요."
+ ],
+ "gala/g3_n_wc": [
+  "g3",
+  "경호원이 화장실에 갔어요."
+ ],
+ "gala/g4_n_choi_in": [
+  "g4",
+  "최 사장님이 저 방에 들어가셨어요."
+ ],
+ "gala/g4_n_choi_out": [
+  "g4",
+  "최 사장님 방에서 나오셨네요."
+ ],
+ "gala/g4_n_wc": [
+  "g4",
+  "경호원이 화장실에 갔어요."
+ ],
+ "gala/g5_n_choi_in": [
+  "g5",
+  "최 사장님이 저 방에 들어가셨어요."
+ ],
+ "gala/g5_n_choi_out": [
+  "g5",
+  "최 사장님 방에서 나오셨네요."
+ ],
+ "gala/g5_n_wc": [
+  "g5",
+  "경호원이 화장실에 갔어요."
+ ],
+ "gala/g6_n_choi_in": [
+  "g6",
+  "최 사장님이 저 방에 들어가셨어요."
+ ],
+ "gala/g6_n_choi_out": [
+  "g6",
+  "최 사장님 방에서 나오셨네요."
+ ],
+ "gala/g6_n_wc": [
+  "g6",
+  "경호원이 화장실에 갔어요."
+ ],
+ "gala/host_n_choi_in": [
+  "host",
+  "최 사장님이 저 방에 들어가셨어요."
+ ],
+ "gala/host_n_choi_out": [
+  "host",
+  "최 사장님 방에서 나오셨네요."
+ ],
+ "gala/host_n_wc": [
+  "host",
+  "경호원이 화장실에 갔어요."
+ ],
+ "gala/assistant_n_choi_in": [
+  "assistant",
+  "최 사장님이 저 방에 들어가셨어요."
+ ],
+ "gala/assistant_n_choi_out": [
+  "assistant",
+  "최 사장님 방에서 나오셨네요."
+ ],
+ "gala/assistant_n_wc": [
+  "assistant",
+  "경호원이 화장실에 갔어요."
+ ],
+ "gala/host_n_eric2": [
+  "host",
+  "에릭 신 씨가 두 명이에요?"
+ ],
+ "gala/assistant_n_eric2": [
+  "assistant",
+  "에릭 신 씨가 두 명이에요?"
+ ],
+ "gala/guard_s_card": [
+  "guard",
+  "팀장님, 카드 갖고 계시죠?"
+ ],
+ "gala/security_s_card2": [
+  "security",
+  "응, 여기 있어."
+ ],
+ "gala/security_s_door": [
+  "security",
+  "저 문 뒤로 가면 사장님 방 뒷문이에요."
+ ],
+ "gala/guard_r_yes": [
+  "guard",
+  "네, 알겠습니다."
  ]
 }

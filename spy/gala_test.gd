@@ -4,12 +4,12 @@ extends "res://gala.gd"
 ## Every section but core starts from a clean party (_fresh), so one can't break the next.
 
 
-const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "eric", "shuffle", "entrance", "exit"]
+const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "eric", "shuffle", "clues", "entrance", "exit"]
 
 
 func _run_test() -> void:
 	AudioServer.set_bus_mute(0, true)
-	skip_turn = true; no_heat = true; no_real = true; no_breaks = true
+	skip_turn = true; no_heat = true; no_real = true; no_breaks = true; no_clues = true
 	english = false; en_btn.text = "English: off"
 	Engine.time_scale = FAST; Engine.physics_ticks_per_second = int(60 * FAST); Engine.max_physics_steps_per_frame = int(8 * FAST)   # same small steps, just more of them
 	get_window().position = Vector2i(-3000, 60)
@@ -33,6 +33,7 @@ func _run_test() -> void:
 			"sneak": await _t_sneak()
 			"eric": await _t_eric()
 			"shuffle": await _t_shuffle()
+			"clues": await _t_clues()
 			"entrance": await _t_entrance()
 			"exit": await _t_exit()
 	print("DONE %d failed" % _fails)
@@ -59,11 +60,11 @@ func _t_core() -> void:
 	_check(asst.ko.text == LINES.b1[0], "right beside them you can make out 사장님, 손님이 기다리세요")
 	_check(people.all(func(p): return not p.has("en")), "and there's no English over anyone, ever")
 	await _shot("g2_close")
-	for off in [Vector3(0, 0, 3.2), Vector3(0, 0, -3.2), Vector3(3.2, 0, 0), Vector3(-3.2, 0, 0), Vector3(2.4, 0, 2.4), Vector3(-2.4, 0, -2.4)]:
+	for off in [Vector3(0, 0, 4.4), Vector3(0, 0, -4.4), Vector3(4.4, 0, 0), Vector3(-4.4, 0, 0), Vector3(3.4, 0, 3.4), Vector3(-3.4, 0, -3.4)]:
 		await _put(asst.body.position.lerp(br.body.position, 0.5) + off)   # somewhere you actually fit, a few steps back
-		if player.position.distance_to(asst.body.position) > 2.4 and player.position.distance_to(br.body.position) > 2.4: break
+		if player.position.distance_to(asst.body.position) > HEAR and player.position.distance_to(br.body.position) > HEAR: break
 	await _secs(0.1)
-	_check(asst.ko.text == "" and br.ko.text == "", "a couple of steps back: no words on screen, you only hear them (%.1f m, '%s' '%s')" % [player.position.distance_to(asst.body.position), asst.ko.text, br.ko.text])
+	_check(asst.ko.text == "" and br.ko.text == "", "a few steps back: no words on screen, you only hear them (%.1f m, '%s' '%s')" % [player.position.distance_to(asst.body.position), asst.ko.text, br.ko.text])
 	_check(asst.audio.attenuation_filter_db < -10.0, "and voices go muffled with distance")
 	var _w2 := clock
 	while (asst.busy) and clock - _w2 < 30.0: await _secs(0.1)   # (never forever)
@@ -863,6 +864,12 @@ func _t_sneak() -> void:
 
 
 func _real_now() -> Dictionary:   # (tester) the real Eric Shin, here now, standing at a spot
+	for r in ["host", "assistant"]:   # (not standing right by the lift, or he'd tell them who he is the moment he steps out)
+		var w := _find(r)
+		if w and w.body.position.distance_to(ELEVATOR) < 4.0:
+			_go(w, "middle")
+			if w.slot >= 0: w.body.position = _slot_pos(w.spot, w.slot)
+			if w.body.position.distance_to(ELEVATOR) < 4.0: w.body.position = Vector3(2.0, 0, -3.0)
 	no_real = false; clock = REAL_AT + 0.05; await _secs(0.2); no_real = true
 	return real
 
@@ -954,6 +961,95 @@ func _t_shuffle() -> void:
 	no_ask = false
 
 
+func _t_clues() -> void:
+	no_ask = true; talk_cd = 999.0   # (nobody starts a chat unless the test does)
+	no_clues = false
+	await _wait_talks()
+	# hearing: the whole group's words, and voices you can make out from a few steps off
+	var gs0 := people.filter(func(o): return o.role == "guest" and not o.gone and not o.leaving)
+	var a: Dictionary = gs0[0]; var b: Dictionary = gs0[1]
+	var sp0: String = GUEST_SPOTS.filter(func(s): return _free_slots(s) >= 2 and s != "bar")[0]
+	for o in [a, b]: _go(o, sp0); o.body.position = _slot_pos(o.spot, o.slot); o.timer = 999.0   # (two guests, side by side, staying put, somewhere with room)
+	_check(a.audio.unit_size >= 4.0 and a.audio.attenuation_filter_db > -20.0, "voices carry: clear a few steps off, not only right beside them")
+	var away: Vector3 = (a.body.position - SPOTS[a.spot]); away.y = 0
+	await _put(a.body.position + (away.normalized() if away.length() > 0.1 else Vector3(1, 0, 0)) * 2.6)
+	_talk("small", [[a, "sq_cold"], [b, "sa_cold"]]); await _secs(0.2)
+	_check(a.ko.text == LINES.sq_cold[0], "2.6 m off, you can still read what they say (%s)" % a.ko.text)
+	await _wait_talks()
+	# a guest sees Choi go into his room, and mentions it a little later
+	var g: Dictionary = a
+	g.body.position = DOOR_IN + Vector3(3.0, 0, 0); g.news = {}
+	for o in people: o.news = {}
+	_witness("choi_in", DOOR_IN)
+	_check(g.news.has("choi_in") and g.news.choi_in.hops == 0 and g.news.choi_in.at > clock + 9.0, "a guest by the door sees Choi go in, and will mention it 10 to 20 s later")
+	var saw := people.filter(func(o): return o.has("news") and o.news.has("choi_in"))
+	var far := people.filter(func(o): return o.role == "guest" and not o.gone and o.body.position.distance_to(DOOR_IN) > NEWS_SEE)
+	_check(far.all(func(o): return not o.news.has("choi_in")), "guests across the room didn't see it")
+	for o in saw:   # (just the one witness, for this)
+		if o != g: o.news = {}
+	g.body.position = _slot_pos(g.spot, g.slot)
+	_check(_news(_together().get(g.spot, [])).is_empty(), "and they don't say it straight away")
+	g.news.choi_in.at = clock
+	var opts := _news(_together().get(g.spot, []))
+	_check(opts.size() >= 1 and opts[0][1][0][1] == "n_choi_in", "once it's time, it's something they can bring up")
+	await _put(g.body.position + Vector3(0, 0, 0.9))
+	_talk(opts[0][0], opts[0][1]); await _secs(0.2)
+	_check(g.ko.text == GLOSS.n_choi_in, "you see it with the hard words translated: %s" % g.ko.text)
+	await _wait_talks()
+	var l: Dictionary = opts[0][1][1][0]
+	_check(played.has(g.id + "_n_choi_in") and g.news.choi_in.told and l.news.has("choi_in") and l.news.choi_in.hops == 1, "they say it once; whoever heard can pass it on once more")
+	l.news.choi_in.hops = 2
+	_check(_news([l, g]).is_empty(), "news heard secondhand stops there")
+	_witness("choi_out", DOOR_IN)
+	_check(people.all(func(o): return not o.has("news") or not o.news.has("choi_in")), "when he comes out, nobody says he went in any more")
+	# Choi's break: guests near the door see it happen
+	for o in people: o.news = {}
+	var br := _find("broker"); g.body.position = DOOR_IN + Vector3(2.5, 0, 1.5)
+	no_breaks = false; clock = BREAKS[0][0] + 0.1
+	for i in 150:
+		if br.inside: break
+		await _secs(0.1)
+	_check(br.inside and g.news.has("choi_in"), "on his break Choi goes in, and the guest by the door saw")
+	no_breaks = true; clock = BREAKS[0][1] + 1.0; await _secs(0.5)
+	_check(not br.inside and g.news.has("choi_out"), "and when he comes back out, they saw that too")
+	g.body.position = _slot_pos(g.spot, g.slot)
+	# the guard's restroom trips
+	var gd := _find("guard"); gd.body.position = _slot_pos(gd.spot, gd.slot) if gd.slot >= 0 else gd.body.position
+	g.body.position = RR_DOOR + Vector3(-2.5, 0, 0); g.news = {}
+	guard_t = 0.0
+	for i in 300:
+		if gd.trip == "in": break
+		await _secs(0.1)
+	_check(g.news.has("wc"), "a guest near the restroom sees the guard go in")
+	guard_t = 0.0
+	for i in 300:
+		if gd.trip == "": break
+		await _secs(0.1)
+	_check(gd.trip == "" and guard_t > 80.0 and guard_t <= 85.0, "his next trip is always the same time later (85 s)")
+	g.body.position = _slot_pos(g.spot, g.slot)
+	# the staff, between themselves
+	var sc := _find("security")
+	var sp1: String = GUEST_SPOTS.filter(func(s): return _free_slots(s) >= 2 and s != "bar")[0]
+	for o in [gd, sc]: _go(o, sp1); o.body.position = _slot_pos(o.spot, o.slot); o.timer = 999.0
+	var kinds := _options().map(func(o): return o[0])
+	_check("staff_card" in kinds and "staff_door" in kinds, "the guard and the head of security, together: the keycard, and where the staff door goes")
+	_check(people.all(func(o): return o.role != "guard" or o.role == "guard") and not _news([gd, sc]).any(func(o): return o[1][0][0] == gd), "the guard never tells guests anything")
+	# the real Eric Shin: the host and the assistant notice
+	var h := _find("host"); var asst := _find("assistant"); h.news = {}; asst.news = {}
+	await _real_now()
+	_check(h.news.has("eric2") and asst.news.has("eric2"), "the real Eric Shin walks in: the host and the assistant notice")
+	h.news.eric2.at = clock; asst.news = {}
+	var gs := people.filter(func(o): return o.role == "guest" and not o.gone)
+	_check(not _news([h] + gs).any(func(o): return o[1][0][1] == "n_eric2") and _news([h, asst]).any(func(o): return o[1][0][1] == "n_eric2"), "two Eric Shins: something they say only to each other")
+	no_ask = false; talk_cd = 3.0; no_clues = true
+
+
+func _wait_talks() -> void:   # (tester) until nobody's mid-chat
+	for i in 200:
+		if talks == 0: return
+		await _secs(0.1)
+
+
 func _door_wait() -> void:   # (tester) until the doorman's asking, or has given up
 	for i in 80:
 		if (door_ask and not ask_busy) or dm_cleared or dm_turned: return
@@ -1025,6 +1121,7 @@ func _fresh() -> void:   # a clean party: nobody in the middle of anything, ever
 	if phone_open: _toggle_phone()
 	for p in people:
 		if p.gone: continue
+		p.news = {}
 		p.busy = false; p.coming = false; p.came = false; p.errand = false; p.tell = false; p.following = false; p.shadow = false
 		p.away = false; p.inside = false; p.usher = false; p.glance = 0.0; p.look_t = 0.0; p.speed = 1.4
 		p.body.rotation.x = 0.0; p.body.position.y = 0.0; p.body.collision_layer = 8; p.body.velocity = Vector3.ZERO

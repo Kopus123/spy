@@ -61,7 +61,7 @@ func _guard_tick(dt: float) -> void:   # now and then the guard goes to the rest
 		"going":
 			var g: Vector3 = RR_DOOR - gd.body.position; g.y = 0
 			if g.length() > 0.6: gd.goto = RR_DOOR; gd.speed = 1.6; gd.coming = true; _walk(gd, dt); gd.coming = false
-			else: gd.trip = "walk_in"; gd.body.position = RR + Vector3(-2.6, 0, 0); _plg("%s goes into the restroom." % _desc(gd))
+			else: gd.trip = "walk_in"; _witness("wc", RR_DOOR); gd.body.position = RR + Vector3(-2.6, 0, 0); _plg("%s goes into the restroom." % _desc(gd))
 		"walk_in":   # through the door and over to the sink
 			var sink := RR + Vector3(1.0, 0, -1.9); var g2: Vector3 = sink - gd.body.position; g2.y = 0
 			if g2.length() > 0.4: gd.goto = sink; gd.speed = 1.4; gd.coming = true; _walk(gd, dt); gd.coming = false
@@ -71,7 +71,7 @@ func _guard_tick(dt: float) -> void:   # now and then the guard goes to the rest
 		"walk_out":
 			var dr := RR + Vector3(-2.6, 0, 0); var g3: Vector3 = dr - gd.body.position; g3.y = 0
 			if g3.length() > 0.4: gd.goto = dr; gd.speed = 1.4; gd.coming = true; _walk(gd, dt); gd.coming = false
-			else: gd.trip = ""; gd.away = false; gd.busy = false; gd.body.position = RR_DOOR; _send_back(gd); guard_t = randf_range(70.0, 100.0)
+			else: gd.trip = ""; gd.away = false; gd.busy = false; gd.body.position = RR_DOOR; _send_back(gd); guard_t = 85.0   # (always the same: timings never change)
 
 
 func _knock_out(gd: Dictionary) -> void:   # in a stall, out cold: his jacket and mask are yours, and nobody knows you now
@@ -116,10 +116,12 @@ func _broker_tick(dt: float) -> void:   # Choi goes to his room: for your meetin
 		if g.length() > 0.6: br.goto = DOOR_IN; br.speed = 1.8; br.coming = true; _walk(br, dt); br.coming = false
 		else:
 			br.inside = true; br.body.velocity = Vector3.ZERO; br.body.position = BR_SEAT; br.body.rotation.y = PI
+			_witness("choi_in", DOOR_IN)
 			if gate != "": door_open = true; create_tween().tween_property(back_door, "position:z", back_door.position.z + 1.25, 0.6)
 			if in_back and came_back_way: _back_way_check()   # you're already in there: he walks in on you
 	elif br.inside and gate == "" and not _on_break() and not (in_back and deal_step >= 0):   # break's over: back out to the party
 		br.inside = false; br.away = false; br.busy = false; br.body.position = DOOR_IN + Vector3(0.8, 0, 0); _send_back(br)
+		_witness("choi_out", DOOR_IN)
 
 
 func _doors() -> void:   # walk into the door: from one room to the other
@@ -203,6 +205,9 @@ func _real_arrive() -> void:
 	real = _spawn("buyer", Color(0.45, 0.7, 1.0), true)
 	real.role = "buyer"; real.usher = true; real.busy = true
 	if real.slot >= 0: slots_taken.erase("%s:%d" % [real.spot, real.slot]); real.slot = -1
+	for r in ["host", "assistant"]:   # they see him come in
+		var w := _find(r)
+		if w and not no_clues: _learn(w, "eric2", 0, randf_range(10.0, 20.0))
 	_handler("h_real2"); _plg("Someone steps out of the lift: a man in light blue. The real Eric Shin.")
 
 

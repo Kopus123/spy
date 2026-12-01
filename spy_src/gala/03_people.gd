@@ -15,8 +15,8 @@ func _spawn(id: String, c: Color, late: bool) -> Dictionary:
 	var b := CharacterBody3D.new(); b.collision_layer = 8; b.collision_mask = 1; add_child(b)
 	var s := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.28; cap.height = 1.5; s.shape = cap; s.position.y = 0.75; b.add_child(s)
 	var look := _look(c); b.add_child(look)
-	var au := AudioStreamPlayer3D.new(); au.position.y = 1.5; au.unit_size = 2.4; au.max_distance = 18.0; au.max_db = 2.0
-	au.attenuation_filter_cutoff_hz = 2500.0; au.attenuation_filter_db = -30.0; b.add_child(au)   # far voices go muffled
+	var au := AudioStreamPlayer3D.new(); au.position.y = 1.5; au.unit_size = 4.5; au.max_distance = 18.0; au.max_db = 2.0
+	au.attenuation_filter_cutoff_hz = 6000.0; au.attenuation_filter_db = -14.0; b.add_child(au)   # far voices go muffled
 	var ko := _sign("", 40, Vector3(0, 2.4, 0), b)
 	var tag := _sign("", 30, Vector3(0, -0.15, 0), b); tag.modulate = Color(1, 0.85, 0.3); tag.visible = false
 	var role := id if id in ROLES or id == "guard" else "guest"
@@ -88,6 +88,9 @@ func _pick_spot(p: Dictionary) -> String:   # where each kind of person wants to
 			if br: opts.append(br.spot)
 			opts = opts.filter(func(s): return s != p.spot and _has_room(s))
 			return opts.pick_random() if opts else p.spot
+	if p.role == "guard":   # half the time he checks in with the head of security
+		var sc := _find("security")
+		if sc and sc.spot != "" and sc.spot != p.spot and _has_room(sc.spot) and randf() < 0.5: return sc.spot
 	var g := GUEST_SPOTS.filter(func(s): return s != p.spot and _has_room(s))
 	return g.pick_random() if g else p.spot
 
@@ -215,9 +218,50 @@ func _options() -> Array:   # every conversation that could start now: [kind, [[
 			if randf() < 0.5: out.append(["bar", [[bt[0], "t2"], [g2, "t1"], [bt[0], "r_wine"]]])
 			else: out.append(["bar", [[g2, "t1"], [bt[0], "r_wine"]]])
 		for o in _gossip(m): out.append(o)
+		for o in _news(m): out.append(o)
+		var gd := _who(m, ["guard"])
+		if gd and sec and not no_clues:   # the staff, between themselves
+			out.append(["staff_card", [[gd[0], "s_card"], [sec[0], "s_card2"]]])
+			out.append(["staff_door", [[sec[0], "s_door"], [gd[0], "r_yes"]]])
 		if asst: out.append(["phone", [[asst[0], "a2"]]])
 		if sec: out.append(["radio", [[sec[0], "s1"]]])
 	return out
+
+
+func _witness(k: String, at: Vector3, roles := ["guest"]) -> void:   # whoever sees it happen mentions it, the next time they're chatting
+	if no_clues: return
+	var other := "choi_out" if k == "choi_in" else ("choi_in" if k == "choi_out" else "")
+	for p in people:
+		if other != "" and p.has("news"): p.news.erase(other)   # (old news now)
+		if p.gone or p.leaving or not (p.role in roles): continue
+		if p.body.position.distance_to(at) <= NEWS_SEE: _learn(p, k, 0, randf_range(10.0, 20.0))
+
+
+func _learn(p: Dictionary, k: String, hops: int, wait: float) -> void:   # hops: 0 saw it · 1 heard it (can pass it on once more) · 2 heard it secondhand
+	if not p.has("news"): p.news = {}
+	if not p.news.has(k): p.news[k] = {"hops": hops, "at": clock + wait, "told": false}
+
+
+func _news(m: Array) -> Array:   # someone here knows what happened and the others don't
+	var out := []
+	for p in m:
+		if not p.has("news") or p.role == "broker": continue
+		for k in p.news:
+			var n: Dictionary = p.news[k]
+			if n.told or n.hops > 1 or clock < n.at: continue
+			for o in m:
+				if o == p or o.role == "broker" or not (o.id in ASKERS) or (o.has("news") and o.news.has(k)): continue
+				if NEWS_WHO.has(k) and not (o.role in NEWS_WHO[k]): continue
+				out.append(["news", [[p, "n_" + k], [o, "r_really"]]])
+	return out
+
+
+func _heard_news(p: Dictionary, k: String) -> void:   # told: everyone standing there knows now
+	var hops := 2
+	if p.has("news") and p.news.has(k): p.news[k].told = true; hops = p.news[k].hops + 1
+	for o in people:
+		if o == p or o.gone or o.spot != p.spot or not (o.id in ASKERS): continue
+		_learn(o, k, hops, randf_range(5.0, 15.0))
 
 
 func _gossip(m: Array) -> Array:   # someone here knows something about you the others don't: they pass it on
@@ -276,6 +320,9 @@ func _maybe_talk() -> void:
 	if talks >= 2: return
 	var opts := _options()
 	if opts.is_empty(): return
+	var news := opts.filter(func(o): return o[0] == "news")
+	if news and randf() < 0.85:
+		var nw: Array = news.pick_random(); _talk(nw[0], nw[1]); return
 	var gossip := opts.filter(func(o): return o[0] == "gossip" or o[0] == "vouch")
 	if gossip and randf() < 0.7:
 		var g: Array = gossip.pick_random(); _talk(g[0], g[1]); return
@@ -317,6 +364,7 @@ func _talk(kind: String, lines: Array) -> void:
 		await _wait_line(p.audio)
 		p["line"] = ""
 		if l[1].begins_with("g_") and not p.gone: _spread(p, l[1].trim_prefix("g_"))
+		if l[1].begins_with("n_") and not p.gone: _heard_news(p, l[1].trim_prefix("n_"))
 		if l[1] == "v_ok":   # they take it from someone they trust
 			for o in people:
 				if o == p or o.gone or o.spot != p.spot: continue

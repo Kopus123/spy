@@ -8,7 +8,8 @@ const Cover = preload("res://cover.gd")
 const SPEED := 3.6
 const CAM_OFF := Vector3(0, 15.0, 9.5)
 const ROOM := Vector2(20, 14)
-const READ := 1.6                # right beside them: you can make out the words (Korean only, never English)
+const READ := 1.6                # right beside them
+const HEAR := 3.2                # this close you can make out the words: everyone in the group you're standing with (Korean only, never English)
 const NOTICE := 2.5              # stand this close to a group for a moment and they notice you
 const LINGER := 1.0
 const FAST := 20.0                # (tester) the clock runs this much faster, and lines take their length without playing
@@ -61,10 +62,22 @@ const LINES := {
 	"deal_ok": ["좋습니다. 여기 있습니다.", "Good. Here it is."],
 	"b_self": ["안녕하세요. 에릭 신입니다. 최 사장님하고 약속 있어요.", "Hello. I'm Eric Shin. I have an appointment with President Choi."],
 	"real_huh": ["네? 에릭 신 씨는 벌써 오셨는데요...", "Sorry? Eric Shin's already here..."],
+	# news: what people saw, passed on (and the staff, between themselves)
+	"n_choi_in": ["최 사장님이 저 방에 들어가셨어요.", "President Choi went into that room."], "n_choi_out": ["최 사장님 방에서 나오셨네요.", "President Choi's come out of his room."],
+	"n_wc": ["경호원이 화장실에 갔어요.", "The guard went to the restroom."], "n_eric2": ["에릭 신 씨가 두 명이에요?", "There are two Eric Shins?"],
+	"s_card": ["팀장님, 카드 갖고 계시죠?", "Team leader, you've got the card, right?"], "s_card2": ["응, 여기 있어.", "Yeah, right here."],
+	"s_door": ["저 문 뒤로 가면 사장님 방 뒷문이에요.", "Through that door, you get round to the boss's back door."],
 	"dm_ok": ["네, 확인됐습니다. 올라가세요.", "Yes, you're on the list. Go on up."], "dm_again": ["명단에 없는데요. 다시 한 번 말씀해 주시겠어요?", "That's not on my list. Could you say it once more?"],
 	"dm_no": ["죄송합니다. 명단에 안 계십니다.", "I'm sorry. You're not on the list."], "dm_sorry": ["죄송합니다, 손님.", "I'm sorry, sir."],
 	"r_ugh": ["아, 이게 뭐야!", "Ugh, what the—!"], "deal_bad": ["당신, 누구야?", "Who the hell are you?"], "go_bye": ["저 이만 가 볼게요.", "I'll be off now."], "r_really": ["아, 그래요?", "Oh, really?"],
 }
+const GLOSS := {   # the hard words come translated, so you can work out the rest (fewer each mission)
+	"n_choi_in": "최 사장님[President Choi]이 저 방[room]에 들어가셨어요.", "n_choi_out": "최 사장님[President Choi] 방[room]에서 나오셨네요.",
+	"n_wc": "경호원[guard]이 화장실[restroom]에 갔어요.", "s_card": "팀장님, 카드[card] 갖고 계시죠?",
+	"s_door": "저 문[door] 뒤로 가면 사장님 방[room] 뒷문[back door]이에요."}
+var no_clues := false             # (tester) nobody sees, tells, or talks shop: other tests stay predictable
+const NEWS_SEE := 8.0              # this close to something happening, a guest sees it
+const NEWS_WHO := {"eric2": ["host", "assistant"]}   # who passes it on to whom (everything else: anyone at the party but Choi)
 const BACK := {   # your turn: what you can ask (you've heard each of these asked of you)
 	"b_name": {"k": "b_name", "chunks": [["성함이", ""], ["어떻게 되세요?", ""]]}, "b_job": {"k": "b_job", "chunks": [["무슨 일", ""], ["하세요?", ""]]},
 	"b_from": {"k": "b_from", "chunks": [["어디에서", ""], ["오셨어요?", ""]]}, "b_host": {"k": "b_host", "chunks": [["대표님하고", ""], ["어떻게 아세요?", ""]]},

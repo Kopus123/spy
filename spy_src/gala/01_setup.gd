@@ -130,8 +130,8 @@ func _process(dt: float) -> void:
 		var line: String = p.get("line", "")
 		var d := player.position.distance_to(p.body.position)
 		var said: String = p.get("said", "")
-		if d >= READ: p.ko.text = ""
-		elif line != "" and LINES.has(line): p.ko.text = _en(LINES[line][0])
+		if d >= HEAR: p.ko.text = ""
+		elif line != "" and LINES.has(line): p.ko.text = _shown(line)
 		else: p.ko.text = _en(said)
 		p.audio.volume_db = -12.0 if p.pic.wary and d < 4.5 else 0.0   # wary of you: they lower their voices
 	sub_t -= dt

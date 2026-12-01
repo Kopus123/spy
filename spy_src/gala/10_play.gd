@@ -22,7 +22,7 @@ func _desc(p: Dictionary) -> String:
 func _perceive(p: Dictionary, text: String) -> void:   # what you'd catch of a line, from where you stand
 	if not playing or text == "" or p.gone: return
 	var d := player.position.distance_to(p.body.position)
-	if d < READ: _plg("%s says, right beside you (the words show on screen): %s" % [_desc(p), text])
+	if d < HEAR: _plg("%s says, right beside you (the words show on screen): %s" % [_desc(p), text])
 	elif d < 5.0: _plg("%s says, %.0f m away (you hear it; no text on screen): %s" % [_desc(p), d, text])
 	elif d < 10.0: _plg("%s is talking, %.0f m away: too far to make out" % [_desc(p), d])
 

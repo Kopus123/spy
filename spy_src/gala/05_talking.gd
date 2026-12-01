@@ -337,3 +337,8 @@ func _back_end() -> void:   # your turn's over: they go back to their talk
 
 func _hear_q() -> void:
 	if not asking.is_empty() and not ask_busy: _line(asking, ask_clip)
+
+
+func _shown(id: String) -> String:   # a line as it shows over their head: Korean, the hard words translated (or all English, in English mode)
+	if english: return _en(LINES[id][0])
+	return GLOSS.get(id, LINES[id][0])
