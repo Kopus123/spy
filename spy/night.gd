@@ -121,7 +121,7 @@ func _scene() -> void:   # someone says something to you, and waits
 	step_l.text = "Scene %d of %d" % [n + 1, SCENES.size()]; sus_l.text = _sus_text()
 	set_l.text = s.set; who_l.text = s.who; line_l.text = s.line
 	line_en.text = "(%s)" % EN[n][0]; want_l.text = "You want to say: \"%s\"" % EN[n][1]
-	for x in opt_box.get_children(): x.queue_free()
+	for x in opt_box.get_children(): opt_box.remove_child(x); x.queue_free()
 	var opts: Array = s.opts.duplicate(); opts.shuffle()
 	for o in opts:
 		var b := Button.new(); b.text = o[0]; b.add_theme_font_size_override("font_size", 30); b.custom_minimum_size = Vector2(620, 70)
@@ -143,7 +143,7 @@ func _reply(o: Array) -> void:   # you say it; how they take it
 	if not live: return
 	live = false
 	var s: Dictionary = SCENES[n]
-	for x in opt_box.get_children(): x.queue_free()
+	for x in opt_box.get_children(): opt_box.remove_child(x); x.queue_free()
 	var kind: String = o[1]
 	if o[2] != "": _say(o[2])
 	var r: Array = s.react.get(kind, s.react.get("casual"))

@@ -4,31 +4,36 @@ extends Control
 ## wrong and pick the right ending before they notice. Get it right and Eric says it properly.
 
 const TIME := 12.0                 # before anyone notices
-const PENALTY := 2.0               # tapping a word that was fine costs this much time
-const ROUNDS := [   # who · what they ask (and its sound) · what Eric's about to say, the slip · the fix · why · Eric saying it right
-	{"who": "도어맨 · the doorman", "q": "성함이 어떻게 되세요?", "q_clip": "gala/doorman_q_name_0", "line": ["에릭", "신이야."], "bad": 1,
-		"opts": ["신입니다.", "신이야.", "신이었어요."], "why": "신이야 is how you talk to a friend. To a stranger who's working: 입니다.", "a": "name"},
-	{"who": "최 사장님 · the broker", "q": "가져오셨어요?", "q_clip": "gala/broker_q_brought_0", "line": ["네,", "가져와."], "bad": 1,
-		"opts": ["가져왔어요.", "가져와.", "가져올게요."], "why": "Polite (요) to the man you're buying from, and past (왔): you already brought it. 가져올게요 means you'll bring it later.", "a": "brought"},
-	{"who": "손님 · a guest", "q": "누가 초대했어요?", "q_clip": "gala/g1_q_invited_0", "line": ["김", "대표님이", "초대했어요."], "bad": 2,
-		"opts": ["초대하셨습니다.", "초대했어요.", "초대할 거예요."], "why": "The host is above you: when she's the one doing it, add 시 for respect. 초대하셨습니다.", "a": "invited"},
-	{"who": "김 대표님 · the host", "q": "어디에서 오셨어요?", "q_clip": "gala/host_q_from_0", "line": ["LA에서", "와요."], "bad": 1,
-		"opts": ["왔습니다.", "와요.", "올게요."], "why": "You already came, so it's past: 왔습니다. 와요 sounds like you're still on your way.", "a": "from"},
-	{"who": "손님 · a guest", "q": "한국에 얼마나 계세요?", "q_clip": "gala/g1_q_stay_0", "line": ["일주일", "있어."], "bad": 1,
-		"opts": ["있습니다.", "있어.", "있었어요."], "why": "있어 is casual, for friends. To someone you just met: 있습니다. (있었어요 is past: you were here.)", "a": "stay"},
-	{"who": "최 사장님 · the broker", "q": "한국어 잘하세요?", "q_clip": "gala/broker_q_korean_0", "line": ["한국어", "잘", "못해."], "bad": 2,
-		"opts": ["못합니다.", "못해.", "못하세요."], "why": "못해 is casual. 못하세요 adds 시, respect, but you never show yourself respect. Polite: 못합니다.", "a": "korean"},
-	{"who": "김 대표님 · the host", "q": "한국에 처음 오셨어요?", "q_clip": "gala/host_q_twice_0", "line": ["두", "번", "와요."], "bad": 2,
-		"opts": ["왔습니다.", "와요.", "왔어."], "why": "You've been twice already, so past: 왔. And polite to the host: 왔습니다, not 왔어.", "a": "twice"},
-	{"who": "손님 · a guest", "q": "부모님은 어디 분이세요?", "q_clip": "gala/g1_q_parents_0", "line": ["부모님은", "부산", "분이야."], "bad": 2,
-		"opts": ["분이십니다.", "분이야.", "분입니다."], "why": "You're talking about your parents, and they're above you: even when they're not here, show them respect with 시. 분이십니다. (분입니다 is polite to the guest, but leaves out the respect for your parents.)", "a": "parents"},
+# Each round: who asks, what (Korean, its sound, its English), what Eric means (English), his answer word by word with ONE slip
+# in it (anywhere, not always the last word), three choices for that word (the first is the fix: the only one right on every
+# count; the others are wrong for a clear reason: casual to a stranger, the wrong tense, 시 for himself, or no 시 for someone
+# above him; never "wrong" just for being 요 rather than 습니다), why, and Eric saying the whole thing right.
+const ROUNDS := [
+	{"k": "name", "who": "도어맨 · the doorman", "q": "성함이 어떻게 되세요?", "q_clip": "gala/doorman_q_name_0", "q_en": "May I ask your name?",
+		"mean": "I'm Eric Shin. CEO Kim, the host, invited me.", "line": ["에릭", "신이야.", "김", "대표님이", "초대하셨어요."], "bad": 1,
+		"opts": ["신이에요.", "신이야.", "신이세요."], "why": "신이야 is casual: for friends. To the doorman, polite: 신이에요. (신이세요 puts respect, 시, on yourself: never.)", "fix": "slip/name"},
+	{"k": "car", "who": "최 사장님 · the broker", "q": "가져오셨어요?", "q_clip": "gala/broker_q_brought_0", "q_en": "Did you bring it? (the money)",
+		"mean": "Yes, I brought it. It's in the car.", "line": ["네,", "가져왔습니다.", "차에", "있어."], "bad": 3,
+		"opts": ["있습니다.", "있어.", "있었습니다."], "why": "You started formal with the man you're buying from: keep it up. 있어 is casual. (있었습니다: it WAS in the car, but isn't any more.)", "fix": "slip/car"},
+	{"k": "invited", "who": "손님 · a guest", "q": "누가 초대했어요?", "q_clip": "gala/g1_q_invited_0", "q_en": "Who invited you?",
+		"mean": "CEO Kim invited me. It's my first time here today.", "line": ["김", "대표님이", "초대했어요.", "오늘", "처음", "왔어요."], "bad": 2,
+		"opts": ["초대하셨어요.", "초대했어요.", "초대하셨어."], "why": "The host is above you: when she's the one doing it, add 시: 초대하셨어요. (초대하셨어 has the respect, but it's casual, to a guest you've just met.)", "fix": "slip/invited"},
+	{"k": "from", "who": "김 대표님 · the host", "q": "어디에서 오셨어요?", "q_clip": "gala/host_q_from_0", "q_en": "Where are you from?",
+		"mean": "I came from LA. I'm here for a week.", "line": ["LA에서", "와요.", "일주일", "있어요."], "bad": 1,
+		"opts": ["왔어요.", "와요.", "오셨어요."], "why": "You already came, so past: 왔어요. 와요 sounds like you're still on your way. (오셨어요 puts respect, 시, on yourself: never.)", "fix": "slip/from"},
+	{"k": "stay", "who": "손님 · a guest", "q": "한국에 얼마나 계세요?", "q_clip": "gala/g1_q_stay_0", "q_en": "How long are you in Korea?",
+		"mean": "I'm here for a week.", "line": ["일주일", "계세요."], "bad": 1,
+		"opts": ["있어요.", "계세요.", "있었어요."], "why": "계세요 is the respectful 'to be': for other people, never yourself. You: 있어요. (있었어요: you WERE here.)", "fix": "say/stay_polite"},
+	{"k": "parents", "who": "최 사장님 · the broker", "q": "한국어 잘하세요?", "q_clip": "gala/broker_q_korean_0", "q_en": "Is your Korean good?",
+		"mean": "My parents are from Busan. My Korean isn't good.", "line": ["부모님은", "부산", "분입니다.", "한국어", "잘", "못합니다."], "bad": 2,
+		"opts": ["분이십니다.", "분입니다.", "분이었습니다."], "why": "You're telling the broker about your parents. They're above you, so show them respect even when they're not here: 분이십니다. (분이었습니다: they WERE from Busan?)", "fix": "slip/parents"},
+	{"k": "twice", "who": "김 대표님 · the host", "q": "한국에 처음 오셨어요?", "q_clip": "gala/host_q_twice_0", "q_en": "Is this your first time in Korea?",
+		"mean": "No, I've been twice.", "line": ["아니요,", "두", "번", "와요."], "bad": 3,
+		"opts": ["왔어요.", "와요.", "올 거예요."], "why": "You've already been twice, so past: 왔어요. 와요 sounds like you're arriving now. (올 거예요: you're GOING to come.)", "fix": "slip/twice"},
+	{"k": "job", "who": "손님 · a guest", "q": "무슨 일 하세요?", "q_clip": "gala/g1_q_job_0", "q_en": "What do you do?",
+		"mean": "I'm an investor. I'm here for a week.", "line": ["저는", "투자자세요.", "일주일", "있어요."], "bad": 1,
+		"opts": ["투자자예요.", "투자자세요.", "투자자였어요."], "why": "투자자세요 puts respect (시) on yourself: never. You: 투자자예요. (투자자였어요: you USED to be one.)", "fix": "slip/job"},
 ]
-const EN := {   # what they asked, and what Eric means to say (in English)
-	"name": ["May I ask your name?", "I'm Eric Shin."], "brought": ["Did you bring it? (the money)", "Yes, I brought it."],
-	"invited": ["Who invited you?", "CEO Kim, the host, invited me."], "from": ["Where are you from?", "I came from LA."],
-	"stay": ["How long are you in Korea?", "I'm here for a week."], "korean": ["Is your Korean good?", "My Korean isn't good."],
-	"twice": ["Is this your first time in Korea?", "I've been here twice."], "parents": ["Where are your parents from?", "My parents are from Busan."],
-}
 var order: Array = []
 var n := 0                         # which round
 var smooth := 0                    # fixed in time
@@ -104,20 +109,26 @@ func _round() -> void:   # they ask; Eric's answer is on its way out, with a sli
 	round_l.text = "%d / %d" % [n + 1, order.size()]
 	who_l.text = r.who + " asks:"
 	q_l.text = r.q
-	q_en.text = "(%s)" % EN[r.a][0]
-	you_l.text = "Eric means: \"%s\"  He's about to say:" % EN[r.a][1]
-	for x in line_box.get_children(): x.queue_free()
-	for x in opt_box.get_children(): x.queue_free()
+	q_en.text = "(%s)" % r.q_en
+	you_l.text = "Eric means: \"%s\"  He's about to say:" % r.mean
+	for x in line_box.get_children(): line_box.remove_child(x); x.queue_free()
+	for x in opt_box.get_children(): opt_box.remove_child(x); x.queue_free()
 	for i in r.line.size():
-		var b := Button.new(); b.text = r.line[i]; b.add_theme_font_size_override("font_size", 44); b.flat = true; b.custom_minimum_size = Vector2(0, 80)
+		var b := Button.new(); b.text = r.line[i]; b.add_theme_font_size_override("font_size", 40); b.flat = true; b.custom_minimum_size = Vector2(0, 80)
+		_paint(b, Color(0.92, 0.92, 0.95))
 		b.pressed.connect(_tap.bind(i, b)); b.draw.connect(_underline.bind(b)); line_box.add_child(b)
-	note.text = "Find the word with the wrong ending, and fix it before they notice."; note.modulate = Color(0.75, 0.75, 0.8)
+	note.text = "One word has the wrong ending. Tap it and fix it before they notice. (Tap a word that's fine and they notice.)"; note.modulate = Color(0.75, 0.75, 0.8)
 	next_btn.visible = false; picking = false; t = TIME; live = true
 	_say(r.q_clip)
 
 
+func _paint(b: Button, col: Color) -> void:   # the same colour whatever the button's doing (pressed, hovered, done): no flicker
+	for s in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
+		b.add_theme_color_override(s, col)
+
+
 func _underline(b: Button) -> void:
-	var f := b.get_theme_font("font"); var w := f.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x
+	var f := b.get_theme_font("font"); var w := f.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
 	var x := (b.size.x - w) / 2.0
 	b.draw_line(Vector2(x, b.size.y - 12), Vector2(x + w, b.size.y - 12), Color(0.6, 0.75, 1.0, 0.8), 2.0)
 
@@ -130,12 +141,13 @@ func _process(dt: float) -> void:
 	if t <= 0.0: _end_round(false, "Too slow: they noticed.")
 
 
-func _tap(i: int, b: Button) -> void:   # the slip: pick its fix · a word that was fine: that costs you time
+func _tap(i: int, b: Button) -> void:   # the slip: pick its fix · a word that was fine: you changed the wrong word, and they notice
 	if not live or picking: return
 	if i != order[n].bad:
-		t -= PENALTY; note.text = "%s is fine." % b.text; note.modulate = Color(1, 0.6, 0.5); return
+		_paint(b, Color(1, 0.5, 0.45))
+		_end_round(false, "%s was fine: the slip was %s. They noticed." % [b.text, order[n].line[order[n].bad]]); return
 	picking = true
-	b.add_theme_color_override("font_color", Color(1, 0.5, 0.45))
+	_paint(b, Color(1, 0.5, 0.45))
 	var opts: Array = order[n].opts.duplicate(); opts.shuffle()
 	for o in opts:
 		var ob := Button.new(); ob.text = o; ob.add_theme_font_size_override("font_size", 32); ob.custom_minimum_size = Vector2(230, 80)
@@ -151,14 +163,15 @@ func _choose(o: String) -> void:
 func _end_round(ok: bool, why_lost: String) -> void:
 	live = false
 	var r: Dictionary = order[n]
-	for x in opt_box.get_children(): x.queue_free()
+	for x in opt_box.get_children(): opt_box.remove_child(x); x.queue_free()
+	for x in line_box.get_children(): (x as Button).disabled = true   # (done: the words stay as they are)
 	var bad: Button = line_box.get_child(r.bad)
-	bad.text = r.opts[0]; bad.add_theme_color_override("font_color", Color(0.55, 1.0, 0.6) if ok else Color(1, 0.75, 0.4))
+	bad.text = r.opts[0]; _paint(bad, Color(0.55, 1.0, 0.6) if ok else Color(1, 0.75, 0.4))
 	if ok:
 		smooth += 1; note.text = "Smooth.  " + r.why; note.modulate = Color(0.7, 1.0, 0.75)
-		_say("cover/a_" + r.a)   # and Eric says it right
 	else:
 		note.text = ("They noticed.  " if why_lost == "" else why_lost + "  ") + r.why; note.modulate = Color(1, 0.75, 0.5)
+	_say(r.fix)   # and you hear how it should have gone
 	next_btn.visible = true
 
 
@@ -196,21 +209,30 @@ func _run_test() -> void:
 	print("== slip")
 	var all_clips := true
 	for r in ROUNDS:
-		if not ResourceLoader.exists("res://voice/%s.mp3" % r.q_clip) or not ResourceLoader.exists("res://voice/cover/a_%s.mp3" % r.a): all_clips = false
-		if r.opts[0] == r.line[r.bad] or not (r.line[r.bad] in r.opts): all_clips = false
-	_check(ROUNDS.all(func(r): return EN.has(r.a)) and q_en.text != "" and you_l.text.contains(EN[order[0].a][1]), "every round says what they asked and what Eric means, in English")
-	_check(all_clips, "every round: the question and Eric's right answer are voiced, and the slip is one of the choices but not the answer")
+		if not ResourceLoader.exists("res://voice/%s.mp3" % r.q_clip) or not ResourceLoader.exists("res://voice/%s.mp3" % r.fix): all_clips = false
+		if r.opts[0] == r.line[r.bad] or not (r.line[r.bad] in r.opts) or r.opts.size() != 3: all_clips = false
+		if r.q_en == "" or r.mean == "": all_clips = false
+	_check(all_clips and q_en.text != "" and you_l.text.contains(order[0].mean), "every round: what they asked and what Eric means in English, both voiced, the slip among three choices but never the answer")
+	# no cheese: the slip isn't always the last word, and the fix isn't always the formal one
+	var not_last := ROUNDS.filter(func(r): return r.bad != r.line.size() - 1).size()
+	var formal := ROUNDS.filter(func(r): return r.opts[0].ends_with("니다.")).size()
+	var formal_wrong := ROUNDS.filter(func(r): return r.opts.slice(1).any(func(o): return o.ends_with("니다."))).size()
+	_check(not_last >= 4 and formal <= ROUNDS.size() / 2 and formal_wrong >= 2, "no shortcuts: the slip is often not the last word (%d of 8), the fix is formal only sometimes (%d of 8), and some wrong choices are formal too (%d)" % [not_last, formal, formal_wrong])
 	_check(play_box.visible and live and said.back() == order[0].q_clip and line_box.get_child_count() == order[0].line.size(), "round 1: they ask (you hear it), Eric's line with the slip, the clock running")
 	await _shot("slip_round")
-	var fine: int = (order[0].bad + 1) % order[0].line.size(); var t0 := t
+	var fine: int = (order[0].bad + 1) % order[0].line.size()
 	line_box.get_child(fine).pressed.emit(); await get_tree().process_frame
-	_check(t <= t0 - PENALTY + 0.1 and opt_box.get_child_count() == 0, "tap a word that's fine: it costs you time")
+	_check(not live and smooth == 0 and note.text.contains("was fine") and next_btn.visible, "tap a word that's fine: you changed the wrong word, they noticed (no tapping through every word)")
+	_start(); await get_tree().process_frame
 	line_box.get_child(order[0].bad).pressed.emit(); await get_tree().process_frame
 	_check(picking and opt_box.get_child_count() == 3, "tap the slip: three endings to choose from")
 	await _shot("slip_pick")
 	var right: Button = opt_box.get_children().filter(func(b): return b.text == order[0].opts[0])[0]
 	right.pressed.emit(); await get_tree().process_frame
-	_check(smooth == 1 and not live and next_btn.visible and said.back() == "cover/a_" + order[0].a and (line_box.get_child(order[0].bad) as Button).text == order[0].opts[0], "the right ending: Smooth, the line's fixed, and Eric says it properly")
+	var fixed: Button = line_box.get_child(order[0].bad)
+	_check(smooth == 1 and not live and next_btn.visible and said.back() == order[0].fix and fixed.text == order[0].opts[0], "the right ending: Smooth, the line's fixed, and Eric says it properly")
+	var col := fixed.get_theme_color("font_color")
+	_check(fixed.get_theme_color("font_hover_color") == col and fixed.get_theme_color("font_pressed_color") == col and fixed.get_theme_color("font_disabled_color") == col and fixed.disabled, "the fixed word stays green whatever your finger does (no flicker)")
 	await _shot("slip_right")
 	next_btn.pressed.emit(); await get_tree().process_frame
 	line_box.get_child(order[1].bad).pressed.emit(); await get_tree().process_frame

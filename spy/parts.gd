@@ -12,10 +12,11 @@ const ROUNDS := [   # what you mean · the sentence with its blank · the word's
 	{"k": "week", "mean": "I'm here for a week.", "pre": "일주일", "stem": "있", "a": false, "to": 1, "about": "you", "when": "now", "mid": 0, "end": 1},
 	{"k": "eat", "mean": "I'm eating right now.", "pre": "지금", "stem": "먹", "a": false, "to": 0, "about": "you", "when": "now", "mid": 0, "end": 0},
 	{"k": "docs", "mean": "I'm reading the documents.", "pre": "서류를", "stem": "읽", "a": false, "to": 2, "about": "you", "when": "now", "mid": 0, "end": 2},
-	{"k": "hostread", "mean": "The host read it.", "pre": "대표님이", "stem": "읽", "a": false, "to": 1, "about": "her", "when": "past", "mid": 2, "end": 1},
+	{"k": "hostread", "mean": "The host has already read it.", "pre": "대표님이", "stem": "읽", "a": false, "to": 1, "about": "her", "when": "past", "mid": 2, "end": 1},
 	{"k": "drive", "mean": "I got the drive.", "pre": "드라이브", "stem": "받", "a": true, "to": 0, "about": "you", "when": "past", "mid": 1, "end": 0},
 ]
-const TO := [["핸들러 · your handler (an old friend)", "casual"], ["손님 · a guest", "polite 요"], ["최 사장님 · the broker", "formal 습니다"]]
+const TO := [["핸들러 · your handler", "an old friend: casual"], ["손님 · a guest", "you just met at the party: polite but friendly"], ["최 사장님 · the broker", "a formal business meeting: most formal"]]   # (how you speak to them is part of the brief: 요 and 습니다 are both fine Korean with a stranger, so it has to be said which is wanted)
+const LEGEND := "The middle:  —  nothing happened yet / it's now   ·   았 / 었  it already happened   ·   으셨  someone above you did it (respect + past)\nThe ending:  아 / 어  casual   ·   아요 / 어요  polite   ·   습니다  formal"
 const COL := {"word": Color(0.35, 0.62, 1.0), "mid": Color(0.4, 0.85, 0.5), "past": Color(1.0, 0.66, 0.25), "end": Color(0.76, 0.5, 1.0)}
 var order: Array = []
 var n := 0
@@ -23,6 +24,8 @@ var right := 0
 var mid := -1                      # what you've picked so far (-1: nothing yet)
 var end := -1
 var done_round := false
+var help_btn: Button
+var legend: Label
 var test := false
 var voice: AudioStreamPlayer
 var clips := {}
@@ -59,11 +62,17 @@ func _ready() -> void:
 	word_l = RichTextLabel.new(); word_l.bbcode_enabled = true; word_l.fit_content = true; word_l.scroll_active = false; word_l.custom_minimum_size = Vector2(980, 0)
 	word_l.add_theme_font_size_override("normal_font_size", 52); play_box.add_child(word_l)
 	var r1 := HBoxContainer.new(); r1.alignment = BoxContainer.ALIGNMENT_CENTER; r1.add_theme_constant_override("separation", 10); play_box.add_child(r1)
-	var l1 := _label("When / respect:", 20); l1.custom_minimum_size = Vector2(170, 0); l1.modulate = Color(0.7, 0.7, 0.75); r1.add_child(l1)
+	var l1 := _label("Middle:", 20); l1.custom_minimum_size = Vector2(120, 0); l1.modulate = Color(0.7, 0.7, 0.75); r1.add_child(l1)
 	mid_box = HBoxContainer.new(); mid_box.add_theme_constant_override("separation", 10); r1.add_child(mid_box)
 	var r2 := HBoxContainer.new(); r2.alignment = BoxContainer.ALIGNMENT_CENTER; r2.add_theme_constant_override("separation", 10); play_box.add_child(r2)
-	var l2 := _label("Ending:", 20); l2.custom_minimum_size = Vector2(170, 0); l2.modulate = Color(0.7, 0.7, 0.75); r2.add_child(l2)
+	var l2 := _label("Ending:", 20); l2.custom_minimum_size = Vector2(120, 0); l2.modulate = Color(0.7, 0.7, 0.75); r2.add_child(l2)
 	end_box_row = HBoxContainer.new(); end_box_row.add_theme_constant_override("separation", 10); r2.add_child(end_box_row)
+	help_btn = Button.new(); help_btn.text = "?"; help_btn.add_theme_font_size_override("font_size", 26); help_btn.custom_minimum_size = Vector2(64, 64)
+	r1.add_child(help_btn)   # (at the end of the middles: what the parts mean, if you need it)
+	var pad := Control.new(); pad.custom_minimum_size = Vector2(64, 0); r2.add_child(pad)   # (keeps the two rows lined up)
+	cue_l.visible = false
+	legend = _label(LEGEND, 20); legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; legend.custom_minimum_size = Vector2(980, 0); legend.modulate = Color(0.8, 0.85, 0.95); legend.visible = false; play_box.add_child(legend)
+	help_btn.pressed.connect(func(): legend.visible = not legend.visible)
 	say_btn = Button.new(); say_btn.text = "Say it"; say_btn.add_theme_font_size_override("font_size", 28); say_btn.custom_minimum_size = Vector2(240, 70)
 	say_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; say_btn.pressed.connect(_say_it); play_box.add_child(say_btn)
 	note = _label("", 23); note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; note.custom_minimum_size = Vector2(980, 0); play_box.add_child(note)
@@ -105,26 +114,27 @@ func _start() -> void:
 func _round() -> void:
 	var r: Dictionary = order[n]
 	count_l.text = "%d / %d" % [n + 1, order.size()]
-	to_l.text = "To " + TO[r.to][0]
-	cue_l.text = "About: %s   ·   When: %s" % [{"you": "yourself", "him": "him (above you: respect)", "her": "her (above you: respect)"}[r.about], {"past": "already happened", "now": "right now"}[r.when]]
-	mean_l.text = "\"%s\"" % r.mean
+	to_l.text = "To %s  (%s)" % [TO[r.to][0], TO[r.to][1]]   # the situation, not the answer: who, how you know them, what you mean
+	cue_l.text = ""
+	mean_l.text = "You want to say: \"%s\"" % r.mean
 	mid = -1; end = -1; done_round = false
-	for x in mid_box.get_children(): x.queue_free()
-	for x in end_box_row.get_children(): x.queue_free()
-	var mids := ["—  now", "%s  past" % part_mid(r, 1), "으셨  respect + past"]
+	for x in mid_box.get_children(): mid_box.remove_child(x); x.queue_free()   # (out of the row now, not at the end of the frame)
+	for x in end_box_row.get_children(): end_box_row.remove_child(x); x.queue_free()
+	var mids := ["—", part_mid(r, 1), "으셨"]   # Korean only: the parts don't say what they mean (that's the ? button)
 	for i in 3:
 		var b := _part_btn(mids[i], COL.past if i == 1 else COL.mid); b.pressed.connect(_pick_mid.bind(i)); mid_box.add_child(b)
-	var ends := ["%s  casual" % part_end(r, 1, 0), "%s  polite" % part_end(r, 1, 1), "습니다  formal"]
 	for i in 3:
-		var b := _part_btn(ends[i], COL.end); b.pressed.connect(_pick_end.bind(i)); end_box_row.add_child(b)
+		var b := _part_btn("", COL.end); b.pressed.connect(_pick_end.bind(i)); end_box_row.add_child(b)
 	say_btn.visible = true; say_btn.disabled = true; next_btn.visible = false
-	note.text = "Pick what happened, then the ending."; note.modulate = Color(0.75, 0.75, 0.8)
+	note.text = "Build the word that fits, then say it."; note.modulate = Color(0.75, 0.75, 0.8)
 	_show()
 
 
-func _part_btn(t: String, col: Color) -> Button:
-	var b := Button.new(); b.text = t; b.toggle_mode = true; b.add_theme_font_size_override("font_size", 24); b.custom_minimum_size = Vector2(250, 64)
-	b.add_theme_color_override("font_color", col); b.add_theme_color_override("font_pressed_color", Color.WHITE); return b
+func _part_btn(t: String, col: Color) -> Button:   # its colour stays put whatever your finger does (no flicker)
+	var b := Button.new(); b.text = t; b.toggle_mode = true; b.add_theme_font_size_override("font_size", 30); b.custom_minimum_size = Vector2(200, 64)
+	for s in ["font_color", "font_hover_color", "font_focus_color", "font_disabled_color"]: b.add_theme_color_override(s, col)
+	for s in ["font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(s, Color.WHITE)
+	return b
 
 
 func _pick_mid(i: int) -> void:
@@ -147,6 +157,8 @@ func _show() -> void:   # the sentence as you've built it so far, each part in i
 	var e := "___" if end < 0 else part_end(r, maxi(mid, 0), end)
 	var mc: Color = COL.past if mid == 1 else COL.mid
 	word_l.text = "[center]%s [color=#%s]%s[/color][color=#%s]%s[/color][color=#%s]%s[/color][/center]" % [r.pre, COL.word.to_html(false), r.stem, mc.to_html(false), m, COL.end.to_html(false), e]
+	for i in end_box_row.get_child_count():   # the endings as they'd join on here (아 or 어 follows the vowel before it)
+		(end_box_row.get_child(i) as Button).text = part_end(r, maxi(mid, 0), i)
 	say_btn.disabled = mid < 0 or end < 0
 
 
@@ -163,6 +175,9 @@ func _say_it() -> void:
 	note.text = ("Right: %s %s" % [r.pre, want]) if ok else ("Not quite. It's %s %s.  %s" % [r.pre, want, "  ".join(why)])
 	note.modulate = Color(0.7, 1.0, 0.75) if ok else Color(1, 0.75, 0.5)
 	mid = r.mid; end = r.end; _show(); say_btn.visible = false
+	for j in 3:   # show the right parts, and lock them (they can't change colour under your finger now)
+		var mb: Button = mid_box.get_child(j); mb.button_pressed = j == r.mid; mb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var eb: Button = end_box_row.get_child(j); eb.button_pressed = j == r.end; eb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_say("build/" + r.k)
 	next_btn.visible = true
 
@@ -206,6 +221,20 @@ func _run_test() -> void:
 	_check(all_ok, "every round's parts join into the real word (찾+았+어 = 찾았어, 앉+으셨+습니다 = 앉으셨습니다…), and Eric says each one")
 	_check(word(ROUNDS[0], 0, 1) == "찾아요" and word(ROUNDS[4], 1, 1) == "있었어요", "the parts follow the vowel: 찾아요 but 있었어요")
 	_check(say_btn.disabled and mid_box.get_child_count() == 3 and end_box_row.get_child_count() == 3 and word_l.text.contains("___"), "a word with a blank, three middles, three endings; Say it waits till you've picked both")
+	# no cheese: the parts are Korean only, and the card gives the situation, not the grammar
+	var latin := RegEx.new(); latin.compile("[A-Za-z]")
+	var btn_texts := mid_box.get_children().map(func(b): return b.text) + end_box_row.get_children().map(func(b): return b.text)
+	_check(btn_texts.all(func(t): return latin.search(t) == null) and cue_l.text == "" and not to_l.text.contains("past") and not to_l.text.contains("respect") and not mean_l.text.contains("respect"), "no shortcuts: the parts are Korean only (%s), and nothing on the card says past or respect" % [btn_texts])
+	var mids := {}; var ends := {}
+	for r in ROUNDS: mids[r.mid] = mids.get(r.mid, 0) + 1; ends[r.end] = ends.get(r.end, 0) + 1
+	_check(mids.size() == 3 and ends.size() == 3 and mids.values().all(func(c): return c >= 2) and ends.values().all(func(c): return c >= 2), "every middle and every ending is the answer in at least two rounds (no one button always wins)")
+	_check(not legend.visible, "what the parts mean stays hidden unless you ask")
+	help_btn.pressed.emit(); await get_tree().process_frame
+	_check(legend.visible and legend.text.contains("으셨"), "? shows what each part means")
+	await _shot("parts_help")
+	help_btn.pressed.emit()
+	var pb: Button = mid_box.get_child(1)
+	_check(pb.get_theme_color("font_hover_color") == pb.get_theme_color("font_color") and pb.get_theme_color("font_hover_pressed_color") == pb.get_theme_color("font_pressed_color"), "a part keeps its colour under your finger (no flicker)")
 	var r0: Dictionary = order[0]
 	(mid_box.get_child(r0.mid) as Button).pressed.emit(); (end_box_row.get_child(r0.end) as Button).pressed.emit(); await get_tree().process_frame
 	_check(not say_btn.disabled and word_l.text.contains(r0.stem) and not word_l.text.contains("___"), "pick both: the word builds itself, in colour")
@@ -217,6 +246,9 @@ func _run_test() -> void:
 	(mid_box.get_child((r1.mid + 1) % 3) as Button).pressed.emit(); (end_box_row.get_child(r1.end) as Button).pressed.emit(); await get_tree().process_frame
 	say_btn.pressed.emit(); await get_tree().process_frame
 	_check(right == 1 and note.text.begins_with("Not quite") and note.text.contains(word(r1, r1.mid, r1.end)), "wrong middle: not quite, the right word, and why")
+	var lit := []
+	for j in 3: lit.append((mid_box.get_child(j) as Button).button_pressed); lit.append((end_box_row.get_child(j) as Button).button_pressed)
+	_check(lit.count(true) == 2 and (mid_box.get_child(r1.mid) as Button).button_pressed and (end_box_row.get_child(r1.end) as Button).button_pressed and (mid_box.get_child(0) as Button).mouse_filter == Control.MOUSE_FILTER_IGNORE, "after: the right middle and ending stay lit, and can't be tapped")
 	await _shot("parts_wrong")
 	for i in order.size() - 2:
 		next_btn.pressed.emit(); await get_tree().process_frame
