@@ -1100,6 +1100,17 @@ func _t_phone() -> void:
 	await _finger(wbtn.get_global_rect().get_center(), 0.05)
 	_check(looked.size() == n_look + 1 and search_ui.visible, "tap a word: it's looked up")
 	search_ui.visible = false
+	var c0 := wbtn.get_global_rect().get_center(); var n2 := looked.size()   # a real finger wobbles a little while it taps
+	var tv := InputEventScreenTouch.new(); tv.index = 0; tv.position = c0; tv.pressed = true; Input.parse_input_event(tv)
+	for i in 3:
+		await get_tree().process_frame
+		var dw := InputEventScreenDrag.new(); dw.index = 0; dw.position = c0 + Vector2(4.0 * (i + 1), -5.0 * (i + 1)); dw.relative = Vector2(4, -5); Input.parse_input_event(dw)
+	var tu := InputEventScreenTouch.new(); tu.index = 0; tu.position = c0 + Vector2(12, -15); tu.pressed = false; Input.parse_input_event(tu)
+	await _secs(0.1)
+	_check(looked.size() == n2 + 1, "a tap that wobbles a little still looks the word up")
+	search_ui.visible = false
+	_check(wbtn.size.y >= 60 and wbtn.size.x >= 64, "word buttons are big enough to hit (%s)" % wbtn.size)
+	_check(_words_of("최 사장님[President Choi]이 저 방[room]에") == [["최", ""], ["사장님이", "President Choi"], ["저", ""], ["방에", "room"]], "a translated word: one button for the Korean, the English beside it (not a button)")
 	await _finger(phone_tab_btns.who.get_global_rect().get_center(), 0.05)
 	_check(phone_pages.who.visible and not phone_pages.heard.visible and role_btns.host.is_visible_in_tree(), "the Who's who tab: the marking buttons")
 	await _finger(phone_tab_btns.cover.get_global_rect().get_center(), 0.05)

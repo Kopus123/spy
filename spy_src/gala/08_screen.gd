@@ -53,7 +53,7 @@ func _screen() -> void:
 	phone_ui.offset_left = -520; phone_ui.offset_right = -16; phone_ui.offset_top = 100; phone_ui.offset_bottom = -16
 	var pv := VBoxContainer.new(); pv.add_theme_constant_override("separation", 10); phone_ui.add_child(pv)
 	var tabs := HBoxContainer.new(); tabs.add_theme_constant_override("separation", 6); pv.add_child(tabs)   # three tabs: what you heard, who's who, your cover
-	phone_scroll = ScrollContainer.new(); phone_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; phone_scroll.scroll_deadzone = 12
+	phone_scroll = ScrollContainer.new(); phone_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; phone_scroll.scroll_deadzone = 32
 	phone_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; pv.add_child(phone_scroll)
 	var pages := VBoxContainer.new(); pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL; phone_scroll.add_child(pages)
 	for tb in [["heard", "들은 말\nHeard"], ["who", "누구?\nWho's who"], ["cover", "나\nMy cover"]]:
