@@ -28,7 +28,7 @@ func _ready() -> void:
 	var erow := _cards(endings, "어미 · Endings")
 	erow.add_child(_card("실수 고치기 · Fix the slip", "Eric's about to use the wrong ending. Find it and fix it before anyone notices.", true, "res://slip.tscn"))
 	erow.add_child(_card("누구한테? · Who's listening", "Say the same thing to a friend, a guest, and the broker. Each one needs a different ending.", true, "res://say.tscn"))
-	erow.add_child(_card("", "", false))
+	erow.add_child(_card("하룻밤 · One night", "Five people, one evening. The ending you pick decides how they take you.", true, "res://night.tscn"))
 	_show(home)
 	if test: _run_test()
 
@@ -137,11 +137,13 @@ func _run_test() -> void:
 	_check(home.visible, "← Back goes home")
 	hb[1].pressed.emit(); await get_tree().process_frame
 	var ec := _btns(endings).filter(func(b): return b.has_meta("open"))
-	_check(endings.visible and ec.size() == 3 and not ec[0].disabled and not ec[1].disabled and ec[2].disabled, "Endings: Fix the slip, Who's listening, and a locked card (coming soon)")
+	_check(endings.visible and ec.size() == 3 and ec.all(func(b): return not b.disabled), "Endings: Fix the slip, Who's listening, One night")
 	ec[0].pressed.emit()
 	_check(went == "res://slip.tscn", "Fix the slip: into the game")
 	ec[1].pressed.emit()
 	_check(went == "res://say.tscn", "Who's listening: into the game")
+	ec[2].pressed.emit()
+	_check(went == "res://night.tscn", "One night: into the game")
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(dir.path_join("menu_endings.png"))
 	_show(home); await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(dir.path_join("menu_home.png"))
 	_show(missions); cards[0].pressed.emit()
