@@ -1266,5 +1266,41 @@
  "say/job_polite": [
   "me",
   "투자자예요."
+ ],
+ "build/room": [
+  "me",
+  "방을 찾았어."
+ ],
+ "build/looking": [
+  "me",
+  "최 사장님이 찾으셨어요."
+ ],
+ "build/invite": [
+  "me",
+  "초대장을 받았습니다."
+ ],
+ "build/sat": [
+  "me",
+  "사장님이 앉으셨습니다."
+ ],
+ "build/week": [
+  "me",
+  "일주일 있어요."
+ ],
+ "build/eat": [
+  "me",
+  "지금 먹어."
+ ],
+ "build/docs": [
+  "me",
+  "서류를 읽습니다."
+ ],
+ "build/hostread": [
+  "me",
+  "대표님이 읽으셨어요."
+ ],
+ "build/drive": [
+  "me",
+  "드라이브 받았어."
  ]
 }

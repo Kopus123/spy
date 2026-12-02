@@ -1,7 +1,7 @@
 extends Control
 ## The main menu: what the app opens on. Missions (the gala, more to come) and the endings hub (coming soon).
 
-const CARD := Vector2(300, 330)
+const CARD := Vector2(270, 370)
 var home: Control
 var missions: Control
 var endings: Control
@@ -29,6 +29,7 @@ func _ready() -> void:
 	erow.add_child(_card("실수 고치기 · Fix the slip", "Eric's about to use the wrong ending. Find it and fix it before anyone notices.", true, "res://slip.tscn"))
 	erow.add_child(_card("누구한테? · Who's listening", "Say the same thing to a friend, a guest, and the broker. Each one needs a different ending.", true, "res://say.tscn"))
 	erow.add_child(_card("하룻밤 · One night", "Five people, one evening. The ending you pick decides how they take you.", true, "res://night.tscn"))
+	erow.add_child(_card("조립 · Build it", "Put words together from coloured parts: who it's about, when, and who's listening.", true, "res://parts.tscn"))
 	_show(home)
 	if test: _run_test()
 
@@ -71,8 +72,14 @@ func _card(title: String, about: String, open: bool, scene := "") -> Control:   
 	var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.offset_left = 20; v.offset_right = -20; v.offset_top = 24; v.offset_bottom = -24
 	v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 14); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(v)
 	if open:
-		var t := _label(title, 32); t.add_theme_color_override("font_color", Color(1, 0.85, 0.45)); t.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(t)
-		var a := _label(about, 22); a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; a.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(a)
+		var inner := CARD.x - 40.0   # (everything wraps inside the card)
+		var parts := title.split(" · ")
+		var t := _label(parts[0], 34); t.add_theme_color_override("font_color", Color(1, 0.85, 0.45)); t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; t.custom_minimum_size.x = inner; v.add_child(t)
+		if parts.size() > 1:
+			var te := _label(parts[1], 22); te.add_theme_color_override("font_color", Color(1, 0.85, 0.45, 0.8)); te.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			te.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; te.custom_minimum_size.x = inner; v.add_child(te)
+		var a := _label(about, 20); a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; a.custom_minimum_size.x = inner; a.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(a)
 		var go := _label("Play  ▶", 26); go.modulate = Color(0.7, 1, 0.75); go.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(go)
 		b.pressed.connect(_play.bind(scene))
 	else:
@@ -137,13 +144,15 @@ func _run_test() -> void:
 	_check(home.visible, "← Back goes home")
 	hb[1].pressed.emit(); await get_tree().process_frame
 	var ec := _btns(endings).filter(func(b): return b.has_meta("open"))
-	_check(endings.visible and ec.size() == 3 and ec.all(func(b): return not b.disabled), "Endings: Fix the slip, Who's listening, One night")
+	_check(endings.visible and ec.size() == 4 and ec.all(func(b): return not b.disabled), "Endings: Fix the slip, Who's listening, One night, Build it")
 	ec[0].pressed.emit()
 	_check(went == "res://slip.tscn", "Fix the slip: into the game")
 	ec[1].pressed.emit()
 	_check(went == "res://say.tscn", "Who's listening: into the game")
 	ec[2].pressed.emit()
 	_check(went == "res://night.tscn", "One night: into the game")
+	ec[3].pressed.emit()
+	_check(went == "res://parts.tscn", "Build it: into the game")
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(dir.path_join("menu_endings.png"))
 	_show(home); await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(dir.path_join("menu_home.png"))
 	_show(missions); cards[0].pressed.emit()
