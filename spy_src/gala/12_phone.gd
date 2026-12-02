@@ -49,20 +49,27 @@ func _heard_ui() -> void:
 	for h in heard:
 		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); heard_box.add_child(row)
 		var play := _btn("▶", 22, Vector2(56, 52)); play.pressed.connect(_replay.bind(h.clip)); row.add_child(play)
-		var fl := HFlowContainer.new(); fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; fl.add_theme_constant_override("h_separation", 8); fl.add_theme_constant_override("v_separation", 6); row.add_child(fl)
-		var w := _label(20); w.text = h.who + ":"; w.modulate = Color(1, 0.85, 0.5); fl.add_child(w)
-		for wd in _words_of(h.text):   # every Korean word is a big button: tap it to look it up (its translation, if it has one, isn't)
-			var b := _btn(wd[0], 26, Vector2(64, 60)); b.add_theme_stylebox_override("normal", _word_style(0.10))
-			b.add_theme_stylebox_override("hover", _word_style(0.10)); b.add_theme_stylebox_override("pressed", _word_style(0.25))
+		var fl := HFlowContainer.new(); fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; fl.add_theme_constant_override("h_separation", 0); fl.add_theme_constant_override("v_separation", 0); row.add_child(fl)
+		var w := _label(24); w.text = h.who + ": "; w.modulate = Color(1, 0.85, 0.5); w.custom_minimum_size.y = 56; w.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; fl.add_child(w)
+		for wd in _words_of(h.text):   # it reads as a sentence: each word underlined, and tapping it looks it up (a translation beside it isn't tappable)
+			var b := _btn(wd[0], 26, Vector2(0, 56)); b.add_theme_stylebox_override("normal", _word_style(0.0))
+			b.add_theme_stylebox_override("hover", _word_style(0.0)); b.add_theme_stylebox_override("pressed", _word_style(0.18)); b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+			b.draw.connect(_underline.bind(b))
 			b.pressed.connect(_search.bind(wd[0])); fl.add_child(b)
 			if wd[1] != "":
-				var g := _label(16); g.text = "(%s)" % wd[1]; g.modulate = Color(0.75, 0.75, 0.8); fl.add_child(g)
+				var g := _label(16); g.text = "(%s) " % wd[1]; g.modulate = Color(0.75, 0.75, 0.8); g.custom_minimum_size.y = 56; g.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; fl.add_child(g)
 	_drag_through(heard_box)
 
 
-func _word_style(a: float) -> StyleBoxFlat:   # a soft rounded box, so you can see what to tap
-	var s := StyleBoxFlat.new(); s.bg_color = Color(1, 1, 1, a); s.set_corner_radius_all(10)
-	s.content_margin_left = 10; s.content_margin_right = 10; s.content_margin_top = 4; s.content_margin_bottom = 4; return s
+func _word_style(a: float) -> StyleBoxFlat:   # invisible, but the tap area is bigger than the word (and a soft flash when pressed)
+	var s := StyleBoxFlat.new(); s.bg_color = Color(1, 1, 1, a); s.set_corner_radius_all(8)
+	s.content_margin_left = 5; s.content_margin_right = 5; s.content_margin_top = 8; s.content_margin_bottom = 8; return s
+
+
+func _underline(b: Button) -> void:   # a line under the word itself, like a link
+	var f := b.get_theme_font("font"); var tw := f.get_string_size(b.text.trim_suffix(".").trim_suffix(",").trim_suffix("?"), HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+	var x := (b.size.x - f.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x) / 2.0
+	b.draw_line(Vector2(x, b.size.y - 10), Vector2(x + tw, b.size.y - 10), Color(0.6, 0.75, 1.0, 0.8), 2.0)
 
 
 func _words_of(text: String) -> Array:   # "최 사장님[President Choi]이 저" → [["최", ""], ["사장님이", "President Choi"], ["저", ""]]

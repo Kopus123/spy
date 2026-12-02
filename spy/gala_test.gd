@@ -1061,7 +1061,7 @@ func _t_phone() -> void:
 	if not phone_open: _toggle_phone()
 	await _secs(0.1)
 	var rows := heard_box.get_children().filter(func(c): return not c.is_queued_for_deletion())
-	_check(rows.size() == 2 and (rows[0].get_child(1).get_child(0) as Label).text == heard[0].who + ":", "the phone shows them: 'who: what they said'")
+	_check(rows.size() == 2 and (rows[0].get_child(1).get_child(0) as Label).text == heard[0].who + ": ", "the phone shows them: 'who: what they said'")
 	var wb := (rows[1].get_child(1) as Container).get_children().filter(func(c): return c is Button)
 	(wb[1] as Button).pressed.emit(); await _secs(0.1)
 	_check(search_ui.visible and looked.back() == "날씨" and search_body.get_child_count() >= 2, "tap a word: the phone looks it up (%s)" % str(looked.back()))
@@ -1109,7 +1109,7 @@ func _t_phone() -> void:
 	await _secs(0.1)
 	_check(looked.size() == n2 + 1, "a tap that wobbles a little still looks the word up")
 	search_ui.visible = false
-	_check(wbtn.size.y >= 60 and wbtn.size.x >= 64, "word buttons are big enough to hit (%s)" % wbtn.size)
+	_check(wbtn.size.y >= 56 and wbtn.size.x >= 30, "words are big enough to hit (%s)" % wbtn.size)
 	_check(_words_of("최 사장님[President Choi]이 저 방[room]에") == [["최", ""], ["사장님이", "President Choi"], ["저", ""], ["방에", "room"]], "a translated word: one button for the Korean, the English beside it (not a button)")
 	await _finger(phone_tab_btns.who.get_global_rect().get_center(), 0.05)
 	_check(phone_pages.who.visible and not phone_pages.heard.visible and role_btns.host.is_visible_in_tree(), "the Who's who tab: the marking buttons")
