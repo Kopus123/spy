@@ -303,5 +303,17 @@
  "gala/guard_s_card": "guard|팀장님, 카드 갖고 계시죠?",
  "gala/security_s_door": "security|저 문 뒤로 가면 사장님 방 뒷문이에요.",
  "gala/guard_r_yes": "guard|네, 알겠습니다.",
- "gala/security_s_card2": "security|응, 여기 있어."
+ "gala/security_s_card2": "security|응, 여기 있어.",
+ "say/stay_polite": "me|일주일 있어요.",
+ "say/from_casual": "me|LA에서 왔어.",
+ "say/stay_casual": "me|일주일 있어.",
+ "say/name_casual": "me|에릭 신이야.",
+ "say/from_polite": "me|LA에서 왔어요.",
+ "say/name_polite": "me|에릭 신이에요.",
+ "say/job_polite": "me|투자자예요.",
+ "say/korean_polite": "me|한국어 잘 못해요.",
+ "say/job_casual": "me|투자자야.",
+ "say/korean_casual": "me|한국어 잘 못해.",
+ "say/twice_polite": "me|두 번 왔어요.",
+ "say/twice_casual": "me|두 번 왔어."
 }

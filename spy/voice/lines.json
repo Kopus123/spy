@@ -1218,5 +1218,53 @@
  "gala/guard_r_yes": [
   "guard",
   "네, 알겠습니다."
+ ],
+ "say/name_casual": [
+  "me",
+  "에릭 신이야."
+ ],
+ "say/name_polite": [
+  "me",
+  "에릭 신이에요."
+ ],
+ "say/from_casual": [
+  "me",
+  "LA에서 왔어."
+ ],
+ "say/from_polite": [
+  "me",
+  "LA에서 왔어요."
+ ],
+ "say/stay_casual": [
+  "me",
+  "일주일 있어."
+ ],
+ "say/stay_polite": [
+  "me",
+  "일주일 있어요."
+ ],
+ "say/korean_casual": [
+  "me",
+  "한국어 잘 못해."
+ ],
+ "say/korean_polite": [
+  "me",
+  "한국어 잘 못해요."
+ ],
+ "say/twice_casual": [
+  "me",
+  "두 번 왔어."
+ ],
+ "say/twice_polite": [
+  "me",
+  "두 번 왔어요."
+ ],
+ "say/job_casual": [
+  "me",
+  "투자자야."
+ ],
+ "say/job_polite": [
+  "me",
+  "투자자예요."
  ]
 }
