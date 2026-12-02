@@ -22,11 +22,12 @@ func _ready() -> void:
 	var eb := _big("어미 · Endings"); eb.pressed.connect(_show.bind(endings)); hb.add_child(eb)
 	# missions: the gala, and the ones still to come
 	var mrow := _cards(missions, "임무 · Missions")
-	mrow.add_child(_card("갈라 · The gala", "A penthouse party in Seoul. Pass as Eric Shin and get the broker's drive.", true))
+	mrow.add_child(_card("갈라 · The gala", "A penthouse party in Seoul. Pass as Eric Shin and get the broker's drive.", true, "res://cover.tscn"))
 	for i in 2: mrow.add_child(_card("", "", false))
 	# endings: practice games, still to come
 	var erow := _cards(endings, "어미 · Endings")
-	for i in 3: erow.add_child(_card("", "", false))
+	erow.add_child(_card("실수 고치기 · Fix the slip", "Eric's about to use the wrong ending. Find it and fix it before anyone notices.", true, "res://slip.tscn"))
+	for i in 2: erow.add_child(_card("", "", false))
 	_show(home)
 	if test: _run_test()
 
@@ -61,7 +62,7 @@ func _cards(p: Control, heading: String) -> HBoxContainer:   # a page of cards, 
 	return row
 
 
-func _card(title: String, about: String, open: bool) -> Control:   # a mission you can play, or a locked one: coming soon
+func _card(title: String, about: String, open: bool, scene := "") -> Control:   # a mission you can play, or a locked one: coming soon
 	var b := Button.new(); b.custom_minimum_size = CARD; b.disabled = not open
 	var st := StyleBoxFlat.new(); st.bg_color = Color(0.12, 0.13, 0.18) if open else Color(0.08, 0.08, 0.1); st.set_corner_radius_all(18)
 	st.border_color = Color(1, 0.8, 0.4, 0.8) if open else Color(0.25, 0.25, 0.3); st.set_border_width_all(3)
@@ -72,7 +73,7 @@ func _card(title: String, about: String, open: bool) -> Control:   # a mission y
 		var t := _label(title, 32); t.add_theme_color_override("font_color", Color(1, 0.85, 0.45)); t.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(t)
 		var a := _label(about, 22); a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; a.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(a)
 		var go := _label("Play  ▶", 26); go.modulate = Color(0.7, 1, 0.75); go.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(go)
-		b.pressed.connect(_play)
+		b.pressed.connect(_play.bind(scene))
 	else:
 		var lock := Control.new(); lock.custom_minimum_size = Vector2(0, 110); lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lock.draw.connect(_draw_lock.bind(lock)); v.add_child(lock)
@@ -96,9 +97,9 @@ func _show(p: Control) -> void:
 var went := ""                    # (tester) where Play would have taken you
 
 
-func _play() -> void:   # every mission starts in the car (the briefing can be skipped there)
-	if test: went = "res://cover.tscn"; return
-	get_tree().change_scene_to_file("res://cover.tscn")
+func _play(scene: String) -> void:   # (every mission starts in the car: the briefing can be skipped there)
+	if test: went = scene; return
+	get_tree().change_scene_to_file(scene)
 
 
 # ---------------------------------------------------------------- tester (godot res://menu.tscn -- --menutest)
@@ -135,7 +136,9 @@ func _run_test() -> void:
 	_check(home.visible, "← Back goes home")
 	hb[1].pressed.emit(); await get_tree().process_frame
 	var ec := _btns(endings).filter(func(b): return b.has_meta("open"))
-	_check(endings.visible and ec.size() == 3 and ec.all(func(b): return b.disabled), "Endings: three locked cards (coming soon)")
+	_check(endings.visible and ec.size() == 3 and not ec[0].disabled and ec[1].disabled and ec[2].disabled, "Endings: Fix the slip, and two locked cards (coming soon)")
+	ec[0].pressed.emit()
+	_check(went == "res://slip.tscn", "Fix the slip: into the game")
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(dir.path_join("menu_endings.png"))
 	_show(home); await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(dir.path_join("menu_home.png"))
 	_show(missions); cards[0].pressed.emit()
