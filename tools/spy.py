@@ -1,7 +1,7 @@
 """Spy box helper: the routine steps in one place.
 
   python tools/spy.py join              build spy/gala.gd from spy_src/gala/*.gd (test and ship do this first)
-  python tools/spy.py test [SECTIONS]   party tests (all, or e.g. items,mission); car tests with: test car
+  python tools/spy.py test [SECTIONS]   party tests (all, or e.g. items,mission); car tests: test car; the menu: test menu
   python tools/spy.py voices            record every line in spy/voice/lines.json that's missing or changed
   python tools/spy.py ship VERSION "commit message"
                                         set the version, export, install on the phone (must be plugged in),
@@ -63,8 +63,13 @@ def test(args):
     if join(): return 1
     if need_import():
         print("importing new files…"); run([GODOT, "--headless", "--path", SPY, "--import"], quiet=True)
+    for gd in ["gala.gd", "cover.gd", "menu.gd", "gala_test.gd"]:   # a script that doesn't parse never runs its tests (the window would just sit there)
+        r = run([GODOT, "--headless", "--path", SPY, "--check-only", "--script", "res://" + gd], timeout=120, quiet=True)
+        bad = [l for l in (r.stdout + r.stderr).splitlines() if "Parse Error" in l or "SCRIPT ERROR" in l]
+        if bad: print("%s doesn't parse:" % gd); print(chr(10).join(bad[:5])); return 1
     which = args[0] if args else ""
-    if which == "car": cmd = [GODOT, "--path", SPY, "--", "--test"]
+    if which == "car": cmd = [GODOT, "--path", SPY, "res://cover.tscn", "--", "--test"]
+    elif which == "menu": cmd = [GODOT, "--path", SPY, "res://menu.tscn", "--", "--menutest"]
     else: cmd = [GODOT, "--path", SPY, "res://gala_test.tscn", "--", "--test" + ("=" + which if which else "")]
     t0 = time.time()
     try: r = run(cmd, timeout=400, quiet=True); out = r.stdout + r.stderr

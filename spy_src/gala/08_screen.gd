@@ -92,7 +92,9 @@ func _screen() -> void:
 	end_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL; es.add_child(end_text)
 	var again := _btn("Again", 30, Vector2(0, 80)); eb.add_child(again); again.pressed.connect(func(): Cover.deal_pick(); get_tree().reload_current_scene()); again_btn = again
 	var car := _btn("Back to the car", 24, Vector2(0, 64)); eb.add_child(car); car.pressed.connect(func(): get_tree().change_scene_to_file("res://cover.tscn"))
+	var mm := _btn("Main menu", 24, Vector2(0, 64)); eb.add_child(mm); mm.pressed.connect(func(): get_tree().change_scene_to_file("res://menu.tscn"))
 	end_ui.visible = false
+	menu_btn = preload("res://pause_menu.gd").add(root, false, Vector2(24, 124))   # last, so the pause screen covers everything
 
 
 func _draw_joy() -> void:

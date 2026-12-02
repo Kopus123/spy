@@ -1122,6 +1122,16 @@ func _t_phone() -> void:
 	_talk("small", [[a, "sq_view"], [b, "sa_view"]]); await _wait_talks()
 	_check(heard[0].clip == top, "too far off to read it: it doesn't go on your phone")
 	_check(people.filter(func(o): return o.role in ["security", "guard"]).all(func(o): return _who_ko(o) == "가면 쓴 남자") and _who_ko(_find("bartender")) == "바텐더", "staff: 가면 쓴 남자 (the guards), 바텐더")
+	# the Menu button: the game stops; Back carries on
+	var pause: Control = menu_btn.get_meta("pause")
+	_check(menu_btn.visible and get_viewport().get_visible_rect().encloses(menu_btn.get_global_rect()) and not pause.visible, "a Menu button during the mission, on screen")
+	menu_btn.pressed.emit(); await get_tree().process_frame
+	var opts := pause.find_children("*", "Button", true, false).map(func(b): return b.text)
+	_check(pause.visible and get_tree().paused and opts == ["Back to the mission", "Restart the mission", "Main menu"], "Menu: the game stops; back, restart, or the main menu (%s)" % [opts])
+	var k0 := clock; await get_tree().create_timer(0.3, true).timeout
+	_check(clock == k0, "nothing moves while it's open")
+	(pause.find_children("*", "Button", true, false)[0] as Button).pressed.emit(); await _secs(0.2)
+	_check(not pause.visible and not get_tree().paused and clock > k0, "Back to the mission: it carries on")
 	no_ask = false; talk_cd = 3.0
 
 

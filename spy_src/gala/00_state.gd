@@ -297,6 +297,7 @@ var force_pp := -1                 # (tester) 1 = the next pickpocket works, 0 =
 var guard_t := 80.0                # when the guard next goes to the restroom
 var my_mask: MeshInstance3D
 var again_btn: Button
+var menu_btn: Button               # Menu: stop, restart the mission, or go to the main menu
 var hurt: ColorRect                # a red flash when you're hit
 var drunk := 0                     # sips all night (you never sober up)
 var armed := false                 # security's drawn his gun

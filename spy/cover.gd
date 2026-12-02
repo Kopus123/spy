@@ -117,6 +117,7 @@ var cards: VBoxContainer
 var sub: Label
 var skip_btn: Button
 var party_btn: Button
+var menu_btn: Button
 var phone_btn: Button
 var phone_ui: PanelContainer
 var talk_ui: PanelContainer
@@ -256,6 +257,7 @@ func _screen() -> void:
 	var go := _btn("Go in", 34, Vector2(0, 100)); eb.add_child(go); go.pressed.connect(_go_in)
 	var again := _btn("Again", 24, Vector2(0, 64)); eb.add_child(again); again.pressed.connect(_start)
 	end_ui.visible = false
+	menu_btn = preload("res://pause_menu.gd").add(root, true, Vector2(24, -72))   # Menu: stop, restart the mission, or go to the main menu
 
 
 func _phone_screen(root: Control) -> void:   # your cover, all of it, with a Hear button on every line
@@ -630,6 +632,8 @@ func _run_test() -> void:
 	_start()
 	_check(not skip_btn.visible or test, "the first time there's no skipping (the tester can)")
 	_check(party_btn.visible and party_btn.is_connected("pressed", _go_in) and party_btn.get_global_rect().end.x <= phone_btn.get_global_rect().position.x + 1, "Skip to party is always there, next to the phone, and goes straight to the gala")
+	var vr := get_viewport().get_visible_rect()
+	_check(menu_btn.visible and vr.encloses(menu_btn.get_global_rect()) and not menu_btn.get_global_rect().intersects(skip_btn.get_global_rect()), "a Menu button, on screen, bottom left (%s)" % menu_btn.get_global_rect())
 	await _secs(0.3)
 	_check(state == "brief" and sub.text.begins_with("Tonight") and voice.playing, "the handler starts the briefing out loud, with a subtitle")
 	for i in 400:
