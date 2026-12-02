@@ -21,8 +21,14 @@ const ROUNDS := [   # who · what they ask (and its sound) · what Eric's about 
 	{"who": "김 대표님 · the host", "q": "한국에 처음 오셨어요?", "q_clip": "gala/host_q_twice_0", "line": ["두", "번", "와요."], "bad": 2,
 		"opts": ["왔습니다.", "와요.", "왔어."], "why": "You've been twice already, so past: 왔. And polite to the host: 왔습니다, not 왔어.", "a": "twice"},
 	{"who": "손님 · a guest", "q": "부모님은 어디 분이세요?", "q_clip": "gala/g1_q_parents_0", "line": ["부모님은", "부산", "분이야."], "bad": 2,
-		"opts": ["분이십니다.", "분이야.", "분입니다."], "why": "They're your parents: show them respect with 시. 분이십니다. (분입니다 is polite, but leaves out the respect.)", "a": "parents"},
+		"opts": ["분이십니다.", "분이야.", "분입니다."], "why": "You're talking about your parents, and they're above you: even when they're not here, show them respect with 시. 분이십니다. (분입니다 is polite to the guest, but leaves out the respect for your parents.)", "a": "parents"},
 ]
+const EN := {   # what they asked, and what Eric means to say (in English)
+	"name": ["May I ask your name?", "I'm Eric Shin."], "brought": ["Did you bring it? (the money)", "Yes, I brought it."],
+	"invited": ["Who invited you?", "CEO Kim, the host, invited me."], "from": ["Where are you from?", "I came from LA."],
+	"stay": ["How long are you in Korea?", "I'm here for a week."], "korean": ["Is your Korean good?", "My Korean isn't good."],
+	"twice": ["Is this your first time in Korea?", "I've been here twice."], "parents": ["Where are your parents from?", "My parents are from Busan."],
+}
 var order: Array = []
 var n := 0                         # which round
 var smooth := 0                    # fixed in time
@@ -36,6 +42,8 @@ var clips := {}
 var round_l: Label
 var who_l: Label
 var q_l: Label
+var q_en: Label
+var you_l: Label
 var line_box: HBoxContainer
 var opt_box: HBoxContainer
 var bar: ColorRect
@@ -62,7 +70,8 @@ func _ready() -> void:
 	var qrow := HBoxContainer.new(); qrow.alignment = BoxContainer.ALIGNMENT_CENTER; qrow.add_theme_constant_override("separation", 14); play_box.add_child(qrow)
 	q_l = _label("", 34); qrow.add_child(q_l)
 	var hear := Button.new(); hear.text = "▶"; hear.add_theme_font_size_override("font_size", 24); hear.custom_minimum_size = Vector2(60, 52); hear.pressed.connect(func(): _say(order[n].q_clip)); qrow.add_child(hear)
-	var you := _label("Eric's about to say:", 20); you.modulate = Color(0.7, 0.7, 0.75); play_box.add_child(you)
+	q_en = _label("", 20); q_en.modulate = Color(0.7, 0.7, 0.75); play_box.add_child(q_en)
+	you_l = _label("", 22); you_l.modulate = Color(0.85, 0.85, 0.9); you_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; you_l.custom_minimum_size = Vector2(900, 0); play_box.add_child(you_l)
 	line_box = HBoxContainer.new(); line_box.alignment = BoxContainer.ALIGNMENT_CENTER; line_box.add_theme_constant_override("separation", 6); play_box.add_child(line_box)
 	bar_back = ColorRect.new(); bar_back.color = Color(0.15, 0.15, 0.2); bar_back.custom_minimum_size = Vector2(0, 10); play_box.add_child(bar_back)
 	bar = ColorRect.new(); bar.color = Color(1, 0.75, 0.3); bar.size = Vector2(0, 10); bar_back.add_child(bar)
@@ -95,6 +104,8 @@ func _round() -> void:   # they ask; Eric's answer is on its way out, with a sli
 	round_l.text = "%d / %d" % [n + 1, order.size()]
 	who_l.text = r.who + " asks:"
 	q_l.text = r.q
+	q_en.text = "(%s)" % EN[r.a][0]
+	you_l.text = "Eric means: \"%s\"  He's about to say:" % EN[r.a][1]
 	for x in line_box.get_children(): x.queue_free()
 	for x in opt_box.get_children(): x.queue_free()
 	for i in r.line.size():
@@ -187,6 +198,7 @@ func _run_test() -> void:
 	for r in ROUNDS:
 		if not ResourceLoader.exists("res://voice/%s.mp3" % r.q_clip) or not ResourceLoader.exists("res://voice/cover/a_%s.mp3" % r.a): all_clips = false
 		if r.opts[0] == r.line[r.bad] or not (r.line[r.bad] in r.opts): all_clips = false
+	_check(ROUNDS.all(func(r): return EN.has(r.a)) and q_en.text != "" and you_l.text.contains(EN[order[0].a][1]), "every round says what they asked and what Eric means, in English")
 	_check(all_clips, "every round: the question and Eric's right answer are voiced, and the slip is one of the choices but not the answer")
 	_check(play_box.visible and live and said.back() == order[0].q_clip and line_box.get_child_count() == order[0].line.size(), "round 1: they ask (you hear it), Eric's line with the slip, the clock running")
 	await _shot("slip_round")

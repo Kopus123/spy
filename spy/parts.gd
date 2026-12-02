@@ -8,7 +8,7 @@ const ROUNDS := [   # what you mean · the sentence with its blank · the word's
 	{"k": "room", "mean": "I found the room.", "pre": "방을", "stem": "찾", "a": true, "to": 0, "about": "you", "when": "past", "mid": 1, "end": 0},
 	{"k": "looking", "mean": "President Choi was looking for you.", "pre": "최 사장님이", "stem": "찾", "a": true, "to": 1, "about": "him", "when": "past", "mid": 2, "end": 1},
 	{"k": "invite", "mean": "I received the invitation.", "pre": "초대장을", "stem": "받", "a": true, "to": 2, "about": "you", "when": "past", "mid": 1, "end": 2},
-	{"k": "sat", "mean": "The boss has sat down.", "pre": "사장님이", "stem": "앉", "a": true, "to": 2, "about": "him", "when": "past", "mid": 2, "end": 2},
+	{"k": "sat", "mean": "The host has sat down.", "pre": "대표님이", "stem": "앉", "a": true, "to": 2, "about": "her", "when": "past", "mid": 2, "end": 2},
 	{"k": "week", "mean": "I'm here for a week.", "pre": "일주일", "stem": "있", "a": false, "to": 1, "about": "you", "when": "now", "mid": 0, "end": 1},
 	{"k": "eat", "mean": "I'm eating right now.", "pre": "지금", "stem": "먹", "a": false, "to": 0, "about": "you", "when": "now", "mid": 0, "end": 0},
 	{"k": "docs", "mean": "I'm reading the documents.", "pre": "서류를", "stem": "읽", "a": false, "to": 2, "about": "you", "when": "now", "mid": 0, "end": 2},

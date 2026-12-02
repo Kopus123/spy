@@ -34,6 +34,13 @@ const SCENES := [   # who · their line (and sound) · your three replies [text,
 ]
 const WHY := {"ok": "", "casual": "Too casual: no 요 or 습니다, to someone you don't know.", "tense": "Wrong time: the ending says past or future when it should be now (or the other way round).",
 	"respect": "시 shows respect to someone else. Never use it about yourself."}
+const EN := [   # what they say, and what you want to say back (in English)
+	["May I ask your name?", "I'm Eric Shin."],
+	["Yes, this is President Choi's secretary.", "I have an appointment with President Choi."],
+	["Is this your first time in Korea?", "I've been here twice."],
+	["Is your Korean good?", "My Korean isn't good."],
+	["Did you bring it? (the money)", "Yes, I brought it."],
+]
 var n := 0
 var sus := 0                       # suspicion
 var t := 0.0
@@ -49,6 +56,8 @@ var sus_l: Label
 var who_l: Label
 var set_l: Label
 var line_l: Label
+var line_en: Label
+var want_l: Label
 var opt_box: VBoxContainer
 var bar_back: ColorRect
 var bar: ColorRect
@@ -75,6 +84,8 @@ func _ready() -> void:
 	var lrow := HBoxContainer.new(); lrow.alignment = BoxContainer.ALIGNMENT_CENTER; lrow.add_theme_constant_override("separation", 14); play_box.add_child(lrow)
 	line_l = _label("", 40); lrow.add_child(line_l)
 	var hear := Button.new(); hear.text = "▶"; hear.add_theme_font_size_override("font_size", 24); hear.custom_minimum_size = Vector2(60, 52); hear.pressed.connect(func(): _say(SCENES[n].clip)); lrow.add_child(hear)
+	line_en = _label("", 20); line_en.modulate = Color(0.7, 0.7, 0.75); play_box.add_child(line_en)
+	want_l = _label("", 22); want_l.modulate = Color(0.85, 0.85, 0.9); play_box.add_child(want_l)
 	bar_back = ColorRect.new(); bar_back.color = Color(0.15, 0.15, 0.2); bar_back.custom_minimum_size = Vector2(0, 10); play_box.add_child(bar_back)
 	bar = ColorRect.new(); bar.color = Color(1, 0.75, 0.3); bar.size = Vector2(0, 10); bar_back.add_child(bar)
 	opt_box = VBoxContainer.new(); opt_box.add_theme_constant_override("separation", 10); play_box.add_child(opt_box)
@@ -109,6 +120,7 @@ func _scene() -> void:   # someone says something to you, and waits
 	var s: Dictionary = SCENES[n]
 	step_l.text = "Scene %d of %d" % [n + 1, SCENES.size()]; sus_l.text = _sus_text()
 	set_l.text = s.set; who_l.text = s.who; line_l.text = s.line
+	line_en.text = "(%s)" % EN[n][0]; want_l.text = "You want to say: \"%s\"" % EN[n][1]
 	for x in opt_box.get_children(): x.queue_free()
 	var opts: Array = s.opts.duplicate(); opts.shuffle()
 	for o in opts:
@@ -210,6 +222,7 @@ func _run_test() -> void:
 			if o[2] != "" and not ResourceLoader.exists("res://voice/%s.mp3" % o[2]): ok = false
 			if not s.react.has(o[1]): ok = false
 		if s.opts.filter(func(o): return o[1] == "ok").size() != 1: ok = false
+	_check(EN.size() == SCENES.size() and line_en.text != "" and want_l.text.contains(EN[0][1]), "every scene says what they said and what you want to say, in English")
 	_check(ok, "five scenes: every line and reaction is voiced, one right reply each, and every wrong one has a reaction")
 	_check(play_box.visible and live and said.back() == SCENES[0].clip and opt_box.get_child_count() == 3, "scene 1: the doorman asks, three replies, the clock running")
 	await _shot("night_ask")

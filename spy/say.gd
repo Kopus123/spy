@@ -17,6 +17,7 @@ const WHO := [   # who's listening, how well you know them, and why that ending
 	{"who": "손님 · a guest", "about": "someone your age, at the party", "why": "A guest at a party: polite but friendly, with 요.", "tag": "To a guest"},
 	{"who": "최 사장님 · the broker", "about": "business, and you've only just met", "why": "Business with someone you've just met: the most formal ending, 습니다 / 입니다.", "tag": "To the broker"},
 ]
+const MEAN := {"name": "I'm Eric Shin.", "from": "I came from LA.", "stay": "I'm here for a week.", "korean": "My Korean isn't good.", "twice": "I've been here twice.", "job": "I'm an investor."}
 var lines: Array = []
 var li := 0                        # which line
 var steps: Array = []              # the three listeners for this line, in a random order
@@ -33,6 +34,7 @@ var count_l: Label
 var who_l: Label
 var about_l: Label
 var line_l: Label
+var mean_l: Label
 var opt_box: HBoxContainer
 var note: Label
 var next_btn: Button
@@ -54,6 +56,7 @@ func _ready() -> void:
 	var to := _label("You're talking to:", 20); to.modulate = Color(0.7, 0.7, 0.75); play_box.add_child(to)
 	who_l = _label("", 40); who_l.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0)); play_box.add_child(who_l)
 	about_l = _label("", 22); about_l.modulate = Color(0.7, 0.7, 0.75); play_box.add_child(about_l)
+	mean_l = _label("", 24); mean_l.modulate = Color(0.85, 0.85, 0.9); play_box.add_child(mean_l)
 	line_l = _label("", 48); play_box.add_child(line_l)
 	opt_box = HBoxContainer.new(); opt_box.alignment = BoxContainer.ALIGNMENT_CENTER; opt_box.add_theme_constant_override("separation", 16); play_box.add_child(opt_box)
 	note = _label("", 24); note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; note.custom_minimum_size = Vector2(900, 0); play_box.add_child(note)
@@ -89,6 +92,7 @@ func _step() -> void:
 	count_l.text = "%d / %d" % [li * 3 + si + 1, PER_GAME * 3]
 	who_l.text = w.who; about_l.text = "(" + w.about + ")"
 	line_l.text = l.stem; line_l.modulate = Color.WHITE
+	mean_l.text = "You want to say: \"%s\"" % MEAN[l.k]
 	for x in opt_box.get_children(): x.queue_free()
 	var opts: Array = [0, 1, 2]; opts.shuffle()
 	for o in opts:
@@ -157,6 +161,7 @@ func _run_test() -> void:
 	print("== say")
 	var voiced := LINES.all(func(l): return ResourceLoader.exists("res://voice/say/%s_casual.mp3" % l.k) and ResourceLoader.exists("res://voice/say/%s_polite.mp3" % l.k) and ResourceLoader.exists("res://voice/cover/a_%s.mp3" % l.k))
 	_check(voiced, "every line is voiced three ways: casual, polite, formal")
+	_check(LINES.all(func(l): return MEAN.has(l.k)) and mean_l.text.contains(MEAN[lines[0].k]), "it says what you want to say, in English")
 	_check(play_box.visible and answering and opt_box.get_child_count() == 3 and line_l.text.contains("___"), "one line, a blank, three endings to choose from")
 	await _shot("say_ask")
 	var want: int = steps[0]
