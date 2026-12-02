@@ -16,7 +16,10 @@ const ROUNDS := [   # what you mean · the sentence with its blank · the word's
 	{"k": "drive", "mean": "I got the drive.", "pre": "드라이브", "stem": "받", "a": true, "to": 0, "about": "you", "when": "past", "mid": 1, "end": 0},
 ]
 const TO := [["핸들러 · your handler", "an old friend: casual"], ["손님 · a guest", "you just met at the party: polite but friendly"], ["최 사장님 · the broker", "a formal business meeting: most formal"]]   # (how you speak to them is part of the brief: 요 and 습니다 are both fine Korean with a stranger, so it has to be said which is wanted)
-const LEGEND := "The middle:  —  nothing happened yet / it's now   ·   았 / 었  it already happened   ·   으셨  someone above you did it (respect + past)\nThe ending:  아 / 어  casual   ·   아요 / 어요  polite   ·   습니다  formal"
+const LEGEND := [   # the ? panel: each row of parts, and what each part means
+	["Tense & respect", "goes straight after the word", [["—", "mid", "it's happening now"], ["았 / 었", "past", "it already happened"], ["으셨", "mid", "someone above you did it (respect + past)"]]],
+	["Speech style", "how the word ends", [["아 / 어", "end", "casual: an old friend"], ["아요 / 어요", "end", "polite: someone you've just met"], ["습니다", "end", "formal: business, the most formal"]]],
+]
 const COL := {"word": Color(0.35, 0.62, 1.0), "mid": Color(0.4, 0.85, 0.5), "past": Color(1.0, 0.66, 0.25), "end": Color(0.76, 0.5, 1.0)}
 var order: Array = []
 var n := 0
@@ -25,7 +28,7 @@ var mid := -1                      # what you've picked so far (-1: nothing yet)
 var end := -1
 var done_round := false
 var help_btn: Button
-var legend: Label
+var legend: Control
 var test := false
 var voice: AudioStreamPlayer
 var clips := {}
@@ -62,16 +65,16 @@ func _ready() -> void:
 	word_l = RichTextLabel.new(); word_l.bbcode_enabled = true; word_l.fit_content = true; word_l.scroll_active = false; word_l.custom_minimum_size = Vector2(980, 0)
 	word_l.add_theme_font_size_override("normal_font_size", 52); play_box.add_child(word_l)
 	var r1 := HBoxContainer.new(); r1.alignment = BoxContainer.ALIGNMENT_CENTER; r1.add_theme_constant_override("separation", 10); play_box.add_child(r1)
-	var l1 := _label("Middle:", 20); l1.custom_minimum_size = Vector2(120, 0); l1.modulate = Color(0.7, 0.7, 0.75); r1.add_child(l1)
+	var l1 := _label("Tense & respect", 20); l1.custom_minimum_size = Vector2(170, 0); l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; l1.modulate = Color(0.7, 0.7, 0.75); r1.add_child(l1)
 	mid_box = HBoxContainer.new(); mid_box.add_theme_constant_override("separation", 10); r1.add_child(mid_box)
 	var r2 := HBoxContainer.new(); r2.alignment = BoxContainer.ALIGNMENT_CENTER; r2.add_theme_constant_override("separation", 10); play_box.add_child(r2)
-	var l2 := _label("Ending:", 20); l2.custom_minimum_size = Vector2(120, 0); l2.modulate = Color(0.7, 0.7, 0.75); r2.add_child(l2)
+	var l2 := _label("Speech style", 20); l2.custom_minimum_size = Vector2(170, 0); l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; l2.modulate = Color(0.7, 0.7, 0.75); r2.add_child(l2)
 	end_box_row = HBoxContainer.new(); end_box_row.add_theme_constant_override("separation", 10); r2.add_child(end_box_row)
 	help_btn = Button.new(); help_btn.text = "?"; help_btn.add_theme_font_size_override("font_size", 26); help_btn.custom_minimum_size = Vector2(64, 64)
 	r1.add_child(help_btn)   # (at the end of the middles: what the parts mean, if you need it)
 	var pad := Control.new(); pad.custom_minimum_size = Vector2(64, 0); r2.add_child(pad)   # (keeps the two rows lined up)
 	cue_l.visible = false
-	legend = _label(LEGEND, 20); legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; legend.custom_minimum_size = Vector2(980, 0); legend.modulate = Color(0.8, 0.85, 0.95); legend.visible = false; play_box.add_child(legend)
+	legend = _legend(); add_child(legend)
 	help_btn.pressed.connect(func(): legend.visible = not legend.visible)
 	say_btn = Button.new(); say_btn.text = "Say it"; say_btn.add_theme_font_size_override("font_size", 28); say_btn.custom_minimum_size = Vector2(240, 70)
 	say_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; say_btn.pressed.connect(_say_it); play_box.add_child(say_btn)
@@ -86,6 +89,31 @@ func _ready() -> void:
 	back.position = Vector2(24, 20); back.pressed.connect(func(): get_tree().change_scene_to_file("res://menu.tscn")); add_child(back)
 	_start()
 	if test: _run_test()
+
+
+func _legend() -> Control:   # the ? panel: a card over a dimmed screen, each part as a coloured chip beside what it means
+	var dim := ColorRect.new(); dim.color = Color(0, 0, 0, 0.65); dim.set_anchors_preset(Control.PRESET_FULL_RECT); dim.visible = false
+	dim.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: dim.visible = false)   # (tap outside to close)
+	var cc := CenterContainer.new(); cc.set_anchors_preset(Control.PRESET_FULL_RECT); cc.mouse_filter = Control.MOUSE_FILTER_IGNORE; dim.add_child(cc)
+	var card := PanelContainer.new(); var st := StyleBoxFlat.new(); st.bg_color = Color(0.09, 0.1, 0.14); st.set_corner_radius_all(20)
+	st.border_color = Color(0.35, 0.4, 0.55); st.set_border_width_all(2); st.content_margin_left = 36; st.content_margin_right = 36; st.content_margin_top = 28; st.content_margin_bottom = 28
+	card.add_theme_stylebox_override("panel", st); cc.add_child(card)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 14); card.add_child(v)
+	var t := _label("What the parts mean", 30); t.add_theme_color_override("font_color", Color(1, 0.85, 0.45)); v.add_child(t)
+	for sec in LEGEND:
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); v.add_child(h)
+		var hn := _label(sec[0], 24); hn.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0)); h.add_child(hn)
+		var hs := _label(sec[1], 18); hs.modulate = Color(0.6, 0.62, 0.7); hs.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(hs)
+		var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 18); g.add_theme_constant_override("v_separation", 10); v.add_child(g)
+		for row in sec[2]:
+			var chip := PanelContainer.new(); var cs := StyleBoxFlat.new(); cs.bg_color = Color(0.14, 0.15, 0.2); cs.set_corner_radius_all(12)
+			cs.content_margin_left = 14; cs.content_margin_right = 14; cs.content_margin_top = 6; cs.content_margin_bottom = 6
+			chip.add_theme_stylebox_override("panel", cs); chip.custom_minimum_size = Vector2(170, 0); g.add_child(chip)
+			var cl := _label(row[0], 28); cl.add_theme_color_override("font_color", COL[row[1]]); chip.add_child(cl)
+			var m := _label(row[2], 22); m.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT; m.size_flags_vertical = Control.SIZE_SHRINK_CENTER; g.add_child(m)
+	var ok := Button.new(); ok.text = "Got it"; ok.add_theme_font_size_override("font_size", 24); ok.custom_minimum_size = Vector2(200, 60)
+	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; ok.pressed.connect(func(): dim.visible = false); v.add_child(ok)
+	return dim
 
 
 func _label(s: String, size: int) -> Label:
@@ -230,9 +258,11 @@ func _run_test() -> void:
 	_check(mids.size() == 3 and ends.size() == 3 and mids.values().all(func(c): return c >= 2) and ends.values().all(func(c): return c >= 2), "every middle and every ending is the answer in at least two rounds (no one button always wins)")
 	_check(not legend.visible, "what the parts mean stays hidden unless you ask")
 	help_btn.pressed.emit(); await get_tree().process_frame
-	_check(legend.visible and legend.text.contains("으셨"), "? shows what each part means")
+	var texts := legend.find_children("*", "Label", true, false).map(func(l): return l.text)
+	_check(legend.visible and texts.has("으셨") and texts.has("습니다") and texts.has("Speech style"), "? shows a panel of what each part means")
 	await _shot("parts_help")
-	help_btn.pressed.emit()
+	(legend.find_children("*", "Button", true, false)[0] as Button).pressed.emit(); await get_tree().process_frame
+	_check(not legend.visible, "Got it closes it")
 	var pb: Button = mid_box.get_child(1)
 	_check(pb.get_theme_color("font_hover_color") == pb.get_theme_color("font_color") and pb.get_theme_color("font_hover_pressed_color") == pb.get_theme_color("font_pressed_color"), "a part keeps its colour under your finger (no flicker)")
 	var r0: Dictionary = order[0]
