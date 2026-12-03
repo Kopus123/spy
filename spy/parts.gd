@@ -212,10 +212,10 @@ func _button(s: String, size: int, min: Vector2, bg: Color, fg: Color) -> Button
 
 
 func _build_paper() -> void:   # Control's order: a form clipped to the desk
-	paper = Panel.new(); paper.position = Vector2(30, 40); paper.size = Vector2(300, 560); paper.rotation = deg_to_rad(-1.5); paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper = Panel.new(); paper.position = Vector2(30, 40); paper.size = Vector2(300, 610); paper.rotation = deg_to_rad(-1.5); paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ps := _box(PAPER, PAPER, 2); ps.shadow_color = Color(0, 0, 0, 0.75); ps.shadow_size = 24; ps.shadow_offset = Vector2(0, 12); paper.add_theme_stylebox_override("panel", ps); stage.add_child(paper)
 	var tex := Control.new(); tex.size = paper.size; tex.mouse_filter = Control.MOUSE_FILTER_IGNORE; tex.draw.connect(_draw_paper.bind(tex)); paper.add_child(tex)
-	var v := VBoxContainer.new(); v.position = Vector2(22, 20); v.size = Vector2(256, 520); v.add_theme_constant_override("separation", 9); paper.add_child(v)
+	var v := VBoxContainer.new(); v.position = Vector2(22, 20); v.size = Vector2(256, 574); v.add_theme_constant_override("separation", 9); paper.add_child(v)
 	var ttl := _label("조립", 30, INK); v.add_child(ttl)
 	count_l = _label("", 15, Color(0.43, 0.38, 0.33)); v.add_child(count_l)
 	var rule := ColorRect.new(); rule.color = INK; rule.custom_minimum_size = Vector2(0, 2); v.add_child(rule)
@@ -225,10 +225,12 @@ func _build_paper() -> void:   # Control's order: a form clipped to the desk
 	var ms := _box(INK, INK, 0); ms.content_margin_left = 10; ms.content_margin_right = 10; ms.content_margin_top = 8; ms.content_margin_bottom = 8; mean_l.add_theme_stylebox_override("normal", ms); v.add_child(mean_l)
 	about_l = _label("", 15, Color(0.38, 0.33, 0.27)); about_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; about_l.custom_minimum_size = Vector2(256, 0); v.add_child(about_l)
 	var gap := Control.new(); gap.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(gap)
-	help_btn = _button("?  WHAT THE PARTS MEAN", 15, Vector2(256, 48), Color(0.86, 0.81, 0.7), INK); help_btn.pressed.connect(func(): legend.visible = true); v.add_child(help_btn)
-	var how := _label("SPIN EACH DRUM TO THE RIGHT PART, THEN PULL THE LEVER BEFORE THE WINDOW CLOSES.", 12, Color(0.43, 0.38, 0.33)); how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; how.custom_minimum_size = Vector2(256, 0)
-	var hs := StyleBoxFlat.new(); hs.bg_color = Color(0, 0, 0, 0); hs.border_color = Color(0.54, 0.49, 0.42); hs.set_border_width_all(2); hs.content_margin_left = 8; hs.content_margin_right = 8; hs.content_margin_top = 6; hs.content_margin_bottom = 6
+	var how := _label("1  Spin the drums  ▲ ▼
+2  시 on: someone above you
+3  Pull the lever in time", 18, INK); how.custom_minimum_size = Vector2(256, 0); how.add_theme_constant_override("line_spacing", 6)   # (big and gold: what to do, at a glance)
+	var hs := _box(GOLD, Color(0.55, 0.42, 0.18), 4, 2); hs.content_margin_left = 12; hs.content_margin_right = 8; hs.content_margin_top = 8; hs.content_margin_bottom = 8
 	how.add_theme_stylebox_override("normal", hs); v.add_child(how)
+	help_btn = _button("?  WHAT THE PARTS MEAN", 16, Vector2(256, 50), Color(0.86, 0.81, 0.7), INK); help_btn.pressed.connect(func(): legend.visible = true); v.add_child(help_btn)
 	var foot := HBoxContainer.new(); v.add_child(foot)
 	var f1 := _label("FORM 27-B", 11, Color(0.54, 0.49, 0.42)); f1.size_flags_horizontal = Control.SIZE_EXPAND_FILL; foot.add_child(f1)
 	foot.add_child(_label("BURN AFTER READING", 11, Color(0.54, 0.49, 0.42)))
@@ -498,6 +500,8 @@ func _drum(c: Control, r: Rect2, rows: Array, at: int, off: float, col: Color, r
 		var a := clampf(1.0 - d * 0.42, 0.12, 1.0)
 		var txt: String = rows[idx]
 		var w := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		while w > r.size.x - 16 and size > 20:   # (a long word still fits its window)
+			size -= 2; w = f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		var yy := y + size * 0.36
 		if yy - size < r.position.y + 4 or yy > r.end.y - 2: continue   # (clipped by the window)
 		var cc := col if d < 0.5 else Color(0.5, 0.43, 0.35)
