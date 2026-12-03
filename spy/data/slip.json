@@ -1,5 +1,5 @@
 {
- "_about": "Fix the slip. rounds: k (id), kind (casual/tense/respect: what the ANOMALY tag says), who, q (their question), q_clip, q_en, mean (what Eric means, English), line (Eric's words), bad (which word is the slip), opts (three fixes, the right one first), why, fix (clip of the right line). Eric's line as said is recorded as slip/said_<k>.",
+ "_about": "Fix the slip. rounds: k (id), kind (casual/respect: speech level; tense: the wrong time; mood: wants to vs has to — what the ANOMALY tag says), who, q (their question), q_clip, q_en, mean (what Eric means, English), line (Eric's words; a token can hold two words, like 갈 거예요.), bad (which token is the slip), opts (three fixes, the right one first), why, fix (clip of the right line). Eric's line as said is recorded as slip/said_<k>. A run takes 8 rounds; each tape may come out clean (no slip: the line is played and shown with the fix in place).",
  "rounds": [
   {
    "k": "name",
@@ -187,6 +187,182 @@
    "why": "투자자세요 puts respect (시) on yourself: never. You: 투자자예요. (투자자였어요: you USED to be one.)",
    "fix": "slip/job",
    "kind": "respect"
+  },
+  {
+   "k": "ate",
+   "kind": "tense",
+   "who": "김 대표님 · the host",
+   "q": "식사하셨어요?",
+   "q_en": "Have you eaten?",
+   "mean": "Yes, I've already eaten.",
+   "line": [
+    "네,",
+    "벌써",
+    "먹을 거예요."
+   ],
+   "bad": 2,
+   "opts": [
+    "먹었어요.",
+    "먹을 거예요.",
+    "먹고 있어요."
+   ],
+   "why": "먹을 거예요 is going to eat: it hasn't happened. Already eaten is done: 먹었어요.",
+   "q_clip": "slip/q_ate",
+   "fix": "slip/ate"
+  },
+  {
+   "k": "wait",
+   "kind": "tense",
+   "who": "손님 · a guest",
+   "q": "누구 기다리세요?",
+   "q_en": "Who are you waiting for?",
+   "mean": "I'm waiting for Mr. Choi (right now).",
+   "line": [
+    "최",
+    "사장님을",
+    "기다렸어요."
+   ],
+   "bad": 2,
+   "opts": [
+    "기다리고 있어요.",
+    "기다렸어요.",
+    "기다릴 거예요."
+   ],
+   "why": "기다렸어요 is done: he waited (and stopped). Still waiting, right now: 기다리고 있어요.",
+   "q_clip": "slip/q_wait",
+   "fix": "slip/wait"
+  },
+  {
+   "k": "leave",
+   "kind": "tense",
+   "who": "윤 비서 · the assistant",
+   "q": "언제 가세요?",
+   "q_en": "When are you leaving?",
+   "mean": "I'm going to leave tomorrow.",
+   "line": [
+    "내일",
+    "갔어요."
+   ],
+   "bad": 1,
+   "opts": [
+    "갈 거예요.",
+    "갔어요.",
+    "가고 있었어요."
+   ],
+   "why": "갔어요 is done: already gone. Tomorrow hasn't happened: 갈 거예요 (going to).",
+   "q_clip": "slip/q_leave",
+   "fix": "slip/leave"
+  },
+  {
+   "k": "phone",
+   "kind": "tense",
+   "who": "최 사장님 · the broker",
+   "q": "왜 전화 안 받았어요?",
+   "q_en": "Why didn't you answer the phone?",
+   "mean": "I was talking with CEO Kim (at the time).",
+   "line": [
+    "김",
+    "대표님하고",
+    "이야기해요."
+   ],
+   "bad": 2,
+   "opts": [
+    "이야기하고 있었어요.",
+    "이야기해요.",
+    "이야기할 거예요."
+   ],
+   "why": "이야기해요 is now, or usually. He was in the middle of it back then: 이야기하고 있었어요 (was doing).",
+   "q_clip": "slip/q_phone",
+   "fix": "slip/phone"
+  },
+  {
+   "k": "upstairs",
+   "kind": "mood",
+   "who": "경호팀장 · head of security",
+   "q": "위층에 가시면 안 돼요.",
+   "q_en": "You can't go upstairs.",
+   "mean": "I have to meet Mr. Choi upstairs.",
+   "line": [
+    "위층에서",
+    "최",
+    "사장님을",
+    "만나고 싶어요."
+   ],
+   "bad": 3,
+   "opts": [
+    "만나야 해요.",
+    "만나고 싶어요.",
+    "만났어요."
+   ],
+   "why": "만나고 싶어요 is only wanting to: easy to say no to. He has to: 만나야 해요.",
+   "q_clip": "slip/q_upstairs",
+   "fix": "slip/upstairs"
+  },
+  {
+   "k": "busan",
+   "kind": "mood",
+   "who": "손님 · a guest",
+   "q": "한국에서 뭐 하고 싶어요?",
+   "q_en": "What do you want to do in Korea?",
+   "mean": "I want to go to Busan.",
+   "line": [
+    "부산에",
+    "가야 해요."
+   ],
+   "bad": 1,
+   "opts": [
+    "가고 싶어요.",
+    "가야 해요.",
+    "갔어요."
+   ],
+   "why": "가야 해요 is has to, like a duty. She asked what he wants: 가고 싶어요.",
+   "q_clip": "slip/q_busan",
+   "fix": "slip/busan"
+  },
+  {
+   "k": "bar",
+   "kind": "tense",
+   "who": "최 사장님 · the broker",
+   "q": "어디예요?",
+   "q_en": "Where are you?",
+   "mean": "I'm at the bar, drinking wine (right now).",
+   "line": [
+    "바에서",
+    "와인을",
+    "마실 거예요."
+   ],
+   "bad": 2,
+   "opts": [
+    "마시고 있어요.",
+    "마실 거예요.",
+    "마셨어요."
+   ],
+   "why": "마실 거예요 is going to drink. Right now: 마시고 있어요 (doing now).",
+   "q_clip": "slip/q_bar",
+   "fix": "slip/bar"
+  },
+  {
+   "k": "card",
+   "kind": "respect",
+   "who": "바텐더 · the bartender",
+   "q": "명함 있으세요?",
+   "q_en": "Do you have a business card?",
+   "mean": "Yes, I have one. Here you go.",
+   "line": [
+    "네,",
+    "명함",
+    "있으세요.",
+    "여기요."
+   ],
+   "bad": 2,
+   "opts": [
+    "있어요.",
+    "있으세요.",
+    "있었어요."
+   ],
+   "why": "있으세요 puts respect (시) on yourself: never. Just polite: 있어요.",
+   "q_clip": "slip/q_card",
+   "fix": "slip/card"
   }
  ],
  "voice": {
@@ -249,6 +425,102 @@
   "slip/said_job": [
    "me",
    "저는 투자자세요. 일주일 있어요."
+  ],
+  "slip/q_ate": [
+   "host",
+   "식사하셨어요?"
+  ],
+  "slip/ate": [
+   "me",
+   "네, 벌써 먹었어요."
+  ],
+  "slip/said_ate": [
+   "me",
+   "네, 벌써 먹을 거예요."
+  ],
+  "slip/q_wait": [
+   "g2",
+   "누구 기다리세요?"
+  ],
+  "slip/wait": [
+   "me",
+   "최 사장님을 기다리고 있어요."
+  ],
+  "slip/said_wait": [
+   "me",
+   "최 사장님을 기다렸어요."
+  ],
+  "slip/q_leave": [
+   "assistant",
+   "언제 가세요?"
+  ],
+  "slip/leave": [
+   "me",
+   "내일 갈 거예요."
+  ],
+  "slip/said_leave": [
+   "me",
+   "내일 갔어요."
+  ],
+  "slip/q_phone": [
+   "broker",
+   "왜 전화 안 받았어요?"
+  ],
+  "slip/phone": [
+   "me",
+   "김 대표님하고 이야기하고 있었어요."
+  ],
+  "slip/said_phone": [
+   "me",
+   "김 대표님하고 이야기해요."
+  ],
+  "slip/q_upstairs": [
+   "security",
+   "위층에 가시면 안 돼요."
+  ],
+  "slip/upstairs": [
+   "me",
+   "위층에서 최 사장님을 만나야 해요."
+  ],
+  "slip/said_upstairs": [
+   "me",
+   "위층에서 최 사장님을 만나고 싶어요."
+  ],
+  "slip/q_busan": [
+   "g1",
+   "한국에서 뭐 하고 싶어요?"
+  ],
+  "slip/busan": [
+   "me",
+   "부산에 가고 싶어요."
+  ],
+  "slip/said_busan": [
+   "me",
+   "부산에 가야 해요."
+  ],
+  "slip/q_bar": [
+   "broker",
+   "어디예요?"
+  ],
+  "slip/bar": [
+   "me",
+   "바에서 와인을 마시고 있어요."
+  ],
+  "slip/said_bar": [
+   "me",
+   "바에서 와인을 마실 거예요."
+  ],
+  "slip/q_card": [
+   "bartender",
+   "명함 있으세요?"
+  ],
+  "slip/card": [
+   "me",
+   "네, 명함 있어요. 여기요."
+  ],
+  "slip/said_card": [
+   "me",
+   "네, 명함 있으세요. 여기요."
   ]
  }
 }

@@ -1,11 +1,16 @@
 extends Control
 const Lines = preload("res://lines.gd")   # the Korean comes from spy/data/*.json
 ## Endings game 1: Fix the slip (실수 고치기), as a wiretap console in a surveillance van. Someone asks Eric a question; his
-## answer is on the monitor with one wrong ending in it. Find the slip (tap it: the console flags it ANOMALY), load the
-## cartridge with the right ending, and PATCH IN before they notice. Tap a word that was fine, or run out of time, and
-## they notice. The reels turn, the needle moves with the voice, a playhead sweeps the waveform: it's a machine, working.
+## answer is on the monitor, usually with one wrong ending in it: the wrong time (했어요 for 할 거예요…), wants vs has to,
+## or too casual / too respectful. Find the slip (tap it: the console flags it ANOMALY), load the cartridge with the right
+## ending, and PATCH IN before they notice. Some tapes are clean (random, never most): press NO SLIP. Tap a word that was
+## fine, let a slip through, or run out of time, and suspicion goes up; three and Eric's cover is blown.
 
 const TIME := 25.0                 # before anyone notices (the clock starts once they've finished asking)
+const PER_RUN := 8                 # tapes in a run (from the whole pool)
+const CLEAN_CHANCE := 0.25         # each tape might have no slip at all…
+const CLEAN_MAX := 3               # …but most always do
+const COVER := 3                   # mistakes before Eric's cover is blown
 const COLS := 206                  # a voice strip: one thin line per slice of the recording
 static var ROUNDS: Array = Lines.data("slip").rounds
 const W := 1280.0
@@ -22,6 +27,10 @@ var order: Array = []
 var n := 0                         # which round
 var smooth := 0                    # fixed in time
 var results: Array = []            # each tape: clean or not (the debrief's lights)
+var clean: Array = []              # each tape in this run: true if Eric got it right (no slip)
+var cur_line: Array = []           # the words on the monitor this tape
+var suspicion := 0
+var noslip_btn: Button
 var t := 0.0
 var live := false                  # the clock's running
 var picking := false               # you found the slip: load a cartridge
@@ -207,8 +216,8 @@ func _build_left() -> void:   # recorder: reels, VU meter, knobs, lights, a stic
 	reels.draw.connect(_draw_reels.bind(reels)); p.add_child(reels)
 	var meter := _animated(Control.new()); meter.position = Vector2(18, 162); meter.size = Vector2(214, 104); meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	meter.draw.connect(_draw_vu.bind(meter)); p.add_child(meter)
-	var knobs := Control.new(); knobs.position = Vector2(18, 276); knobs.size = Vector2(214, 70); knobs.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	knobs.draw.connect(_draw_knobs.bind(knobs)); p.add_child(knobs)
+	var cover := _animated(Control.new()); cover.position = Vector2(18, 272); cover.size = Vector2(214, 74); cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cover.draw.connect(_draw_cover.bind(cover)); p.add_child(cover)
 	var lr := HBoxContainer.new(); lr.position = Vector2(18, 352); lr.add_theme_constant_override("separation", 6); p.add_child(lr)
 	for l in [["REC", RED], ["SYNC", AMBER], ["MUTE", Color(0.16, 0.18, 0.2)]]:
 		var dot := ColorRect.new(); dot.custom_minimum_size = Vector2(9, 9); dot.color = l[1]; dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER; lr.add_child(dot); leds.append(dot)
@@ -240,7 +249,7 @@ func _build_center() -> void:   # the monitor
 	var div := ColorRect.new(); div.color = Color(0.29, 0.2, 0.09); div.custom_minimum_size = Vector2(0, 1); v.add_child(div)
 	var yrow := HBoxContainer.new(); yrow.add_theme_constant_override("separation", 10); v.add_child(yrow)
 	var hear_e := _button("▶", 16, Vector2(44, 34)); hear_e.size_flags_vertical = Control.SIZE_SHRINK_CENTER; yrow.add_child(hear_e)
-	hear_e.pressed.connect(func(): _say(order[n].fix if not live else "slip/said_" + order[n].k))   # as he said it (slip and all); after the tape, how it should go
+	hear_e.pressed.connect(func(): _say(order[n].fix if (not live or clean[n]) else "slip/said_" + order[n].k))   # as he said it (slip and all); after the tape, how it should go
 	you_l = _label("", 14, Color(0.88, 0.71, 0.31), true); you_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; you_l.custom_minimum_size = Vector2(566, 0); yrow.add_child(you_l)
 	var lwrap := Control.new(); lwrap.custom_minimum_size = Vector2(620, 96); v.add_child(lwrap)
 	line_box = HBoxContainer.new(); line_box.position = Vector2(0, 26); line_box.add_theme_constant_override("separation", 14); lwrap.add_child(line_box)
@@ -252,7 +261,7 @@ func _build_center() -> void:   # the monitor
 	was_l = RichTextLabel.new(); was_l.bbcode_enabled = true; was_l.fit_content = true; was_l.scroll_active = false; was_l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	was_l.custom_minimum_size = Vector2(566, 0); was_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER; was_l.add_theme_font_size_override("normal_font_size", 22); was_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; was_row.add_child(was_l)
 	was_row.visible = false
-	note = _label("", 17, Color(0.85, 0.8, 0.72)); note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; note.custom_minimum_size = Vector2(620, 0); v.add_child(note)
+	note = _label("", 16, Color(0.85, 0.8, 0.72)); note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; note.custom_minimum_size = Vector2(620, 0); v.add_child(note)
 	rec_l = _label("● REC", 13, RED, true); rec_l.position = Vector2(600, 20); crt.add_child(rec_l)
 	var freq := _animated(Control.new()); freq.position = Vector2(290, 654); freq.size = Vector2(680, 48); freq.draw.connect(_draw_freq.bind(freq)); play_box.add_child(freq)
 	freq.gui_input.connect(_spin_dial)   # (you can spin it: it does nothing, like a fidget)
@@ -268,14 +277,14 @@ func _build_brief() -> Panel:   # how to play, on the monitor, before the first 
 	var bs := _box(Color(0.07, 0.047, 0.02), AMBER, 14, 3); bs.shadow_color = Color(0, 0, 0, 0.7); bs.shadow_size = 30; e.add_theme_stylebox_override("panel", bs); stage.add_child(e)
 	var v := VBoxContainer.new(); v.position = Vector2(44, 34); v.size = Vector2(592, 520); v.add_theme_constant_override("separation", 16); e.add_child(v)
 	v.add_child(_label("// BRIEFING", 16, AMBER, true))
-	var top := _label("Eric is wearing a wire. People at the gala ask him things.\nIn each answer he gives, ONE word has the wrong ending.", 22, AMBER_TXT)
+	var top := _label("Eric is wearing a wire. People at the gala ask him things.\nMost answers have ONE word with the wrong ending: the wrong time, or too casual. Some are fine.", 22, AMBER_TXT)
 	top.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; top.custom_minimum_size = Vector2(592, 0); v.add_child(top)
-	for s in [["1", "Tap the word with the wrong ending."], ["2", "Pick the right fix (it appears on the right)."], ["3", "Press the red PATCH IN button."]]:
+	for s in [["1", "Tap the wrong word (nothing wrong? NO SLIP)."], ["2", "Pick the right fix (it appears on the right)."], ["3", "Press the red PATCH IN button."]]:
 		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 16); v.add_child(row)
 		var num := _label(s[0], 26, Color(0.08, 0.06, 0.03)); num.custom_minimum_size = Vector2(46, 46); num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		num.add_theme_stylebox_override("normal", _box(AMBER, AMBER, 23, 0)); row.add_child(num)
 		var tx := _label(s[1], 24, Color(0.95, 0.92, 0.86)); tx.size_flags_vertical = Control.SIZE_SHRINK_CENTER; row.add_child(tx)
-	var warn := _label("Tap a word that was fine, or run out of time, and they notice.", 18, Color(1, 0.6, 0.5)); warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; warn.custom_minimum_size = Vector2(592, 0); v.add_child(warn)
+	var warn := _label("Tap a word that was fine, let a slip through, or run out of time: suspicion goes up. Three and his cover's blown.", 18, Color(1, 0.6, 0.5)); warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; warn.custom_minimum_size = Vector2(592, 0); v.add_child(warn)
 	var go := Button.new(); go.text = "START  ▸"; go.add_theme_font_size_override("font_size", 28); go.custom_minimum_size = Vector2(300, 78); go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var gs := _box(AMBER, AMBER, 8, 0); for st in ["normal", "hover", "focus"]: go.add_theme_stylebox_override(st, gs)
 	go.add_theme_stylebox_override("pressed", _box(AMBER.darkened(0.2), AMBER, 8, 0)); _paint(go, Color(0.08, 0.06, 0.03))
@@ -300,7 +309,8 @@ func _build_right() -> void:   # the cartridges, the arm switch, the big red but
 	patch_btn.add_theme_stylebox_override("disabled", _box(Color(0.25, 0.08, 0.07), Color(0.18, 0.05, 0.05), 8, 0)); patch_btn.add_theme_color_override("font_disabled_color", Color(0.5, 0.3, 0.28))
 	patch_btn.pressed.connect(_patch); p.add_child(patch_btn)
 	next_btn = _button("NEXT TAPE  ▸", 22, Vector2(234, 84)); next_btn.position = Vector2(18, 436); next_btn.pressed.connect(_next); p.add_child(next_btn)
-	var st := _label("PROPERTY OF 탈 FIELD OFFICE · DO NOT REMOVE", 9, Color(0.29, 0.33, 0.36), true); st.position = Vector2(18, 596); p.add_child(st)
+	noslip_btn = _button("NO SLIP  ✓", 22, Vector2(234, 60)); noslip_btn.position = Vector2(18, 530); noslip_btn.pressed.connect(_no_slip); p.add_child(noslip_btn)
+	var st := _label("PROPERTY OF 탈 FIELD OFFICE · DO NOT REMOVE", 9, Color(0.29, 0.33, 0.36), true); st.position = Vector2(18, 600); p.add_child(st)
 
 
 func _build_end() -> Control:   # the debrief, on the monitor
@@ -318,8 +328,10 @@ func _build_end() -> Control:   # the debrief, on the monitor
 # ---------------------------------------------------------------- the game
 
 func _start() -> void:
-	order = ROUNDS.duplicate(); order.shuffle()   # (the order changes; the rounds don't)
-	n = 0; smooth = 0; results = []; end_box.visible = false; play_box.visible = true
+	order = ROUNDS.duplicate(); order.shuffle(); order = order.slice(0, PER_RUN)
+	clean = []
+	for i in order.size(): clean.append(randf() < CLEAN_CHANCE and clean.count(true) < CLEAN_MAX)
+	n = 0; smooth = 0; results = []; suspicion = 0; end_box.visible = false; play_box.visible = true
 	if briefed: _round(); return
 	brief.visible = true; live = false; step = ""; next_btn.visible = false; patch_btn.visible = true; patch_btn.disabled = true; timer_l.text = "%04.1f" % TIME   # first time: how to play, then START
 
@@ -333,8 +345,10 @@ func _round() -> void:   # they ask; Eric's answer is on the monitor, with a sli
 	you_l.text = "> OUTGOING · ERIC   means: \"%s\"" % r.mean
 	for x in line_box.get_children(): line_box.remove_child(x); x.queue_free()
 	for x in opt_box.get_children(): opt_box.remove_child(x); x.queue_free()
-	for i in r.line.size():
-		var b := Button.new(); b.text = r.line[i]; b.add_theme_font_size_override("font_size", 40); b.flat = true; b.custom_minimum_size = Vector2(0, 64)
+	cur_line = r.line.duplicate()
+	if clean[n]: cur_line[r.bad] = r.opts[0]   # a clean tape: he got it right
+	for i in cur_line.size():
+		var b := Button.new(); b.text = cur_line[i]; b.add_theme_font_size_override("font_size", 40); b.flat = true; b.custom_minimum_size = Vector2(0, 64)
 		for st in ["normal", "hover", "pressed", "focus", "disabled"]: b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		_paint(b, AMBER_TXT)
 		b.pressed.connect(_tap.bind(i, b)); b.draw.connect(_underline.bind(b)); line_box.add_child(b)
@@ -342,7 +356,7 @@ func _round() -> void:   # they ask; Eric's answer is on the monitor, with a sli
 	anomaly.visible = false
 	slots_hint.visible = true
 	note.text = "Careful: tap a word that's fine and they notice."; note.add_theme_color_override("font_color", Color(0.62, 0.58, 0.52))
-	patch_btn.visible = true; patch_btn.disabled = true; next_btn.visible = false
+	patch_btn.visible = true; patch_btn.disabled = true; next_btn.visible = false; noslip_btn.visible = true
 	picking = false; chosen = ""; t = TIME; live = true; hold = true
 	waves.eric = PackedFloat32Array(); was_row.visible = false
 	_tune_to(88.5 + fmod(ROUNDS.find(r) * 2.37 + 1.3, 19.0))
@@ -350,7 +364,7 @@ func _round() -> void:   # they ask; Eric's answer is on the monitor, with a sli
 
 
 func _fit_line() -> void:   # the biggest size at which the whole line fits on the monitor
-	var f := get_theme_default_font(); var words: Array = order[n].line
+	var f := get_theme_default_font(); var words: Array = cur_line
 	var size := 40
 	while size > 22:
 		var w := 14.0 * (words.size() - 1)
@@ -374,6 +388,9 @@ func _underline(b: Button) -> void:
 func _tap(i: int, b: Button) -> void:   # the slip: flag it, load the cartridges · a word that was fine: they notice
 	if not live or picking: return
 	var r: Dictionary = order[n]
+	if clean[n]:
+		_paint(b, RED)
+		_end_round(false, "%s was fine, and so was the whole line: nothing to fix. Fiddling with a clean line got you noticed." % b.text); return
 	if i != r.bad:
 		_paint(b, RED)
 		_end_round(false, "%s was fine: the slip was %s. They noticed." % [b.text, r.line[r.bad]]); return
@@ -381,14 +398,20 @@ func _tap(i: int, b: Button) -> void:   # the slip: flag it, load the cartridges
 	_paint(b, Color(1.0, 0.42, 0.36))
 	var box := StyleBoxFlat.new(); box.bg_color = Color(1, 0.29, 0.24, 0.08); box.border_color = RED; box.set_border_width_all(2); box.shadow_color = Color(1, 0.29, 0.24, 0.4); box.shadow_size = 10
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]: b.add_theme_stylebox_override(st, box)
-	anomaly.text = "ANOMALY · " + {"casual": "TOO CASUAL", "tense": "WRONG TIME", "respect": "RESPECT"}.get(_kind(r), "WRONG ENDING")
+	anomaly.text = "ANOMALY · " + {"casual": "TOO CASUAL", "tense": "WRONG TIME", "respect": "RESPECT", "mood": "WANTS / HAS TO"}.get(_kind(r), "WRONG ENDING")
 	anomaly.position = Vector2(b.position.x, 0); anomaly.visible = true
 	anomaly.pivot_offset = anomaly.size / 2; anomaly.scale = Vector2(1.5, 1.5)
 	create_tween().tween_property(anomaly, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_load_cartridges(r)
+	_load_cartridges(r); noslip_btn.visible = false
 	note.text = "Slip found. Load the cartridge that fixes it, then PATCH IN."; note.add_theme_color_override("font_color", AMBER_TXT)
 
 
+
+
+func _no_slip() -> void:   # nothing wrong with this one: let it through
+	if not live or picking: return
+	var r: Dictionary = order[n]
+	_end_round(clean[n], "" if clean[n] else "There was a slip: %s went out just as he said it. They noticed." % r.line[r.bad])
 
 
 func _kind(r: Dictionary) -> String:   # what's wrong with the slip (for the flag), set by hand for each round
@@ -434,12 +457,22 @@ func _patch() -> void:   # the big red button: the fix goes out on the line
 func _end_round(ok: bool, why_lost: String) -> void:
 	live = false
 	results.append(ok)
+	if not ok: suspicion += 1
+	noslip_btn.visible = false
 	var r: Dictionary = order[n]
 	for x in opt_box.get_children():   # the one you loaded stays lit: green if it was right, red if not
 		var cb := x as Button; cb.disabled = true
 		if cb.get_meta("opt") == chosen: cb.add_theme_stylebox_override("disabled", _box(Color(0.2, 0.15, 0.08), GREEN if ok else RED, 8, 3))
 	for x in line_box.get_children(): (x as Button).disabled = true
 	var bad: Button = line_box.get_child(r.bad)
+	if clean[n]:   # nothing to patch: say so, and hear it as it went
+		if ok: note.text = "CLEAN. Nothing wrong with it: good call."; note.add_theme_color_override("font_color", GREEN)
+		else:
+			note.text = why_lost; note.add_theme_color_override("font_color", Color(1, 0.75, 0.5))
+			shake = 0.35; flash.color.a = 0.35; create_tween().tween_property(flash, "color:a", 0.0, 0.5)
+		_after_tape()
+		was_row.visible = false
+		_say(r.fix); return
 	_glitch(bad, r.opts[0], GREEN if ok else Color(1, 0.75, 0.4))
 	if ok:
 		smooth += 1
@@ -447,13 +480,19 @@ func _end_round(ok: bool, why_lost: String) -> void:
 	else:
 		note.text = ("COMPROMISED. They noticed.  " if why_lost == "" else why_lost + "  ") + r.why; note.add_theme_color_override("font_color", Color(1, 0.75, 0.5))
 		shake = 0.35; flash.color.a = 0.35; create_tween().tween_property(flash, "color:a", 0.0, 0.5)
-	anomaly.visible = false
-	patch_btn.visible = false; next_btn.visible = true
-	next_btn.text = "NEXT TAPE  ▸" if n < order.size() - 1 else "DEBRIEF  ▸"
+	_after_tape()
 	var was := []   # what he actually said, the slip in red, to compare with the fixed line above
 	for i in r.line.size(): was.append("[color=#ff6a5c][u]%s[/u][/color]" % r.line[i] if i == r.bad else r.line[i])
 	was_l.text = "[color=#8a7a62]WAS:[/color]  [color=#d9c7a8]%s[/color]" % " ".join(was); was_row.visible = true
 	_say(r.fix)   # and you hear how it should have gone
+
+
+func _after_tape() -> void:   # the buttons for what's next; the cover might be blown
+	anomaly.visible = false
+	patch_btn.visible = false; next_btn.visible = true
+	var blown := suspicion >= COVER
+	if blown: note.text += "  COVER BLOWN."
+	next_btn.text = "DEBRIEF  ▸" if blown or n >= order.size() - 1 else "NEXT TAPE  ▸"
 
 
 func _glitch(b: Button, final: String, col: Color) -> void:   # the word scrambles, then settles on the fix
@@ -470,9 +509,10 @@ func _glitch(b: Button, final: String, col: Color) -> void:   # the word scrambl
 
 func _next() -> void:
 	n += 1
-	if n < order.size(): _round(); return
+	if n < order.size() and suspicion < COVER: _round(); return
 	play_box.visible = false; end_box.visible = true
-	end_l.text = "%d of %d tapes clean.\n%s" % [smooth, order.size(), "Nobody suspected a thing." if smooth == order.size() else ("Not bad, agent." if smooth >= order.size() - 2 else "A few people are looking at you funny.")]
+	if suspicion >= COVER: end_l.text = "COVER BLOWN on tape %d.\n%d of %d tapes clean before they made him." % [n, smooth, n]
+	else: end_l.text = "%d of %d tapes clean.\n%s" % [smooth, order.size(), "Nobody suspected a thing." if smooth == order.size() else ("Not bad, agent." if smooth >= order.size() - 2 else "A few people are looking at you funny.")]
 
 
 func _say(clip: String) -> void:
@@ -508,7 +548,7 @@ func _banner() -> void:   # the step you're on, in big letters; it pops when it 
 	elif chosen != "": s = "3   Press PATCH IN  →"
 	elif picking: s = "2   Pick the right fix  →"
 	elif hold: s = "LISTEN..."
-	else: s = "1   Tap the word with the wrong ending"
+	else: s = "1   Tap the wrong word, or NO SLIP"
 	if s == step: return
 	step = s; banner.text = s; banner_sb.bg_color = col; banner_sb.border_color = col; banner_sb.shadow_color = Color(col.r, col.g, col.b, 0.5)
 	banner.scale = Vector2(1.06, 1.06); banner.create_tween().tween_property(banner, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -626,6 +666,19 @@ func _draw_vu(c: Control) -> void:   # cream face, red zone, a needle that moves
 	var na := deg_to_rad(-145 + vu * 110)
 	c.draw_line(ctr, ctr + Vector2.from_angle(na) * 84, Color(0.1, 0.1, 0.1), 2.5)
 	c.draw_circle(ctr, 8, Color(0.16, 0.16, 0.16))
+
+
+func _draw_cover(c: Control) -> void:   # suspicion: one segment per mistake; all three and the cover's blown
+	c.draw_string(mono, Vector2(0, 13), "SUSPICION", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.8, 0.2, 0.17))
+	c.draw_string(mono, Vector2(c.size.x - 70, 13), "%d / %d" % [suspicion, COVER], HORIZONTAL_ALIGNMENT_RIGHT, 70, 13, Color(0.8, 0.2, 0.17))
+	var w := (c.size.x - 2 * 8.0) / COVER
+	for i in COVER:
+		var r := Rect2(i * (w + 8.0), 24, w, 44)
+		var on := i < suspicion
+		var a := 1.0 if not (on and i == suspicion - 1) else 0.7 + 0.3 * absf(sin(clock * 6.0))
+		c.draw_rect(r, Color(RED.r, RED.g, RED.b, a) if on else Color(0.1, 0.04, 0.035))
+		if on: c.draw_rect(r.grow(3), Color(RED.r, RED.g, RED.b, 0.25), false, 3.0)
+		c.draw_rect(r, Color(0, 0, 0, 0.8), false, 2.0)
 
 
 func _draw_knobs(c: Control) -> void:
@@ -794,8 +847,15 @@ func _run_test() -> void:
 	var not_last := ROUNDS.filter(func(r): return r.bad != r.line.size() - 1).size()
 	var formal := ROUNDS.filter(func(r): return r.opts[0].ends_with("니다.")).size()
 	var formal_wrong := ROUNDS.filter(func(r): return r.opts.slice(1).any(func(o): return o.ends_with("니다."))).size()
-	_check(ROUNDS.all(func(r): return r.get("kind", "") in ["casual", "tense", "respect"]), "every round says what kind of slip it is (casual, wrong time, or respect)")
-	_check(not_last >= 4 and formal <= ROUNDS.size() / 2 and formal_wrong >= 2, "no shortcuts: the slip is often not the last word (%d of 8), the fix is formal only sometimes (%d of 8), some wrong choices are formal too (%d)" % [not_last, formal, formal_wrong])
+	_check(ROUNDS.all(func(r): return r.get("kind", "") in ["casual", "tense", "respect", "mood"]), "every round says what kind of slip it is (casual, wrong time, wants/has to, or respect)")
+	_check(ROUNDS.filter(func(r): return r.kind in ["tense", "mood"]).size() >= 6 and ROUNDS.filter(func(r): return r.kind in ["casual", "respect"]).size() >= 6, "a mix: time endings and politeness, six or more of each")
+	_check(not_last >= 4 and formal <= ROUNDS.size() / 2 and formal_wrong >= 2, "no shortcuts: the slip is often not the last word (%d of %d), the fix is formal only sometimes (%d), some wrong choices are formal too (%d)" % [not_last, ROUNDS.size(), formal, formal_wrong])
+	var runs_ok := true
+	for k in 200:
+		_start()
+		if order.size() != PER_RUN or clean.count(true) > CLEAN_MAX: runs_ok = false
+	_check(runs_ok, "every run: %d tapes from the pool of %d, never more than %d clean" % [PER_RUN, ROUNDS.size(), CLEAN_MAX])
+	_start(); clean.fill(false); _round(); await get_tree().process_frame
 	_check(play_box.visible and live and said.back() == order[0].q_clip and line_box.get_child_count() == order[0].line.size() and opt_box.get_child_count() == 0 and not anomaly.visible and patch_btn.disabled, "a tape: they ask (you hear it), Eric's line on the monitor, no cartridges and no flag yet, PATCH IN locked")
 	var a0 := reel_a
 	await get_tree().create_timer(0.4).timeout
@@ -811,13 +871,13 @@ func _run_test() -> void:
 	_check(t < t0 and banner.text.begins_with("1"), "once they've finished: the clock runs, and the banner says step 1")
 	var widest := 0.0
 	for r0 in ROUNDS:
-		n = ROUNDS.find(r0); order = ROUNDS.duplicate(); _round()
+		n = ROUNDS.find(r0); order = ROUNDS.duplicate(); clean.resize(order.size()); clean.fill(false); _round()
 		await get_tree().process_frame; await get_tree().process_frame
 		widest = maxf(widest, line_box.get_combined_minimum_size().x)
 	_check(widest <= 620.0, "every line fits on the monitor (widest %.0f of 620 px)" % widest)
 	var worst := 0.0; var room := 0.0
 	for r0 in ROUNDS:   # the longest ending: a fine word tapped, then the explanation, with WAS showing
-		n = ROUNDS.find(r0); order = ROUNDS.duplicate(); _round()
+		n = ROUNDS.find(r0); order = ROUNDS.duplicate(); clean.resize(order.size()); clean.fill(false); _round()
 		var fine0: int = (r0.bad + 1) % r0.line.size()
 		_end_round(false, "%s was fine: the slip was %s. They noticed." % [r0.line[fine0], r0.line[r0.bad]])
 		await get_tree().process_frame; await get_tree().process_frame
@@ -825,12 +885,23 @@ func _run_test() -> void:
 		worst = maxf(worst, note.get_global_rect().end.y); room = crt.get_global_rect().end.y - 12.0
 	_check(worst <= room, "the longest explanation still fits on the monitor (bottom %.0f, room to %.0f)" % [worst, room])
 	voice.stop()
-	_start(); await get_tree().process_frame
+	_start(); clean.fill(false); suspicion = 0; _round(); await get_tree().process_frame
 	await _shot("slip_round")
 	var fine: int = (order[0].bad + 1) % order[0].line.size()
 	line_box.get_child(fine).pressed.emit(); await get_tree().process_frame
-	_check(not live and smooth == 0 and note.text.contains("was fine") and next_btn.visible and shake > 0.0, "tap a word that's fine: they notice, and the van shakes (no tapping through every word)")
-	_start(); await get_tree().process_frame
+	_check(not live and smooth == 0 and note.text.contains("was fine") and next_btn.visible and shake > 0.0 and suspicion == 1, "tap a word that's fine: they notice, suspicion goes up, the van shakes")
+	_start(); clean.fill(false); _round(); await get_tree().process_frame
+	noslip_btn.pressed.emit(); await get_tree().process_frame
+	_check(not live and suspicion == 1 and note.text.begins_with("There was a slip"), "NO SLIP when there was one: it goes out, suspicion goes up")
+	_start(); clean.fill(false); clean[0] = true; _round(); await get_tree().process_frame
+	_check((line_box.get_child(order[0].bad) as Button).text == order[0].opts[0] and noslip_btn.visible, "a clean tape: Eric got it right (the right ending is on the monitor)")
+	await _shot("slip_clean")
+	noslip_btn.pressed.emit(); await get_tree().process_frame
+	_check(not live and results.back() and suspicion == 0 and note.text.begins_with("CLEAN") and said.back() == order[0].fix, "NO SLIP on a clean tape: clean, no suspicion")
+	_start(); clean.fill(false); clean[0] = true; _round(); await get_tree().process_frame
+	line_box.get_child(0).pressed.emit(); await get_tree().process_frame
+	_check(not live and suspicion == 1 and note.text.contains("nothing to fix"), "tapping a word on a clean tape: they notice")
+	_start(); clean.fill(false); _round(); await get_tree().process_frame
 	line_box.get_child(order[0].bad).pressed.emit()
 	await get_tree().create_timer(0.5).timeout
 	_check(picking and anomaly.visible and opt_box.get_child_count() == 3 and opt_box.get_children().all(func(b): return b.modulate.a > 0.95 and absf(b.position.x) < 1.0), "tap the slip: it's flagged ANOMALY, and three cartridges slide in")
@@ -853,16 +924,25 @@ func _run_test() -> void:
 	line_box.get_child(order[1].bad).pressed.emit(); await get_tree().process_frame
 	var wrong: Button = opt_box.get_children().filter(func(b): return b.get_meta("opt") != order[1].opts[0])[0]
 	wrong.pressed.emit(); patch_btn.pressed.emit(); await get_tree().process_frame
-	_check(smooth == 1 and note.text.begins_with("COMPROMISED") and note.text.contains(order[1].why), "patch in the wrong one: compromised, and why")
+	_check(smooth == 1 and note.text.begins_with("COMPROMISED") and note.text.contains(order[1].why) and suspicion == 1, "patch in the wrong one: compromised, and why; suspicion 1")
 	await _shot("slip_wrong")
 	next_btn.pressed.emit(); await get_tree().process_frame
 	hold = false; t = 0.01; await get_tree().process_frame; await get_tree().process_frame
-	_check(not live and note.text.begins_with("Too slow"), "out of time: too slow, they noticed")
+	_check(not live and note.text.begins_with("Too slow") and suspicion == 2, "out of time: too slow, they noticed; suspicion 2")
+	await _shot("slip_wrong")
 	for i in order.size() - 3:
 		next_btn.pressed.emit(); await get_tree().process_frame
 		_end_round(true, "")
 	next_btn.pressed.emit(); await get_tree().process_frame
 	_check(end_box.visible and not play_box.visible and end_l.text.begins_with("%d of 8 tapes clean" % smooth), "after eight: the debrief on the monitor (%s)" % end_l.text.split("\n")[0])
 	await _shot("slip_end")
+	_start(); clean.fill(false); _round(); await get_tree().process_frame
+	for k in COVER:
+		_end_round(false, "Too slow: they noticed.")
+		if k < COVER - 1: next_btn.pressed.emit(); await get_tree().process_frame
+	_check(next_btn.text.begins_with("DEBRIEF") and note.text.contains("COVER BLOWN"), "three mistakes: the cover's blown")
+	next_btn.pressed.emit(); await get_tree().process_frame
+	_check(end_box.visible and end_l.text.begins_with("COVER BLOWN on tape 3"), "and the run ends early (%s)" % end_l.text.split("\n")[0])
+	await _shot("slip_blown")
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
