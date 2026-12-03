@@ -323,7 +323,7 @@
  "build/sat": "me|대표님이 앉으셨습니다.",
  "build/looking": "me|최 사장님이 찾으셨어요.",
  "build/hostread": "me|대표님이 읽으셨어요.",
- "build/docs": "me|서류를 읽습니다.",
+ "build/docs": "me|서류를 읽고 있습니다.",
  "build/drive": "me|드라이브 받았어.",
  "slip/twice": "me|아니요, 두 번 왔어요.",
  "slip/from": "me|LA에서 왔어요. 일주일 있어요.",
@@ -363,5 +363,16 @@
  "slip/said_card": "me|네, 명함 있으세요. 여기요.",
  "slip/card": "me|네, 명함 있어요. 여기요.",
  "slip/bar": "me|바에서 와인을 마시고 있어요.",
- "slip/q_bar": "broker|어디예요?"
+ "slip/q_bar": "broker|어디예요?",
+ "build/busan": "me|부산에 가고 싶어.",
+ "build/lobby": "me|로비에서 기다릴 거예요.",
+ "build/hostcome": "me|대표님이 오실 거예요.",
+ "build/call": "me|그때 전화하고 있었어요.",
+ "build/meetchoi": "me|최 사장님을 만나야 합니다.",
+ "build/guard": "me|그때 경호원을 보고 있었어.",
+ "build/safe": "me|금고를 확인해야 해.",
+ "build/food": "me|한국 음식을 좋아합니다.",
+ "build/choiwait": "me|최 사장님이 기다리고 계세요.",
+ "build/wine": "me|지금 와인을 마시고 있어.",
+ "build/wantmeet": "me|대표님을 만나고 싶습니다."
 }

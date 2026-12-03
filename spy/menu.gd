@@ -28,7 +28,7 @@ func _ready() -> void:
 	var erow := _cards(endings, "어미 · Endings")
 	erow.add_child(_card("엿보기 · Intercept", "You've lifted someone's phone. Their texts say what they did and what they'll do: only the endings tell you which.", true, "res://intercept.tscn"))
 	erow.add_child(_card("실수 고치기 · Fix the slip", "Eric's about to use the wrong ending. Find it and fix it before anyone notices.", true, "res://slip.tscn"))
-	erow.add_child(_card("조립 · Build it", "Put words together from coloured parts: who it's about, when, and who's listening.", true, "res://parts.tscn"))
+	erow.add_child(_card("조립 · Build it", "A cipher machine: spin the drums to build the word (when, who it's about, who's listening) and send it before the window closes.", true, "res://parts.tscn"))
 	erow.add_child(_card("하룻밤 · One night", "Five people, one evening. The ending you pick decides how they take you.", true, "res://night.tscn"))
 	_show(home)
 	if test: _run_test()

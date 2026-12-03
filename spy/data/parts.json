@@ -1,113 +1,242 @@
 {
- "_about": "Build it. rounds: what you mean, the sentence with its blank, the word's stem and its parts. to: who you're talking to and how well you know them. legend: the ? panel.",
+ "_about": "Build it (조립), the cipher machine. rounds: k (id; Eric's voice is build/<k>), mean (what you want to say, English), pre (the words before the verb), stem (the verb without 다; regular verbs only: parts.gd joins the parts, so 기다리 + ㄹ 거 + 예요 = 기다릴 거예요), gloss (dictionary form · meaning, shown on the WORD drum), to (who you're telling: an index into 'to', which is also the speech style wanted), about (who it's about, for the order), resp (true: it's about someone above you, so respect 시 goes on), mid (the middle drum: 0 now/in general · 1 done · 2 doing now · 3 was doing · 4 going to · 5 wants to · 6 has to). also: other middles that are right too (plain present for right now). Rules: otherwise one right answer. legend: the ? panel.",
  "rounds": [
   {
    "k": "room",
    "mean": "I found the room.",
    "pre": "방을",
    "stem": "찾",
-   "a": true,
+   "gloss": "찾다 · find",
    "to": 0,
    "about": "you",
-   "when": "past",
    "mid": 1,
-   "end": 0
+   "resp": false,
+   "want": "찾았어"
   },
   {
    "k": "looking",
    "mean": "President Choi was looking for you.",
    "pre": "최 사장님이",
    "stem": "찾",
-   "a": true,
+   "gloss": "찾다 · look for",
    "to": 1,
-   "about": "him",
-   "when": "past",
-   "mid": 2,
-   "end": 1
+   "about": "최 사장님 (above you)",
+   "mid": 1,
+   "resp": true,
+   "want": "찾으셨어요"
   },
   {
    "k": "invite",
    "mean": "I received the invitation.",
    "pre": "초대장을",
    "stem": "받",
-   "a": true,
+   "gloss": "받다 · receive",
    "to": 2,
    "about": "you",
-   "when": "past",
    "mid": 1,
-   "end": 2
+   "resp": false,
+   "want": "받았습니다"
   },
   {
    "k": "sat",
    "mean": "The host has sat down.",
    "pre": "대표님이",
    "stem": "앉",
-   "a": true,
+   "gloss": "앉다 · sit",
    "to": 2,
-   "about": "her",
-   "when": "past",
-   "mid": 2,
-   "end": 2
+   "about": "대표님 (above you)",
+   "mid": 1,
+   "resp": true,
+   "want": "앉으셨습니다"
   },
   {
    "k": "week",
    "mean": "I'm here for a week.",
    "pre": "일주일",
    "stem": "있",
-   "a": false,
+   "gloss": "있다 · be, stay",
    "to": 1,
    "about": "you",
-   "when": "now",
    "mid": 0,
-   "end": 1
-  },
-  {
-   "k": "eat",
-   "mean": "I'm eating right now.",
-   "pre": "지금",
-   "stem": "먹",
-   "a": false,
-   "to": 0,
-   "about": "you",
-   "when": "now",
-   "mid": 0,
-   "end": 0
+   "resp": false,
+   "want": "있어요"
   },
   {
    "k": "docs",
-   "mean": "I'm reading the documents.",
+   "mean": "I'm reading the documents right now.",
    "pre": "서류를",
    "stem": "읽",
-   "a": false,
+   "gloss": "읽다 · read",
    "to": 2,
    "about": "you",
-   "when": "now",
-   "mid": 0,
-   "end": 2
+   "mid": 2,
+   "resp": false,
+   "want": "읽고 있습니다",
+   "also": [
+    0
+   ]
   },
   {
    "k": "hostread",
    "mean": "The host has already read it.",
    "pre": "대표님이",
    "stem": "읽",
-   "a": false,
+   "gloss": "읽다 · read",
    "to": 1,
-   "about": "her",
-   "when": "past",
-   "mid": 2,
-   "end": 1
+   "about": "대표님 (above you)",
+   "mid": 1,
+   "resp": true,
+   "want": "읽으셨어요"
   },
   {
    "k": "drive",
    "mean": "I got the drive.",
    "pre": "드라이브",
    "stem": "받",
-   "a": true,
+   "gloss": "받다 · get, receive",
    "to": 0,
    "about": "you",
-   "when": "past",
    "mid": 1,
-   "end": 0
+   "resp": false,
+   "want": "받았어"
+  },
+  {
+   "k": "lobby",
+   "mean": "I'm going to wait in the lobby.",
+   "pre": "로비에서",
+   "stem": "기다리",
+   "gloss": "기다리다 · wait",
+   "to": 1,
+   "about": "you",
+   "mid": 4,
+   "resp": false,
+   "want": "기다릴 거예요"
+  },
+  {
+   "k": "meetchoi",
+   "mean": "I have to meet President Choi.",
+   "pre": "최 사장님을",
+   "stem": "만나",
+   "gloss": "만나다 · meet",
+   "to": 2,
+   "about": "you",
+   "mid": 6,
+   "resp": false,
+   "want": "만나야 합니다"
+  },
+  {
+   "k": "busan",
+   "mean": "I want to go to Busan.",
+   "pre": "부산에",
+   "stem": "가",
+   "gloss": "가다 · go",
+   "to": 0,
+   "about": "you",
+   "mid": 5,
+   "resp": false,
+   "want": "가고 싶어"
+  },
+  {
+   "k": "call",
+   "mean": "I was on the phone (when you came by).",
+   "pre": "그때",
+   "stem": "전화하",
+   "gloss": "전화하다 · be on the phone",
+   "to": 1,
+   "about": "you",
+   "mid": 3,
+   "resp": false,
+   "want": "전화하고 있었어요"
+  },
+  {
+   "k": "hostcome",
+   "mean": "The host is going to come.",
+   "pre": "대표님이",
+   "stem": "오",
+   "gloss": "오다 · come",
+   "to": 1,
+   "about": "대표님 (above you)",
+   "mid": 4,
+   "resp": true,
+   "want": "오실 거예요"
+  },
+  {
+   "k": "choiwait",
+   "mean": "President Choi is waiting (right now).",
+   "pre": "최 사장님이",
+   "stem": "기다리",
+   "gloss": "기다리다 · wait",
+   "to": 1,
+   "about": "최 사장님 (above you)",
+   "mid": 2,
+   "resp": true,
+   "want": "기다리고 계세요",
+   "also": [
+    0
+   ]
+  },
+  {
+   "k": "wine",
+   "mean": "I'm drinking wine right now.",
+   "pre": "지금 와인을",
+   "stem": "마시",
+   "gloss": "마시다 · drink",
+   "to": 0,
+   "about": "you",
+   "mid": 2,
+   "resp": false,
+   "want": "마시고 있어",
+   "also": [
+    0
+   ]
+  },
+  {
+   "k": "safe",
+   "mean": "I have to check the safe.",
+   "pre": "금고를",
+   "stem": "확인하",
+   "gloss": "확인하다 · check",
+   "to": 0,
+   "about": "you",
+   "mid": 6,
+   "resp": false,
+   "want": "확인해야 해"
+  },
+  {
+   "k": "food",
+   "mean": "I like Korean food.",
+   "pre": "한국 음식을",
+   "stem": "좋아하",
+   "gloss": "좋아하다 · like",
+   "to": 2,
+   "about": "you",
+   "mid": 0,
+   "resp": false,
+   "want": "좋아합니다"
+  },
+  {
+   "k": "wantmeet",
+   "mean": "I'd like to meet the host.",
+   "pre": "대표님을",
+   "stem": "만나",
+   "gloss": "만나다 · meet",
+   "to": 2,
+   "about": "you",
+   "mid": 5,
+   "resp": false,
+   "want": "만나고 싶습니다"
+  },
+  {
+   "k": "guard",
+   "mean": "I was watching the guard (back then).",
+   "pre": "그때 경호원을",
+   "stem": "보",
+   "gloss": "보다 · watch",
+   "to": 0,
+   "about": "you",
+   "mid": 3,
+   "resp": false,
+   "want": "보고 있었어"
   }
  ],
  "to": [
@@ -126,42 +255,73 @@
  ],
  "legend": [
   [
-   "Tense & respect",
-   "goes straight after the word",
+   "Time & meaning",
+   "the middle drum, straight after the word",
    [
     [
      "—",
      "mid",
-     "it's happening now"
+     "now, or in general"
     ],
     [
      "았 / 었",
-     "past",
-     "it already happened"
+     "mid",
+     "done: it already happened"
     ],
     [
-     "으셨",
+     "고 있",
      "mid",
-     "someone above you did it (respect + past)"
+     "doing it right now"
+    ],
+    [
+     "고 있었",
+     "mid",
+     "was in the middle of it, back then"
+    ],
+    [
+     "ㄹ 거 / 을 거",
+     "mid",
+     "going to: hasn't happened yet"
+    ],
+    [
+     "고 싶",
+     "mid",
+     "wants to"
+    ],
+    [
+     "아야 / 어야",
+     "mid",
+     "has to"
+    ]
+   ]
+  ],
+  [
+   "Respect",
+   "the 시 switch",
+   [
+    [
+     "시",
+     "resp",
+     "it's about someone above you (not you!)"
     ]
    ]
   ],
   [
    "Speech style",
-   "how the word ends",
+   "the last drum: who you're telling",
    [
     [
-     "아 / 어",
+     "아 / 어 · 야",
      "end",
      "casual: an old friend"
     ],
     [
-     "아요 / 어요",
+     "요 · 예요",
      "end",
      "polite: someone you've just met"
     ],
     [
-     "습니다",
+     "습니다 · ㅂ니다",
      "end",
      "formal: business, the most formal"
     ]
@@ -189,13 +349,9 @@
    "me",
    "일주일 있어요."
   ],
-  "build/eat": [
-   "me",
-   "지금 먹어."
-  ],
   "build/docs": [
    "me",
-   "서류를 읽습니다."
+   "서류를 읽고 있습니다."
   ],
   "build/hostread": [
    "me",
@@ -204,6 +360,50 @@
   "build/drive": [
    "me",
    "드라이브 받았어."
+  ],
+  "build/lobby": [
+   "me",
+   "로비에서 기다릴 거예요."
+  ],
+  "build/meetchoi": [
+   "me",
+   "최 사장님을 만나야 합니다."
+  ],
+  "build/busan": [
+   "me",
+   "부산에 가고 싶어."
+  ],
+  "build/call": [
+   "me",
+   "그때 전화하고 있었어요."
+  ],
+  "build/hostcome": [
+   "me",
+   "대표님이 오실 거예요."
+  ],
+  "build/choiwait": [
+   "me",
+   "최 사장님이 기다리고 계세요."
+  ],
+  "build/wine": [
+   "me",
+   "지금 와인을 마시고 있어."
+  ],
+  "build/safe": [
+   "me",
+   "금고를 확인해야 해."
+  ],
+  "build/food": [
+   "me",
+   "한국 음식을 좋아합니다."
+  ],
+  "build/wantmeet": [
+   "me",
+   "대표님을 만나고 싶습니다."
+  ],
+  "build/guard": [
+   "me",
+   "그때 경호원을 보고 있었어."
   ]
  }
 }
