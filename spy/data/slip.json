@@ -1,0 +1,254 @@
+{
+ "_about": "Fix the slip. rounds: k (id), kind (casual/tense/respect: what the ANOMALY tag says), who, q (their question), q_clip, q_en, mean (what Eric means, English), line (Eric's words), bad (which word is the slip), opts (three fixes, the right one first), why, fix (clip of the right line). Eric's line as said is recorded as slip/said_<k>.",
+ "rounds": [
+  {
+   "k": "name",
+   "who": "도어맨 · the doorman",
+   "q": "성함이 어떻게 되세요?",
+   "q_clip": "gala/doorman_q_name_0",
+   "q_en": "May I ask your name?",
+   "mean": "I'm Eric Shin. CEO Kim, the host, invited me.",
+   "line": [
+    "에릭",
+    "신이야.",
+    "김",
+    "대표님이",
+    "초대하셨어요."
+   ],
+   "bad": 1,
+   "opts": [
+    "신이에요.",
+    "신이야.",
+    "신이세요."
+   ],
+   "why": "신이야 is casual: for friends. To the doorman, polite: 신이에요. (신이세요 puts respect, 시, on yourself: never.)",
+   "fix": "slip/name",
+   "kind": "casual"
+  },
+  {
+   "k": "car",
+   "who": "최 사장님 · the broker",
+   "q": "가져오셨어요?",
+   "q_clip": "gala/broker_q_brought_0",
+   "q_en": "Did you bring it? (the money)",
+   "mean": "Yes, I brought it. It's in the car.",
+   "line": [
+    "네,",
+    "가져왔습니다.",
+    "차에",
+    "있어."
+   ],
+   "bad": 3,
+   "opts": [
+    "있습니다.",
+    "있어.",
+    "있었습니다."
+   ],
+   "why": "You started formal with the man you're buying from: keep it up. 있어 is casual. (있었습니다: it WAS in the car, but isn't any more.)",
+   "fix": "slip/car",
+   "kind": "casual"
+  },
+  {
+   "k": "invited",
+   "who": "손님 · a guest",
+   "q": "누가 초대했어요?",
+   "q_clip": "gala/g1_q_invited_0",
+   "q_en": "Who invited you?",
+   "mean": "CEO Kim invited me. It's my first time here today.",
+   "line": [
+    "김",
+    "대표님이",
+    "초대했어요.",
+    "오늘",
+    "처음",
+    "왔어요."
+   ],
+   "bad": 2,
+   "opts": [
+    "초대하셨어요.",
+    "초대했어요.",
+    "초대하셨어."
+   ],
+   "why": "The host is above you: when she's the one doing it, add 시: 초대하셨어요. (초대하셨어 has the respect, but it's casual, to a guest you've just met.)",
+   "fix": "slip/invited",
+   "kind": "respect"
+  },
+  {
+   "k": "from",
+   "who": "김 대표님 · the host",
+   "q": "어디에서 오셨어요?",
+   "q_clip": "gala/host_q_from_0",
+   "q_en": "Where are you from?",
+   "mean": "I came from LA. I'm here for a week.",
+   "line": [
+    "LA에서",
+    "와요.",
+    "일주일",
+    "있어요."
+   ],
+   "bad": 1,
+   "opts": [
+    "왔어요.",
+    "와요.",
+    "오셨어요."
+   ],
+   "why": "You already came, so past: 왔어요. 와요 sounds like you're still on your way. (오셨어요 puts respect, 시, on yourself: never.)",
+   "fix": "slip/from",
+   "kind": "tense"
+  },
+  {
+   "k": "stay",
+   "who": "손님 · a guest",
+   "q": "한국에 얼마나 계세요?",
+   "q_clip": "gala/g1_q_stay_0",
+   "q_en": "How long are you in Korea?",
+   "mean": "I'm here for a week.",
+   "line": [
+    "일주일",
+    "계세요."
+   ],
+   "bad": 1,
+   "opts": [
+    "있어요.",
+    "계세요.",
+    "있었어요."
+   ],
+   "why": "계세요 is the respectful 'to be': for other people, never yourself. You: 있어요. (있었어요: you WERE here.)",
+   "fix": "say/stay_polite",
+   "kind": "respect"
+  },
+  {
+   "k": "parents",
+   "who": "최 사장님 · the broker",
+   "q": "한국어 잘하세요?",
+   "q_clip": "gala/broker_q_korean_0",
+   "q_en": "Is your Korean good?",
+   "mean": "My parents are from Busan. My Korean isn't good.",
+   "line": [
+    "부모님은",
+    "부산",
+    "분입니다.",
+    "한국어",
+    "잘",
+    "못합니다."
+   ],
+   "bad": 2,
+   "opts": [
+    "분이십니다.",
+    "분입니다.",
+    "분이었습니다."
+   ],
+   "why": "You're telling the broker about your parents. They're above you, so show them respect even when they're not here: 분이십니다. (분이었습니다: they WERE from Busan?)",
+   "fix": "slip/parents",
+   "kind": "respect"
+  },
+  {
+   "k": "twice",
+   "who": "김 대표님 · the host",
+   "q": "한국에 처음 오셨어요?",
+   "q_clip": "gala/host_q_twice_0",
+   "q_en": "Is this your first time in Korea?",
+   "mean": "No, I've been twice.",
+   "line": [
+    "아니요,",
+    "두",
+    "번",
+    "와요."
+   ],
+   "bad": 3,
+   "opts": [
+    "왔어요.",
+    "와요.",
+    "올 거예요."
+   ],
+   "why": "You've already been twice, so past: 왔어요. 와요 sounds like you're arriving now. (올 거예요: you're GOING to come.)",
+   "fix": "slip/twice",
+   "kind": "tense"
+  },
+  {
+   "k": "job",
+   "who": "손님 · a guest",
+   "q": "무슨 일 하세요?",
+   "q_clip": "gala/g1_q_job_0",
+   "q_en": "What do you do?",
+   "mean": "I'm an investor. I'm here for a week.",
+   "line": [
+    "저는",
+    "투자자세요.",
+    "일주일",
+    "있어요."
+   ],
+   "bad": 1,
+   "opts": [
+    "투자자예요.",
+    "투자자세요.",
+    "투자자였어요."
+   ],
+   "why": "투자자세요 puts respect (시) on yourself: never. You: 투자자예요. (투자자였어요: you USED to be one.)",
+   "fix": "slip/job",
+   "kind": "respect"
+  }
+ ],
+ "voice": {
+  "slip/name": [
+   "me",
+   "에릭 신이에요. 김 대표님이 초대하셨어요."
+  ],
+  "slip/car": [
+   "me",
+   "네, 가져왔습니다. 차에 있습니다."
+  ],
+  "slip/invited": [
+   "me",
+   "김 대표님이 초대하셨어요. 오늘 처음 왔어요."
+  ],
+  "slip/from": [
+   "me",
+   "LA에서 왔어요. 일주일 있어요."
+  ],
+  "slip/parents": [
+   "me",
+   "부모님은 부산 분이십니다. 한국어 잘 못합니다."
+  ],
+  "slip/twice": [
+   "me",
+   "아니요, 두 번 왔어요."
+  ],
+  "slip/job": [
+   "me",
+   "저는 투자자예요. 일주일 있어요."
+  ],
+  "slip/said_name": [
+   "me",
+   "에릭 신이야. 김 대표님이 초대하셨어요."
+  ],
+  "slip/said_car": [
+   "me",
+   "네, 가져왔습니다. 차에 있어."
+  ],
+  "slip/said_invited": [
+   "me",
+   "김 대표님이 초대했어요. 오늘 처음 왔어요."
+  ],
+  "slip/said_from": [
+   "me",
+   "LA에서 와요. 일주일 있어요."
+  ],
+  "slip/said_stay": [
+   "me",
+   "일주일 계세요."
+  ],
+  "slip/said_parents": [
+   "me",
+   "부모님은 부산 분입니다. 한국어 잘 못합니다."
+  ],
+  "slip/said_twice": [
+   "me",
+   "아니요, 두 번 와요."
+  ],
+  "slip/said_job": [
+   "me",
+   "저는 투자자세요. 일주일 있어요."
+  ]
+ }
+}

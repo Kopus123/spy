@@ -3,8 +3,7 @@
 # Every line said close enough for you to read it goes on your phone, newest first, ten at most (the oldest drop off).
 # Who said it is written the way you'd describe them in Korean, by what they're wearing: follow it, and you know who's who.
 const HEARD_MAX := 10
-const COLOR_KO := {"pale grey": "연회색", "black": "검은", "navy": "남색", "charcoal": "진회색", "white": "흰", "red": "빨간",
-	"slate blue": "청회색", "brown": "갈색", "lavender": "연보라색", "teal": "청록색", "amber": "주황색"}
+static var COLOR_KO: Dictionary = Lines.data("gala").color_ko
 var heard: Array = []              # [{who, text, clip}], newest first
 var heard_box: VBoxContainer
 var log_voice: AudioStreamPlayer

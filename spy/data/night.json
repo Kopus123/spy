@@ -1,0 +1,231 @@
+{
+ "_about": "One night. scenes: who, their line and clip, your three replies [text, what's wrong with it, Eric's clip], how each lands. why: what each kind of mistake means. Each scene's en: [what they said, what you want to say] in English.",
+ "scenes": [
+  {
+   "who": "도어맨 · the doorman",
+   "set": "The lobby. He's holding the guest list.",
+   "line": "성함이 어떻게 되세요?",
+   "clip": "gala/doorman_q_name_0",
+   "opts": [
+    [
+     "에릭 신입니다.",
+     "ok",
+     "cover/a_name"
+    ],
+    [
+     "에릭 신이야.",
+     "casual",
+     "say/name_casual"
+    ],
+    [
+     "에릭 신이었어요.",
+     "tense",
+     ""
+    ]
+   ],
+   "react": {
+    "ok": [
+     "gala/doorman_dm_ok",
+     "네, 확인됐습니다. 올라가세요.",
+     "He finds you on the list and unhooks the rope."
+    ],
+    "casual": [
+     "gala/doorman_dm_sorry",
+     "죄송합니다, 손님.",
+     "He lets you up, but he'll remember you."
+    ],
+    "tense": [
+     "gala/doorman_x_huh1",
+     "뭐라고요?",
+     "'I WAS Eric Shin'? He looks at you oddly."
+    ]
+   },
+   "en": [
+    "May I ask your name?",
+    "I'm Eric Shin."
+   ]
+  },
+  {
+   "who": "윤 비서 · Choi's assistant",
+   "set": "Upstairs, by Choi's side. You need her to take you to him.",
+   "line": "네, 최 사장님 비서입니다.",
+   "clip": "gala/assistant_a2",
+   "opts": [
+    [
+     "최 사장님하고 약속 있어요.",
+     "ok",
+     "cover/a_appt"
+    ],
+    [
+     "최 사장님하고 약속 있어.",
+     "casual",
+     ""
+    ],
+    [
+     "최 사장님하고 약속 있었어요.",
+     "tense",
+     ""
+    ]
+   ],
+   "react": {
+    "ok": [
+     "gala/assistant_appt_wait",
+     "잠깐만요.",
+     "She goes to fetch him."
+    ],
+    "casual": [
+     "gala/assistant_x_cool",
+     "아... 네.",
+     "She stiffens: who talks to his secretary like that?"
+    ],
+    "tense": [
+     "gala/assistant_x_huh2",
+     "죄송해요, 잘 못 들었어요.",
+     "'You HAD an appointment?' She's confused: is it over?"
+    ]
+   },
+   "en": [
+    "Yes, this is President Choi's secretary.",
+    "I have an appointment with President Choi."
+   ]
+  },
+  {
+   "who": "김 대표님 · the host",
+   "set": "She finds you while you wait.",
+   "line": "한국에 처음 오셨어요?",
+   "clip": "gala/host_q_twice_0",
+   "opts": [
+    [
+     "두 번 왔습니다.",
+     "ok",
+     "cover/a_twice"
+    ],
+    [
+     "두 번 와요.",
+     "tense",
+     ""
+    ],
+    [
+     "두 번 왔어.",
+     "casual",
+     "say/twice_casual"
+    ]
+   ],
+   "react": {
+    "ok": [
+     "gala/host_x_ok",
+     "아, 반갑습니다.",
+     "She beams. She likes you."
+    ],
+    "tense": [
+     "gala/host_x_huh3",
+     "무슨 말씀이세요?",
+     "'I come twice'? It sounds like you're still arriving."
+    ],
+    "casual": [
+     "gala/host_x_cool",
+     "아... 네.",
+     "Casual, to the host of the party. She moves on quickly."
+    ]
+   },
+   "en": [
+    "Is this your first time in Korea?",
+    "I've been here twice."
+   ]
+  },
+  {
+   "who": "손님 · a guest",
+   "set": "A guest overhears your accent.",
+   "line": "한국어 잘하세요?",
+   "clip": "gala/g1_q_korean_0",
+   "opts": [
+    [
+     "한국어 잘 못해요.",
+     "ok",
+     "say/korean_polite"
+    ],
+    [
+     "한국어 잘 못하세요.",
+     "respect",
+     ""
+    ],
+    [
+     "한국어 잘 못해.",
+     "casual",
+     "say/korean_casual"
+    ]
+   ],
+   "react": {
+    "ok": [
+     "gala/g1_x_fine",
+     "아, 그렇군요.",
+     "She nods: that explains the accent."
+    ],
+    "respect": [
+     "gala/g1_x_huh3",
+     "무슨 말씀이세요?",
+     "You just showed YOURSELF respect (시). She stares."
+    ],
+    "casual": [
+     "gala/g1_x_cool",
+     "아... 네.",
+     "Casual, to a stranger. She edges away."
+    ]
+   },
+   "en": [
+    "Is your Korean good?",
+    "My Korean isn't good."
+   ]
+  },
+  {
+   "who": "최 사장님 · the broker",
+   "set": "The back room. He doesn't sit down until you answer.",
+   "line": "가져오셨어요?",
+   "clip": "gala/broker_q_brought_0",
+   "opts": [
+    [
+     "네, 가져왔어요.",
+     "ok",
+     "cover/a_brought"
+    ],
+    [
+     "네, 가져와.",
+     "casual",
+     ""
+    ],
+    [
+     "네, 가져올게요.",
+     "tense",
+     ""
+    ]
+   ],
+   "react": {
+    "ok": [
+     "gala/broker_deal_ok",
+     "좋습니다. 여기 있습니다.",
+     "He slides the drive across the table."
+    ],
+    "casual": [
+     "gala/broker_deal_bad",
+     "당신, 누구야?",
+     "Nobody talks to him like that. No deal."
+    ],
+    "tense": [
+     "gala/broker_x_huh1",
+     "뭐라고요?",
+     "'I'll bring it'? He wanted it tonight. No deal."
+    ]
+   },
+   "en": [
+    "Did you bring it? (the money)",
+    "Yes, I brought it."
+   ]
+  }
+ ],
+ "why": {
+  "ok": "",
+  "casual": "Too casual: no 요 or 습니다, to someone you don't know.",
+  "tense": "Wrong time: the ending says past or future when it should be now (or the other way round).",
+  "respect": "시 shows respect to someone else. Never use it about yourself."
+ }
+}

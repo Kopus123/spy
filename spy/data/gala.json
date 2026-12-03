@@ -1,0 +1,1718 @@
+{
+ "_about": "The gala. lines: id -> [Korean, English]; the id is the situation, and the voice file is gala/<who>_<id>. Extra wordings of a line go in as <id>_v2, <id>_v3 (each with its own recordings): the game picks one each time. Write extra wordings at the same level as the first, so luck never makes it harder. gloss: lines with the hard words translated in [brackets]. back: what you can ask. ans: each person's answers. check: 'I heard you're...?' lines. react: short reactions. handler: the handler's lines (English). names/jobs/from/hosts: what tonight's guests can be.",
+ "lines": {
+  "h1": [
+   "김 대표님, 초대해 주셔서 감사해요.",
+   "CEO Kim, thanks for inviting me."
+  ],
+  "h2": [
+   "와 주셔서 감사합니다. 즐거운 시간 보내세요.",
+   "Thanks for coming. Have a good time."
+  ],
+  "h3": [
+   "대표님, 파티 정말 멋져요!",
+   "Sir, the party is amazing!"
+  ],
+  "b1": [
+   "사장님, 손님이 기다리세요.",
+   "Boss, a guest is waiting for you."
+  ],
+  "b2": [
+   "최 사장님, 요즘 사업은 어떠세요?",
+   "President Choi, how's business these days?"
+  ],
+  "b3": [
+   "사장님, 방 준비됐습니다.",
+   "Boss, the room is ready."
+  ],
+  "a1": [
+   "윤 비서, 물 좀 갖다줘요.",
+   "Secretary Yoon, get me some water."
+  ],
+  "a2": [
+   "네, 최 사장님 비서입니다.",
+   "Yes, this is President Choi's secretary."
+  ],
+  "s1": [
+   "경호팀, 이상 없습니다.",
+   "Security team: all clear."
+  ],
+  "s2": [
+   "팀장님, 엘리베이터 좀 봐 주세요.",
+   "Team leader, keep an eye on the elevator, please."
+  ],
+  "t1": [
+   "저기요, 와인 한 잔 주세요.",
+   "Excuse me, a glass of wine, please."
+  ],
+  "t2": [
+   "뭐 드릴까요?",
+   "What can I get you?"
+  ],
+  "r_yes": [
+   "네, 알겠습니다.",
+   "Yes, understood."
+  ],
+  "r_thanks": [
+   "감사합니다.",
+   "Thank you."
+  ],
+  "r_good": [
+   "덕분에 좋아요.",
+   "Good, thanks for asking."
+  ],
+  "r_wine": [
+   "네, 여기 있습니다.",
+   "Here you are."
+  ],
+  "sq_cold": [
+   "오늘 날씨 춥네요.",
+   "It's cold today."
+  ],
+  "sa_cold": [
+   "네, 진짜 추워요.",
+   "Yes, really cold."
+  ],
+  "sq_food": [
+   "음식 맛있어요?",
+   "Is the food good?"
+  ],
+  "sa_food": [
+   "네, 진짜 맛있어요.",
+   "Yes, really good."
+  ],
+  "sq_view": [
+   "여기 경치 좋네요.",
+   "The view is great up here."
+  ],
+  "sa_view": [
+   "네, 서울이 다 보여요.",
+   "Yes, you can see all of Seoul."
+  ],
+  "sq_busy": [
+   "요즘 바빠요?",
+   "Busy these days?"
+  ],
+  "sa_busy": [
+   "네, 좀 바빠요.",
+   "Yes, a bit."
+  ],
+  "sq_wine": [
+   "이 와인 비싸요?",
+   "Is this wine expensive?"
+  ],
+  "sa_wine": [
+   "아마 비쌀 거예요.",
+   "Probably."
+  ],
+  "sq_know": [
+   "누구 알아요?",
+   "Know anyone here?"
+  ],
+  "sa_know": [
+   "아니요, 아무도 몰라요.",
+   "No, nobody."
+  ],
+  "g_name": [
+   "저 분, 에릭 신이래요.",
+   "That's Eric Shin, apparently."
+  ],
+  "g_from": [
+   "저 분, LA에서 왔대요.",
+   "He's from LA, apparently."
+  ],
+  "g_job": [
+   "저 분, 투자자래요.",
+   "He's an investor, apparently."
+  ],
+  "g_stay": [
+   "저 분, 일주일 있대요.",
+   "He's here a week, apparently."
+  ],
+  "g_invited": [
+   "저 분, 김 대표님이 초대하셨대요.",
+   "CEO Kim invited him, apparently."
+  ],
+  "g_parents": [
+   "저 분, 부모님이 부산 분이시래요.",
+   "His parents are from Busan, apparently."
+  ],
+  "g_korean": [
+   "저 분, 한국어 잘 못한대요.",
+   "His Korean isn't good, apparently."
+  ],
+  "g_twice": [
+   "저 분, 두 번 왔대요.",
+   "He's been here twice, apparently."
+  ],
+  "g_odd": [
+   "저 분, 좀 이상해요.",
+   "That man's a bit odd."
+  ],
+  "al_sec": [
+   "팀장님, 저 분 좀 보세요.",
+   "Team leader, keep an eye on that man."
+  ],
+  "v_ok": [
+   "저 분, 괜찮은 분이에요.",
+   "He's alright, that one."
+  ],
+  "w_go": [
+   "같이 가요.",
+   "Let's go together."
+  ],
+  "go_yes": [
+   "네, 좋아요.",
+   "Sure, sounds good."
+  ],
+  "go_no1": [
+   "아, 지금은 좀...",
+   "Ah, not right now..."
+  ],
+  "go_no2": [
+   "죄송해요, 얘기 중이라서요.",
+   "Sorry, I'm in the middle of a chat."
+  ],
+  "appt_wait": [
+   "잠깐만요.",
+   "One moment."
+  ],
+  "appt_in": [
+   "들어가세요.",
+   "Go on in."
+  ],
+  "appt_no": [
+   "죄송해요, 지금은 안 돼요.",
+   "Sorry, not right now."
+  ],
+  "appt_go": [
+   "아, 네! 같이 가요.",
+   "Oh, yes! Come with me."
+  ],
+  "appt_meh": [
+   "글쎄요...",
+   "Well..."
+  ],
+  "appt_asst": [
+   "비서한테 얘기하세요.",
+   "Talk to my assistant."
+  ],
+  "appt_huh": [
+   "네? 최 사장님이요?",
+   "Sorry? President Choi?"
+  ],
+  "deal_hi": [
+   "어서 오세요. 앉으세요.",
+   "Welcome. Have a seat."
+  ],
+  "deal_ok": [
+   "좋습니다. 여기 있습니다.",
+   "Good. Here it is."
+  ],
+  "b_self": [
+   "안녕하세요. 에릭 신입니다. 최 사장님하고 약속 있어요.",
+   "Hello. I'm Eric Shin. I have an appointment with President Choi."
+  ],
+  "real_huh": [
+   "네? 에릭 신 씨는 벌써 오셨는데요...",
+   "Sorry? Eric Shin's already here..."
+  ],
+  "n_choi_in": [
+   "최 사장님이 저 방에 들어가셨어요.",
+   "President Choi went into that room."
+  ],
+  "n_choi_out": [
+   "최 사장님 방에서 나오셨네요.",
+   "President Choi's come out of his room."
+  ],
+  "n_wc": [
+   "경호원이 화장실에 갔어요.",
+   "The guard went to the restroom."
+  ],
+  "n_eric2": [
+   "에릭 신 씨가 두 명이에요?",
+   "There are two Eric Shins?"
+  ],
+  "s_card": [
+   "팀장님, 카드 갖고 계시죠?",
+   "Team leader, you've got the card, right?"
+  ],
+  "s_card2": [
+   "응, 여기 있어.",
+   "Yeah, right here."
+  ],
+  "s_door": [
+   "저 문 뒤로 가면 사장님 방 뒷문이에요.",
+   "Through that door, you get round to the boss's back door."
+  ],
+  "dm_ok": [
+   "네, 확인됐습니다. 올라가세요.",
+   "Yes, you're on the list. Go on up."
+  ],
+  "dm_again": [
+   "명단에 없는데요. 다시 한 번 말씀해 주시겠어요?",
+   "That's not on my list. Could you say it once more?"
+  ],
+  "dm_no": [
+   "죄송합니다. 명단에 안 계십니다.",
+   "I'm sorry. You're not on the list."
+  ],
+  "dm_sorry": [
+   "죄송합니다, 손님.",
+   "I'm sorry, sir."
+  ],
+  "r_ugh": [
+   "아, 이게 뭐야!",
+   "Ugh, what the—!"
+  ],
+  "deal_bad": [
+   "당신, 누구야?",
+   "Who the hell are you?"
+  ],
+  "go_bye": [
+   "저 이만 가 볼게요.",
+   "I'll be off now."
+  ],
+  "r_really": [
+   "아, 그래요?",
+   "Oh, really?"
+  ]
+ },
+ "gloss": {
+  "n_choi_in": "최 사장님[President Choi]이 저 방[room]에 들어가셨어요.",
+  "n_choi_out": "최 사장님[President Choi] 방[room]에서 나오셨네요.",
+  "n_wc": "경호원[guard]이 화장실[restroom]에 갔어요.",
+  "s_card": "팀장님, 카드[card] 갖고 계시죠?",
+  "s_door": "저 문[door] 뒤로 가면 사장님 방[room] 뒷문[back door]이에요."
+ },
+ "back": {
+  "b_name": {
+   "k": "b_name",
+   "chunks": [
+    [
+     "성함이",
+     ""
+    ],
+    [
+     "어떻게 되세요?",
+     ""
+    ]
+   ]
+  },
+  "b_job": {
+   "k": "b_job",
+   "chunks": [
+    [
+     "무슨 일",
+     ""
+    ],
+    [
+     "하세요?",
+     ""
+    ]
+   ]
+  },
+  "b_from": {
+   "k": "b_from",
+   "chunks": [
+    [
+     "어디에서",
+     ""
+    ],
+    [
+     "오셨어요?",
+     ""
+    ]
+   ]
+  },
+  "b_host": {
+   "k": "b_host",
+   "chunks": [
+    [
+     "대표님하고",
+     ""
+    ],
+    [
+     "어떻게 아세요?",
+     ""
+    ]
+   ]
+  },
+  "b_appt": {
+   "k": "b_appt",
+   "chunks": [
+    [
+     "최 사장님하고",
+     ""
+    ],
+    [
+     "약속 있어요",
+     ""
+    ]
+   ]
+  },
+  "b_wine": {
+   "k": "b_wine",
+   "chunks": [
+    [
+     "와인 한 잔",
+     ""
+    ],
+    [
+     "주세요",
+     ""
+    ]
+   ]
+  },
+  "b_go": {
+   "k": "b_go",
+   "chunks": [
+    [
+     "같이",
+     ""
+    ],
+    [
+     "가요",
+     ""
+    ]
+   ]
+  },
+  "b_thanks": {
+   "k": "b_thanks",
+   "chunks": [
+    [
+     "감사합니다",
+     ""
+    ]
+   ]
+  }
+ },
+ "ans": {
+  "host": {
+   "name": "김지현입니다. 오늘 파티 주최자예요.",
+   "job": "회사 대표입니다.",
+   "from": "서울에서 태어났어요.",
+   "host": "제가 대표예요. 하하."
+  },
+  "broker": {
+   "name": "최입니다.",
+   "job": "사업합니다.",
+   "from": "그건 왜요?",
+   "host": "김 대표님하고는 오래 알았어요."
+  },
+  "assistant": {
+   "name": "윤서연입니다. 최 사장님 비서예요.",
+   "job": "최 사장님 비서입니다.",
+   "from": "부산에서 왔어요.",
+   "host": "사장님 덕분에 알게 됐어요."
+  },
+  "g1": {
+   "name": "이민지입니다.",
+   "job": "의사예요.",
+   "from": "대구에서 왔어요.",
+   "host": "대학교 친구예요."
+  },
+  "g2": {
+   "name": "박준호입니다.",
+   "job": "변호사예요.",
+   "from": "서울 사람이에요.",
+   "host": "같이 일했어요."
+  },
+  "g3": {
+   "name": "정우진입니다.",
+   "job": "IT 회사 다녀요.",
+   "from": "인천에서 왔어요.",
+   "host": "골프 친구예요."
+  },
+  "g4": {
+   "name": "한소희입니다.",
+   "job": "디자이너예요.",
+   "from": "제주도에서 왔어요.",
+   "host": "언니 친구예요."
+  },
+  "g5": {
+   "name": "강태호입니다.",
+   "job": "은행에서 일해요.",
+   "from": "대전에서 왔어요.",
+   "host": "사업 파트너예요."
+  },
+  "g6": {
+   "name": "오수진입니다.",
+   "job": "기자예요.",
+   "from": "광주에서 왔어요.",
+   "host": "옛날 이웃이에요."
+  }
+ },
+ "en_more": {
+  "에릭 신 씨라고요?": "Eric Shin, I hear?",
+  "LA에서 오셨다고요?": "From LA, I hear?",
+  "투자자시라고요?": "An investor, I hear?",
+  "일주일 계신다고요?": "Here a week, I hear?",
+  "김 대표님이 초대하셨다고요?": "CEO Kim invited you, I hear?",
+  "부모님이 부산 분이시라고요?": "Your parents are from Busan, I hear?",
+  "한국어 잘 못하신다고요?": "Your Korean's not good, I hear?",
+  "두 번 오셨다고요?": "You've been twice, I hear?",
+  "김지현입니다. 오늘 파티 주최자예요.": "I'm Kim Ji-hyun. I'm hosting tonight.",
+  "회사 대표입니다.": "I run a company.",
+  "서울에서 태어났어요.": "I was born in Seoul.",
+  "제가 대표예요. 하하.": "I'm the CEO. Ha ha.",
+  "최입니다.": "Choi.",
+  "사업합니다.": "I'm in business.",
+  "그건 왜요?": "Why do you ask?",
+  "김 대표님하고는 오래 알았어요.": "I've known CEO Kim a long time.",
+  "윤서연입니다. 최 사장님 비서예요.": "I'm Yoon Seo-yeon. President Choi's assistant.",
+  "최 사장님 비서입니다.": "I'm President Choi's assistant.",
+  "부산에서 왔어요.": "I'm from Busan.",
+  "사장님 덕분에 알게 됐어요.": "I know her through my boss.",
+  "이민지입니다.": "I'm Lee Min-ji.",
+  "의사예요.": "I'm a doctor.",
+  "대구에서 왔어요.": "I'm from Daegu.",
+  "대학교 친구예요.": "We're friends from university.",
+  "박준호입니다.": "I'm Park Jun-ho.",
+  "변호사예요.": "I'm a lawyer.",
+  "서울 사람이에요.": "I'm from Seoul.",
+  "같이 일했어요.": "We worked together.",
+  "정우진입니다.": "I'm Jung Woo-jin.",
+  "IT 회사 다녀요.": "I work at an IT company.",
+  "인천에서 왔어요.": "I'm from Incheon.",
+  "골프 친구예요.": "Golf buddies.",
+  "한소희입니다.": "I'm Han So-hee.",
+  "디자이너예요.": "I'm a designer.",
+  "제주도에서 왔어요.": "I'm from Jeju.",
+  "언니 친구예요.": "She's my sister's friend.",
+  "강태호입니다.": "I'm Kang Tae-ho.",
+  "은행에서 일해요.": "I work at a bank.",
+  "대전에서 왔어요.": "I'm from Daejeon.",
+  "사업 파트너예요.": "Business partners.",
+  "오수진입니다.": "I'm Oh Su-jin.",
+  "기자예요.": "I'm a journalist.",
+  "광주에서 왔어요.": "I'm from Gwangju.",
+  "옛날 이웃이에요.": "We used to be neighbours.",
+  "성함이": "your name",
+  "어떻게 되세요?": "is...?",
+  "무슨 일": "what work",
+  "하세요?": "do you do?",
+  "어디에서": "where",
+  "오셨어요?": "are you from?",
+  "대표님하고": "the CEO,",
+  "어떻게 아세요?": "how do you know her?",
+  "최 사장님하고": "with President Choi",
+  "약속 있어요": "I have an appointment",
+  "같이": "together",
+  "가요": "let's go",
+  "와인 한 잔": "a glass of wine",
+  "주세요": "please",
+  "감사합니다": "thank you",
+  "네": "yes",
+  "아니요": "no"
+ },
+ "check": {
+  "name": "에릭 신 씨라고요?",
+  "from": "LA에서 오셨다고요?",
+  "job": "투자자시라고요?",
+  "stay": "일주일 계신다고요?",
+  "invited": "김 대표님이 초대하셨다고요?",
+  "parents": "부모님이 부산 분이시라고요?",
+  "korean": "한국어 잘 못하신다고요?",
+  "twice": "두 번 오셨다고요?"
+ },
+ "small": [
+  "cold",
+  "food",
+  "view",
+  "busy",
+  "wine",
+  "know"
+ ],
+ "handler": {
+  "h_in": "You're in. Choi has the drive. Get to him through his assistant, or the host. Then get out.",
+  "h_got": "That's the drive. Now get out of there.",
+  "h_real1": "Bad news. The real Eric Shin just pulled up downstairs. You've got about a minute.",
+  "h_real2": "He's in the room. Finish it and get out.",
+  "h_blown": "He's talking to them. You're blown. Go, now!",
+  "h_out": "Okay, we're out. Let's see what you got.",
+  "h_heat1": "Careful. People are starting to talk about you.",
+  "h_heat2": "Security's watching you now. Keep it clean, or head for the lift.",
+  "h_heat3": "They're onto you. Get to the lift. Now.",
+  "h_calm": "Okay. Security's backed off.",
+  "h_shot": "What are you doing?! Get out of there. Now.",
+  "h_lobby": "The doorman has the guest list. Be Eric.",
+  "h_planb": "Not on his list. Plan B: the caterers' door, on the left. Take their lift.",
+  "h_in_staff": "You're in, the back way. The party's through the door on your right."
+ },
+ "react": {
+  "ok": [
+   "아, 반갑습니다.",
+   "Ah, nice to meet you."
+  ],
+  "again": [
+   "네? 다시 한 번요?",
+   "Sorry? Once more?"
+  ],
+  "cool": [
+   "아... 네.",
+   "Ah... right."
+  ],
+  "differ": [
+   "네? 다르게 들었는데요.",
+   "Sorry? That's not what I heard."
+  ],
+  "fine": [
+   "아, 그렇군요.",
+   "Ah, I see."
+  ],
+  "stop": [
+   "잠깐만요, 손님.",
+   "Just a moment, sir."
+  ],
+  "freeze": [
+   "멈춰!",
+   "Freeze!"
+  ],
+  "thief": [
+   "도둑이야!",
+   "Thief!"
+  ],
+  "huh1": [
+   "뭐라고요?",
+   "Sorry?"
+  ],
+  "huh2": [
+   "죄송해요, 잘 못 들었어요.",
+   "Sorry, I didn't catch that."
+  ],
+  "huh3": [
+   "무슨 말씀이세요?",
+   "What do you mean?"
+  ]
+ },
+ "names_f": [
+  [
+   "이민지",
+   "Lee Min-ji"
+  ],
+  [
+   "한소희",
+   "Han So-hee"
+  ],
+  [
+   "오수진",
+   "Oh Su-jin"
+  ],
+  [
+   "김하은",
+   "Kim Ha-eun"
+  ],
+  [
+   "정유나",
+   "Jung Yu-na"
+  ]
+ ],
+ "names_m": [
+  [
+   "박준호",
+   "Park Jun-ho"
+  ],
+  [
+   "정우진",
+   "Jung Woo-jin"
+  ],
+  [
+   "강태호",
+   "Kang Tae-ho"
+  ],
+  [
+   "이도현",
+   "Lee Do-hyun"
+  ],
+  [
+   "임지훈",
+   "Lim Ji-hoon"
+  ]
+ ],
+ "jobs": [
+  [
+   "의사예요.",
+   "I'm a doctor."
+  ],
+  [
+   "변호사예요.",
+   "I'm a lawyer."
+  ],
+  [
+   "IT 회사 다녀요.",
+   "I work at an IT company."
+  ],
+  [
+   "디자이너예요.",
+   "I'm a designer."
+  ],
+  [
+   "은행에서 일해요.",
+   "I work at a bank."
+  ],
+  [
+   "기자예요.",
+   "I'm a journalist."
+  ]
+ ],
+ "from": [
+  [
+   "대구에서 왔어요.",
+   "I'm from Daegu."
+  ],
+  [
+   "서울 사람이에요.",
+   "I'm from Seoul."
+  ],
+  [
+   "인천에서 왔어요.",
+   "I'm from Incheon."
+  ],
+  [
+   "제주도에서 왔어요.",
+   "I'm from Jeju."
+  ],
+  [
+   "대전에서 왔어요.",
+   "I'm from Daejeon."
+  ],
+  [
+   "광주에서 왔어요.",
+   "I'm from Gwangju."
+  ]
+ ],
+ "hosts": [
+  [
+   "대학교 친구예요.",
+   "We're friends from university."
+  ],
+  [
+   "같이 일했어요.",
+   "We worked together."
+  ],
+  [
+   "골프 친구예요.",
+   "Golf buddies."
+  ],
+  [
+   "동생 친구예요.",
+   "A friend of my younger sibling."
+  ],
+  [
+   "사업 파트너예요.",
+   "Business partners."
+  ],
+  [
+   "옛날 이웃이에요.",
+   "We used to be neighbours."
+  ]
+ ],
+ "color_ko": {
+  "pale grey": "연회색",
+  "black": "검은",
+  "navy": "남색",
+  "charcoal": "진회색",
+  "white": "흰",
+  "red": "빨간",
+  "slate blue": "청회색",
+  "brown": "갈색",
+  "lavender": "연보라색",
+  "teal": "청록색",
+  "amber": "주황색"
+ },
+ "voice": {
+  "gala/assistant_appt_in": [
+   "assistant",
+   "들어가세요."
+  ],
+  "gala/assistant_appt_no": [
+   "assistant",
+   "죄송해요, 지금은 안 돼요."
+  ],
+  "gala/assistant_appt_wait": [
+   "assistant",
+   "잠깐만요."
+  ],
+  "gala/assistant_c_name": [
+   "assistant",
+   "에릭 신 씨라고요?"
+  ],
+  "gala/assistant_g_name": [
+   "assistant",
+   "저 분, 에릭 신이래요."
+  ],
+  "gala/assistant_real_huh": [
+   "assistant",
+   "네? 에릭 신 씨는 벌써 오셨는데요..."
+  ],
+  "gala/assistant_x_thief": [
+   "assistant",
+   "도둑이야!"
+  ],
+  "gala/bartender_x_again": [
+   "bartender",
+   "네? 다시 한 번요?"
+  ],
+  "gala/bartender_x_cool": [
+   "bartender",
+   "아... 네."
+  ],
+  "gala/bartender_x_huh1": [
+   "bartender",
+   "뭐라고요?"
+  ],
+  "gala/bartender_x_huh2": [
+   "bartender",
+   "죄송해요, 잘 못 들었어요."
+  ],
+  "gala/bartender_x_huh3": [
+   "bartender",
+   "무슨 말씀이세요?"
+  ],
+  "gala/bartender_x_thief": [
+   "bartender",
+   "도둑이야!"
+  ],
+  "gala/broker_appt_asst": [
+   "broker",
+   "비서한테 얘기하세요."
+  ],
+  "gala/broker_c_name": [
+   "broker",
+   "에릭 신 씨라고요?"
+  ],
+  "gala/broker_deal_bad": [
+   "broker",
+   "당신, 누구야?"
+  ],
+  "gala/broker_deal_hi": [
+   "broker",
+   "어서 오세요. 앉으세요."
+  ],
+  "gala/broker_deal_ok": [
+   "broker",
+   "좋습니다. 여기 있습니다."
+  ],
+  "gala/broker_g_name": [
+   "broker",
+   "저 분, 에릭 신이래요."
+  ],
+  "gala/broker_q_brought_0": [
+   "broker",
+   "가져오셨어요?"
+  ],
+  "gala/broker_q_item_0": [
+   "broker",
+   "뭐 찾으세요?"
+  ],
+  "gala/broker_q_price_0": [
+   "broker",
+   "얼마 생각하세요?"
+  ],
+  "gala/broker_x_thief": [
+   "broker",
+   "도둑이야!"
+  ],
+  "gala/buyer_b_self": [
+   "buyer",
+   "안녕하세요. 에릭 신입니다. 최 사장님하고 약속 있어요."
+  ],
+  "gala/buyer_r_ugh": [
+   "buyer",
+   "아, 이게 뭐야!"
+  ],
+  "gala/g1_ans_from_0": [
+   "g1",
+   "대구에서 왔어요."
+  ],
+  "gala/g1_ans_from_1": [
+   "g1",
+   "서울 사람이에요."
+  ],
+  "gala/g1_ans_from_2": [
+   "g1",
+   "인천에서 왔어요."
+  ],
+  "gala/g1_ans_from_3": [
+   "g1",
+   "제주도에서 왔어요."
+  ],
+  "gala/g1_ans_from_4": [
+   "g1",
+   "대전에서 왔어요."
+  ],
+  "gala/g1_ans_from_5": [
+   "g1",
+   "광주에서 왔어요."
+  ],
+  "gala/g1_ans_host_0": [
+   "g1",
+   "대학교 친구예요."
+  ],
+  "gala/g1_ans_host_1": [
+   "g1",
+   "같이 일했어요."
+  ],
+  "gala/g1_ans_host_2": [
+   "g1",
+   "골프 친구예요."
+  ],
+  "gala/g1_ans_host_3": [
+   "g1",
+   "동생 친구예요."
+  ],
+  "gala/g1_ans_host_4": [
+   "g1",
+   "사업 파트너예요."
+  ],
+  "gala/g1_ans_host_5": [
+   "g1",
+   "옛날 이웃이에요."
+  ],
+  "gala/g1_ans_job_0": [
+   "g1",
+   "의사예요."
+  ],
+  "gala/g1_ans_job_1": [
+   "g1",
+   "변호사예요."
+  ],
+  "gala/g1_ans_job_2": [
+   "g1",
+   "IT 회사 다녀요."
+  ],
+  "gala/g1_ans_job_3": [
+   "g1",
+   "디자이너예요."
+  ],
+  "gala/g1_ans_job_4": [
+   "g1",
+   "은행에서 일해요."
+  ],
+  "gala/g1_ans_job_5": [
+   "g1",
+   "기자예요."
+  ],
+  "gala/g1_ans_name_0": [
+   "g1",
+   "이민지입니다."
+  ],
+  "gala/g1_ans_name_1": [
+   "g1",
+   "한소희입니다."
+  ],
+  "gala/g1_ans_name_2": [
+   "g1",
+   "오수진입니다."
+  ],
+  "gala/g1_ans_name_3": [
+   "g1",
+   "김하은입니다."
+  ],
+  "gala/g1_ans_name_4": [
+   "g1",
+   "정유나입니다."
+  ],
+  "gala/g1_appt_huh": [
+   "g1",
+   "네? 최 사장님이요?"
+  ],
+  "gala/g1_c_name": [
+   "g1",
+   "에릭 신 씨라고요?"
+  ],
+  "gala/g1_g_name": [
+   "g1",
+   "저 분, 에릭 신이래요."
+  ],
+  "gala/g1_x_thief": [
+   "g1",
+   "도둑이야!"
+  ],
+  "gala/g2_ans_from_0": [
+   "g2",
+   "대구에서 왔어요."
+  ],
+  "gala/g2_ans_from_1": [
+   "g2",
+   "서울 사람이에요."
+  ],
+  "gala/g2_ans_from_2": [
+   "g2",
+   "인천에서 왔어요."
+  ],
+  "gala/g2_ans_from_3": [
+   "g2",
+   "제주도에서 왔어요."
+  ],
+  "gala/g2_ans_from_4": [
+   "g2",
+   "대전에서 왔어요."
+  ],
+  "gala/g2_ans_from_5": [
+   "g2",
+   "광주에서 왔어요."
+  ],
+  "gala/g2_ans_host_0": [
+   "g2",
+   "대학교 친구예요."
+  ],
+  "gala/g2_ans_host_1": [
+   "g2",
+   "같이 일했어요."
+  ],
+  "gala/g2_ans_host_2": [
+   "g2",
+   "골프 친구예요."
+  ],
+  "gala/g2_ans_host_3": [
+   "g2",
+   "동생 친구예요."
+  ],
+  "gala/g2_ans_host_4": [
+   "g2",
+   "사업 파트너예요."
+  ],
+  "gala/g2_ans_host_5": [
+   "g2",
+   "옛날 이웃이에요."
+  ],
+  "gala/g2_ans_job_0": [
+   "g2",
+   "의사예요."
+  ],
+  "gala/g2_ans_job_1": [
+   "g2",
+   "변호사예요."
+  ],
+  "gala/g2_ans_job_2": [
+   "g2",
+   "IT 회사 다녀요."
+  ],
+  "gala/g2_ans_job_3": [
+   "g2",
+   "디자이너예요."
+  ],
+  "gala/g2_ans_job_4": [
+   "g2",
+   "은행에서 일해요."
+  ],
+  "gala/g2_ans_job_5": [
+   "g2",
+   "기자예요."
+  ],
+  "gala/g2_ans_name_0": [
+   "g2",
+   "박준호입니다."
+  ],
+  "gala/g2_ans_name_1": [
+   "g2",
+   "정우진입니다."
+  ],
+  "gala/g2_ans_name_2": [
+   "g2",
+   "강태호입니다."
+  ],
+  "gala/g2_ans_name_3": [
+   "g2",
+   "이도현입니다."
+  ],
+  "gala/g2_ans_name_4": [
+   "g2",
+   "임지훈입니다."
+  ],
+  "gala/g2_appt_huh": [
+   "g2",
+   "네? 최 사장님이요?"
+  ],
+  "gala/g2_c_name": [
+   "g2",
+   "에릭 신 씨라고요?"
+  ],
+  "gala/g2_g_name": [
+   "g2",
+   "저 분, 에릭 신이래요."
+  ],
+  "gala/g2_x_thief": [
+   "g2",
+   "도둑이야!"
+  ],
+  "gala/g3_ans_from_0": [
+   "g3",
+   "대구에서 왔어요."
+  ],
+  "gala/g3_ans_from_1": [
+   "g3",
+   "서울 사람이에요."
+  ],
+  "gala/g3_ans_from_2": [
+   "g3",
+   "인천에서 왔어요."
+  ],
+  "gala/g3_ans_from_3": [
+   "g3",
+   "제주도에서 왔어요."
+  ],
+  "gala/g3_ans_from_4": [
+   "g3",
+   "대전에서 왔어요."
+  ],
+  "gala/g3_ans_from_5": [
+   "g3",
+   "광주에서 왔어요."
+  ],
+  "gala/g3_ans_host_0": [
+   "g3",
+   "대학교 친구예요."
+  ],
+  "gala/g3_ans_host_1": [
+   "g3",
+   "같이 일했어요."
+  ],
+  "gala/g3_ans_host_2": [
+   "g3",
+   "골프 친구예요."
+  ],
+  "gala/g3_ans_host_3": [
+   "g3",
+   "동생 친구예요."
+  ],
+  "gala/g3_ans_host_4": [
+   "g3",
+   "사업 파트너예요."
+  ],
+  "gala/g3_ans_host_5": [
+   "g3",
+   "옛날 이웃이에요."
+  ],
+  "gala/g3_ans_job_0": [
+   "g3",
+   "의사예요."
+  ],
+  "gala/g3_ans_job_1": [
+   "g3",
+   "변호사예요."
+  ],
+  "gala/g3_ans_job_2": [
+   "g3",
+   "IT 회사 다녀요."
+  ],
+  "gala/g3_ans_job_3": [
+   "g3",
+   "디자이너예요."
+  ],
+  "gala/g3_ans_job_4": [
+   "g3",
+   "은행에서 일해요."
+  ],
+  "gala/g3_ans_job_5": [
+   "g3",
+   "기자예요."
+  ],
+  "gala/g3_ans_name_0": [
+   "g3",
+   "박준호입니다."
+  ],
+  "gala/g3_ans_name_1": [
+   "g3",
+   "정우진입니다."
+  ],
+  "gala/g3_ans_name_2": [
+   "g3",
+   "강태호입니다."
+  ],
+  "gala/g3_ans_name_3": [
+   "g3",
+   "이도현입니다."
+  ],
+  "gala/g3_ans_name_4": [
+   "g3",
+   "임지훈입니다."
+  ],
+  "gala/g3_appt_huh": [
+   "g3",
+   "네? 최 사장님이요?"
+  ],
+  "gala/g3_c_name": [
+   "g3",
+   "에릭 신 씨라고요?"
+  ],
+  "gala/g3_g_name": [
+   "g3",
+   "저 분, 에릭 신이래요."
+  ],
+  "gala/g3_x_thief": [
+   "g3",
+   "도둑이야!"
+  ],
+  "gala/g4_ans_from_0": [
+   "g4",
+   "대구에서 왔어요."
+  ],
+  "gala/g4_ans_from_1": [
+   "g4",
+   "서울 사람이에요."
+  ],
+  "gala/g4_ans_from_2": [
+   "g4",
+   "인천에서 왔어요."
+  ],
+  "gala/g4_ans_from_3": [
+   "g4",
+   "제주도에서 왔어요."
+  ],
+  "gala/g4_ans_from_4": [
+   "g4",
+   "대전에서 왔어요."
+  ],
+  "gala/g4_ans_from_5": [
+   "g4",
+   "광주에서 왔어요."
+  ],
+  "gala/g4_ans_host_0": [
+   "g4",
+   "대학교 친구예요."
+  ],
+  "gala/g4_ans_host_1": [
+   "g4",
+   "같이 일했어요."
+  ],
+  "gala/g4_ans_host_2": [
+   "g4",
+   "골프 친구예요."
+  ],
+  "gala/g4_ans_host_3": [
+   "g4",
+   "동생 친구예요."
+  ],
+  "gala/g4_ans_host_4": [
+   "g4",
+   "사업 파트너예요."
+  ],
+  "gala/g4_ans_host_5": [
+   "g4",
+   "옛날 이웃이에요."
+  ],
+  "gala/g4_ans_job_0": [
+   "g4",
+   "의사예요."
+  ],
+  "gala/g4_ans_job_1": [
+   "g4",
+   "변호사예요."
+  ],
+  "gala/g4_ans_job_2": [
+   "g4",
+   "IT 회사 다녀요."
+  ],
+  "gala/g4_ans_job_3": [
+   "g4",
+   "디자이너예요."
+  ],
+  "gala/g4_ans_job_4": [
+   "g4",
+   "은행에서 일해요."
+  ],
+  "gala/g4_ans_job_5": [
+   "g4",
+   "기자예요."
+  ],
+  "gala/g4_ans_name_0": [
+   "g4",
+   "이민지입니다."
+  ],
+  "gala/g4_ans_name_1": [
+   "g4",
+   "한소희입니다."
+  ],
+  "gala/g4_ans_name_2": [
+   "g4",
+   "오수진입니다."
+  ],
+  "gala/g4_ans_name_3": [
+   "g4",
+   "김하은입니다."
+  ],
+  "gala/g4_ans_name_4": [
+   "g4",
+   "정유나입니다."
+  ],
+  "gala/g4_appt_huh": [
+   "g4",
+   "네? 최 사장님이요?"
+  ],
+  "gala/g4_c_name": [
+   "g4",
+   "에릭 신 씨라고요?"
+  ],
+  "gala/g4_g_name": [
+   "g4",
+   "저 분, 에릭 신이래요."
+  ],
+  "gala/g4_x_thief": [
+   "g4",
+   "도둑이야!"
+  ],
+  "gala/g5_ans_from_0": [
+   "g5",
+   "대구에서 왔어요."
+  ],
+  "gala/g5_ans_from_1": [
+   "g5",
+   "서울 사람이에요."
+  ],
+  "gala/g5_ans_from_2": [
+   "g5",
+   "인천에서 왔어요."
+  ],
+  "gala/g5_ans_from_3": [
+   "g5",
+   "제주도에서 왔어요."
+  ],
+  "gala/g5_ans_from_4": [
+   "g5",
+   "대전에서 왔어요."
+  ],
+  "gala/g5_ans_from_5": [
+   "g5",
+   "광주에서 왔어요."
+  ],
+  "gala/g5_ans_host_0": [
+   "g5",
+   "대학교 친구예요."
+  ],
+  "gala/g5_ans_host_1": [
+   "g5",
+   "같이 일했어요."
+  ],
+  "gala/g5_ans_host_2": [
+   "g5",
+   "골프 친구예요."
+  ],
+  "gala/g5_ans_host_3": [
+   "g5",
+   "동생 친구예요."
+  ],
+  "gala/g5_ans_host_4": [
+   "g5",
+   "사업 파트너예요."
+  ],
+  "gala/g5_ans_host_5": [
+   "g5",
+   "옛날 이웃이에요."
+  ],
+  "gala/g5_ans_job_0": [
+   "g5",
+   "의사예요."
+  ],
+  "gala/g5_ans_job_1": [
+   "g5",
+   "변호사예요."
+  ],
+  "gala/g5_ans_job_2": [
+   "g5",
+   "IT 회사 다녀요."
+  ],
+  "gala/g5_ans_job_3": [
+   "g5",
+   "디자이너예요."
+  ],
+  "gala/g5_ans_job_4": [
+   "g5",
+   "은행에서 일해요."
+  ],
+  "gala/g5_ans_job_5": [
+   "g5",
+   "기자예요."
+  ],
+  "gala/g5_ans_name_0": [
+   "g5",
+   "박준호입니다."
+  ],
+  "gala/g5_ans_name_1": [
+   "g5",
+   "정우진입니다."
+  ],
+  "gala/g5_ans_name_2": [
+   "g5",
+   "강태호입니다."
+  ],
+  "gala/g5_ans_name_3": [
+   "g5",
+   "이도현입니다."
+  ],
+  "gala/g5_ans_name_4": [
+   "g5",
+   "임지훈입니다."
+  ],
+  "gala/g5_appt_huh": [
+   "g5",
+   "네? 최 사장님이요?"
+  ],
+  "gala/g5_c_name": [
+   "g5",
+   "에릭 신 씨라고요?"
+  ],
+  "gala/g5_g_name": [
+   "g5",
+   "저 분, 에릭 신이래요."
+  ],
+  "gala/g5_x_thief": [
+   "g5",
+   "도둑이야!"
+  ],
+  "gala/g6_ans_from_0": [
+   "g6",
+   "대구에서 왔어요."
+  ],
+  "gala/g6_ans_from_1": [
+   "g6",
+   "서울 사람이에요."
+  ],
+  "gala/g6_ans_from_2": [
+   "g6",
+   "인천에서 왔어요."
+  ],
+  "gala/g6_ans_from_3": [
+   "g6",
+   "제주도에서 왔어요."
+  ],
+  "gala/g6_ans_from_4": [
+   "g6",
+   "대전에서 왔어요."
+  ],
+  "gala/g6_ans_from_5": [
+   "g6",
+   "광주에서 왔어요."
+  ],
+  "gala/g6_ans_host_0": [
+   "g6",
+   "대학교 친구예요."
+  ],
+  "gala/g6_ans_host_1": [
+   "g6",
+   "같이 일했어요."
+  ],
+  "gala/g6_ans_host_2": [
+   "g6",
+   "골프 친구예요."
+  ],
+  "gala/g6_ans_host_3": [
+   "g6",
+   "동생 친구예요."
+  ],
+  "gala/g6_ans_host_4": [
+   "g6",
+   "사업 파트너예요."
+  ],
+  "gala/g6_ans_host_5": [
+   "g6",
+   "옛날 이웃이에요."
+  ],
+  "gala/g6_ans_job_0": [
+   "g6",
+   "의사예요."
+  ],
+  "gala/g6_ans_job_1": [
+   "g6",
+   "변호사예요."
+  ],
+  "gala/g6_ans_job_2": [
+   "g6",
+   "IT 회사 다녀요."
+  ],
+  "gala/g6_ans_job_3": [
+   "g6",
+   "디자이너예요."
+  ],
+  "gala/g6_ans_job_4": [
+   "g6",
+   "은행에서 일해요."
+  ],
+  "gala/g6_ans_job_5": [
+   "g6",
+   "기자예요."
+  ],
+  "gala/g6_ans_name_0": [
+   "g6",
+   "이민지입니다."
+  ],
+  "gala/g6_ans_name_1": [
+   "g6",
+   "한소희입니다."
+  ],
+  "gala/g6_ans_name_2": [
+   "g6",
+   "오수진입니다."
+  ],
+  "gala/g6_ans_name_3": [
+   "g6",
+   "김하은입니다."
+  ],
+  "gala/g6_ans_name_4": [
+   "g6",
+   "정유나입니다."
+  ],
+  "gala/g6_appt_huh": [
+   "g6",
+   "네? 최 사장님이요?"
+  ],
+  "gala/g6_c_name": [
+   "g6",
+   "에릭 신 씨라고요?"
+  ],
+  "gala/g6_g_name": [
+   "g6",
+   "저 분, 에릭 신이래요."
+  ],
+  "gala/g6_x_thief": [
+   "g6",
+   "도둑이야!"
+  ],
+  "gala/h_blown": [
+   "handler",
+   "He's talking to them. You're blown. Go, now!"
+  ],
+  "gala/h_calm": [
+   "handler",
+   "Okay. Security's backed off."
+  ],
+  "gala/h_got": [
+   "handler",
+   "That's the drive. Now get out of there."
+  ],
+  "gala/h_heat1": [
+   "handler",
+   "Careful. People are starting to talk about you."
+  ],
+  "gala/h_heat2": [
+   "handler",
+   "Security's watching you now. Keep it clean, or head for the lift."
+  ],
+  "gala/h_heat3": [
+   "handler",
+   "They're onto you. Get to the lift. Now."
+  ],
+  "gala/h_in": [
+   "handler",
+   "You're in. Choi has the drive. Get to him through his assistant, or the host. Then get out."
+  ],
+  "gala/h_real1": [
+   "handler",
+   "Bad news. The real Eric Shin just pulled up downstairs. You've got about a minute."
+  ],
+  "gala/h_real2": [
+   "handler",
+   "He's in the room. Finish it and get out."
+  ],
+  "gala/h_shot": [
+   "handler",
+   "What are you doing?! Get out of there. Now."
+  ],
+  "gala/host_appt_go": [
+   "host",
+   "아, 네! 같이 가요."
+  ],
+  "gala/host_appt_in": [
+   "host",
+   "들어가세요."
+  ],
+  "gala/host_appt_meh": [
+   "host",
+   "글쎄요..."
+  ],
+  "gala/host_c_name": [
+   "host",
+   "에릭 신 씨라고요?"
+  ],
+  "gala/host_g_name": [
+   "host",
+   "저 분, 에릭 신이래요."
+  ],
+  "gala/host_real_huh": [
+   "host",
+   "네? 에릭 신 씨는 벌써 오셨는데요..."
+  ],
+  "gala/host_x_thief": [
+   "host",
+   "도둑이야!"
+  ],
+  "gala/security_x_freeze": [
+   "security",
+   "멈춰!"
+  ],
+  "gala/doorman_q_name_0": [
+   "doorman",
+   "성함이 어떻게 되세요?"
+  ],
+  "gala/doorman_q_invited_0": [
+   "doorman",
+   "누가 초대했어요?"
+  ],
+  "gala/doorman_x_again": [
+   "doorman",
+   "네? 다시 한 번요?"
+  ],
+  "gala/doorman_x_huh1": [
+   "doorman",
+   "뭐라고요?"
+  ],
+  "gala/doorman_x_huh2": [
+   "doorman",
+   "죄송해요, 잘 못 들었어요."
+  ],
+  "gala/doorman_x_huh3": [
+   "doorman",
+   "무슨 말씀이세요?"
+  ],
+  "gala/doorman_dm_ok": [
+   "doorman",
+   "네, 확인됐습니다. 올라가세요."
+  ],
+  "gala/doorman_dm_again": [
+   "doorman",
+   "명단에 없는데요. 다시 한 번 말씀해 주시겠어요?"
+  ],
+  "gala/doorman_dm_no": [
+   "doorman",
+   "죄송합니다. 명단에 안 계십니다."
+  ],
+  "gala/doorman_dm_sorry": [
+   "doorman",
+   "죄송합니다, 손님."
+  ],
+  "gala/h_lobby": [
+   "handler",
+   "The doorman has the guest list. Be Eric."
+  ],
+  "gala/h_planb": [
+   "handler",
+   "Not on his list. Plan B: the caterers' door, on the left. Take their lift."
+  ],
+  "gala/h_in_staff": [
+   "handler",
+   "You're in, the back way. The party's through the door on your right."
+  ],
+  "gala/g1_n_choi_in": [
+   "g1",
+   "최 사장님이 저 방에 들어가셨어요."
+  ],
+  "gala/g1_n_choi_out": [
+   "g1",
+   "최 사장님 방에서 나오셨네요."
+  ],
+  "gala/g1_n_wc": [
+   "g1",
+   "경호원이 화장실에 갔어요."
+  ],
+  "gala/g2_n_choi_in": [
+   "g2",
+   "최 사장님이 저 방에 들어가셨어요."
+  ],
+  "gala/g2_n_choi_out": [
+   "g2",
+   "최 사장님 방에서 나오셨네요."
+  ],
+  "gala/g2_n_wc": [
+   "g2",
+   "경호원이 화장실에 갔어요."
+  ],
+  "gala/g3_n_choi_in": [
+   "g3",
+   "최 사장님이 저 방에 들어가셨어요."
+  ],
+  "gala/g3_n_choi_out": [
+   "g3",
+   "최 사장님 방에서 나오셨네요."
+  ],
+  "gala/g3_n_wc": [
+   "g3",
+   "경호원이 화장실에 갔어요."
+  ],
+  "gala/g4_n_choi_in": [
+   "g4",
+   "최 사장님이 저 방에 들어가셨어요."
+  ],
+  "gala/g4_n_choi_out": [
+   "g4",
+   "최 사장님 방에서 나오셨네요."
+  ],
+  "gala/g4_n_wc": [
+   "g4",
+   "경호원이 화장실에 갔어요."
+  ],
+  "gala/g5_n_choi_in": [
+   "g5",
+   "최 사장님이 저 방에 들어가셨어요."
+  ],
+  "gala/g5_n_choi_out": [
+   "g5",
+   "최 사장님 방에서 나오셨네요."
+  ],
+  "gala/g5_n_wc": [
+   "g5",
+   "경호원이 화장실에 갔어요."
+  ],
+  "gala/g6_n_choi_in": [
+   "g6",
+   "최 사장님이 저 방에 들어가셨어요."
+  ],
+  "gala/g6_n_choi_out": [
+   "g6",
+   "최 사장님 방에서 나오셨네요."
+  ],
+  "gala/g6_n_wc": [
+   "g6",
+   "경호원이 화장실에 갔어요."
+  ],
+  "gala/host_n_choi_in": [
+   "host",
+   "최 사장님이 저 방에 들어가셨어요."
+  ],
+  "gala/host_n_choi_out": [
+   "host",
+   "최 사장님 방에서 나오셨네요."
+  ],
+  "gala/host_n_wc": [
+   "host",
+   "경호원이 화장실에 갔어요."
+  ],
+  "gala/assistant_n_choi_in": [
+   "assistant",
+   "최 사장님이 저 방에 들어가셨어요."
+  ],
+  "gala/assistant_n_choi_out": [
+   "assistant",
+   "최 사장님 방에서 나오셨네요."
+  ],
+  "gala/assistant_n_wc": [
+   "assistant",
+   "경호원이 화장실에 갔어요."
+  ],
+  "gala/host_n_eric2": [
+   "host",
+   "에릭 신 씨가 두 명이에요?"
+  ],
+  "gala/assistant_n_eric2": [
+   "assistant",
+   "에릭 신 씨가 두 명이에요?"
+  ],
+  "gala/guard_s_card": [
+   "guard",
+   "팀장님, 카드 갖고 계시죠?"
+  ],
+  "gala/security_s_card2": [
+   "security",
+   "응, 여기 있어."
+  ],
+  "gala/security_s_door": [
+   "security",
+   "저 문 뒤로 가면 사장님 방 뒷문이에요."
+  ],
+  "gala/guard_r_yes": [
+   "guard",
+   "네, 알겠습니다."
+  ]
+ }
+}

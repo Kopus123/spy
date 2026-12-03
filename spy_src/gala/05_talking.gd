@@ -130,13 +130,13 @@ func _question() -> void:
 
 func _line(p: Dictionary, id: String) -> void:   # one person says one line out loud, and you see it if you're close
 	if p.gone: return
-	var cid := id
+	var cid: String = Lines.pick(LINES, id) if LINES.has(id) else id   # one of the line's wordings (data/gala.json)
 	if id.begins_with("ans_") and guest_ans.has(p.id): cid = "ans_%s_%d" % [id.trim_prefix("ans_"), guest_ans[p.id][id.trim_prefix("ans_")][0]]   # tonight's answer
 	var vid := _vk(p) + "_" + cid
 	p.audio.stream = _clip(vid); p.audio.play(); played.append(vid)
 	p["said"] = ask_text if id == ask_clip else REACT.get(id.trim_prefix("x_"), [""])[0]
 	if id.begins_with("ans_"): p["said"] = guest_ans[p.id][id.trim_prefix("ans_")][1] if guest_ans.has(p.id) else ANS[_vk(p)][id.trim_prefix("ans_")]
-	if LINES.has(id): p["said"] = LINES[id][0]
+	if LINES.has(cid): p["said"] = LINES[cid][0]
 	_perceive(p, p.said)
 	_hear(p, _en(p.said) if english else GLOSS.get(id, p.said), vid)
 	await _wait_line(p.audio)

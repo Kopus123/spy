@@ -1,25 +1,13 @@
 extends Control
+const Lines = preload("res://lines.gd")   # the Korean comes from spy/data/*.json
 ## Endings game 4: Build it (조립). Put a word together from coloured parts, the same colours as the phone's search page:
 ## the word (blue) + what happened (none: now · past 았/었 · respect + past 으셨) + the ending (casual · polite 요 · formal 습니다).
 ## The card says who you're talking to, who it's about, and when: build the word that fits, then say it.
 
 const ROUNDS_PER_GAME := 8
-const ROUNDS := [   # what you mean · the sentence with its blank · the word's stem (and whether it takes 아 or 어) · the right middle and ending · Eric's sound
-	{"k": "room", "mean": "I found the room.", "pre": "방을", "stem": "찾", "a": true, "to": 0, "about": "you", "when": "past", "mid": 1, "end": 0},
-	{"k": "looking", "mean": "President Choi was looking for you.", "pre": "최 사장님이", "stem": "찾", "a": true, "to": 1, "about": "him", "when": "past", "mid": 2, "end": 1},
-	{"k": "invite", "mean": "I received the invitation.", "pre": "초대장을", "stem": "받", "a": true, "to": 2, "about": "you", "when": "past", "mid": 1, "end": 2},
-	{"k": "sat", "mean": "The host has sat down.", "pre": "대표님이", "stem": "앉", "a": true, "to": 2, "about": "her", "when": "past", "mid": 2, "end": 2},
-	{"k": "week", "mean": "I'm here for a week.", "pre": "일주일", "stem": "있", "a": false, "to": 1, "about": "you", "when": "now", "mid": 0, "end": 1},
-	{"k": "eat", "mean": "I'm eating right now.", "pre": "지금", "stem": "먹", "a": false, "to": 0, "about": "you", "when": "now", "mid": 0, "end": 0},
-	{"k": "docs", "mean": "I'm reading the documents.", "pre": "서류를", "stem": "읽", "a": false, "to": 2, "about": "you", "when": "now", "mid": 0, "end": 2},
-	{"k": "hostread", "mean": "The host has already read it.", "pre": "대표님이", "stem": "읽", "a": false, "to": 1, "about": "her", "when": "past", "mid": 2, "end": 1},
-	{"k": "drive", "mean": "I got the drive.", "pre": "드라이브", "stem": "받", "a": true, "to": 0, "about": "you", "when": "past", "mid": 1, "end": 0},
-]
-const TO := [["핸들러 · your handler", "an old friend: casual"], ["손님 · a guest", "you just met at the party: polite but friendly"], ["최 사장님 · the broker", "a formal business meeting: most formal"]]   # (how you speak to them is part of the brief: 요 and 습니다 are both fine Korean with a stranger, so it has to be said which is wanted)
-const LEGEND := [   # the ? panel: each row of parts, and what each part means
-	["Tense & respect", "goes straight after the word", [["—", "mid", "it's happening now"], ["았 / 었", "past", "it already happened"], ["으셨", "mid", "someone above you did it (respect + past)"]]],
-	["Speech style", "how the word ends", [["아 / 어", "end", "casual: an old friend"], ["아요 / 어요", "end", "polite: someone you've just met"], ["습니다", "end", "formal: business, the most formal"]]],
-]
+static var ROUNDS: Array = Lines.data("parts").rounds   # what you mean · the sentence with its blank · the word's stem (and whether it takes 아 or 어) · the right middle and ending · Eric's sound
+static var TO: Array = Lines.data("parts").to   # (how you speak to them is part of the brief: 요 and 습니다 are both fine Korean with a stranger, so it has to be said which is wanted)
+static var LEGEND: Array = Lines.data("parts").legend   # the ? panel: each row of parts, and what each part means
 const COL := {"word": Color(0.35, 0.62, 1.0), "mid": Color(0.4, 0.85, 0.5), "past": Color(1.0, 0.66, 0.25), "end": Color(0.76, 0.5, 1.0)}
 var order: Array = []
 var n := 0

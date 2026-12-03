@@ -1,23 +1,13 @@
 extends Control
+const Lines = preload("res://lines.gd")   # the Korean comes from spy/data/*.json
 ## Endings game 2: Who's listening (누구한테?). The same thing, said to three different people: your handler (an old
 ## friend: casual), a guest at the party (polite 요), the broker (business, just met: formal 습니다). Pick the ending that
 ## fits who you're talking to, and Eric says it. After all three you see the whole ladder for that line.
 
 const PICKS := 12                  # a line and who's listening, each pick drawn on its own
-const LINES := [   # what you're saying · the blank · its three endings: casual, polite, formal · Eric's sound for each
-	{"k": "name", "stem": "에릭 ___", "forms": ["신이야.", "신이에요.", "신입니다."]},
-	{"k": "from", "stem": "LA에서 ___", "forms": ["왔어.", "왔어요.", "왔습니다."]},
-	{"k": "stay", "stem": "일주일 ___", "forms": ["있어.", "있어요.", "있습니다."]},
-	{"k": "korean", "stem": "한국어 잘 ___", "forms": ["못해.", "못해요.", "못합니다."]},
-	{"k": "twice", "stem": "두 번 ___", "forms": ["왔어.", "왔어요.", "왔습니다."]},
-	{"k": "job", "stem": "___", "forms": ["투자자야.", "투자자예요.", "투자자입니다."]},
-]
-const WHO := [   # who's listening, how well you know them, and why that ending
-	{"who": "핸들러 · your handler", "about": "an old friend: you two talk casually", "why": "Your handler's an old friend: casual, no 요.", "tag": "To a friend"},
-	{"who": "손님 · a guest", "about": "you just met at the party: polite, but friendly", "why": "Someone you just met at a party: polite but friendly, with 요.", "tag": "To a guest"},
-	{"who": "최 사장님 · the broker", "about": "a formal business meeting: the most formal speech", "why": "A formal business meeting: the most formal ending, 습니다 / 입니다.", "tag": "To the broker"},
-]
-const MEAN := {"name": "I'm Eric Shin.", "from": "I came from LA.", "stay": "I'm here for a week.", "korean": "My Korean isn't good.", "twice": "I've been here twice.", "job": "I'm an investor."}
+static var LINES: Array = Lines.data("say").lines   # what you're saying · the blank · its three endings: casual, polite, formal · Eric's sound for each
+static var WHO: Array = Lines.data("say").who   # who's listening, how well you know them, and why that ending
+static var MEAN: Dictionary = Lines.data("say").mean
 var picks: Array = []              # [line, listener] for each pick
 var pi := 0
 var right := 0

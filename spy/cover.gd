@@ -1,39 +1,14 @@
 extends Node3D
+const Lines = preload("res://lines.gd")   # the Korean comes from spy/data/*.json
 ## Feature 1: the cover card. In the car on the way to the gala, your handler briefs you out loud on who you are
 ## tonight (Eric Shin) while the facts appear. Then a rehearsal: three questions in Korean, answered with word
 ## pieces. Everything stays on your phone, but checking it costs: once there are people, someone waiting notices.
 
-const FACTS := [   # pieces of who you are, not answers to set questions ("~" = joins onto the word before it)
-	# qs: the different ways someone might ask. "yn": a yes/no question, so 아니요 in front fits
-	{"k": "name", "group": "core", "ko": "에릭 신입니다.", "en": "I'm Eric Shin.",
-		"qs": [["성함이 어떻게 되세요?", "May I ask your name?"], ["처음 뵙겠습니다. 누구세요?", "We haven't met. Who are you?"]],
-		"chunks": [["에릭 신", "Eric Shin"], ["~입니다", "I am"]]},
-	{"k": "from", "group": "core", "ko": "LA에서 왔습니다.", "en": "I'm from LA.",
-		"qs": [["어디에서 오셨어요?", "Where are you from?"], ["어디 사세요?", "Where do you live?"]],
-		"chunks": [["LA에서", "from LA"], ["왔습니다", "came"]]},
-	{"k": "job", "group": "core", "ko": "투자자입니다.", "en": "I'm an investor.",
-		"qs": [["무슨 일 하세요?", "What do you do?"], ["어떤 일을 하세요?", "What line of work are you in?"]],
-		"chunks": [["투자자", "investor"], ["~입니다", "I am"]]},
-	{"k": "stay", "group": "core", "ko": "일주일 있습니다.", "en": "I'm here for a week.",
-		"qs": [["한국에 얼마나 계세요?", "How long are you in Korea?"], ["언제까지 계세요?", "Until when are you here?"]],
-		"chunks": [["일주일", "a week"], ["있습니다", "am here"]]},
-	{"k": "invited", "group": "core", "ko": "김 대표님이 초대하셨습니다.", "en": "CEO Kim invited me.",
-		"qs": [["누가 초대했어요?", "Who invited you?"], ["대표님하고 어떻게 아세요?", "How do you know the CEO?"]],
-		"chunks": [["김 대표님이", "CEO Kim"], ["초대하셨습니다", "invited (me)"]]},
-	{"k": "parents", "group": "background", "ko": "부모님은 부산 분이십니다.", "en": "My parents are from Busan.",
-		"qs": [["부모님은 어디 분이세요?", "Where are your parents from?"], ["한국 분이세요?", "Are you Korean?"]],
-		"chunks": [["부모님은", "my parents"], ["부산 분", "Busan people"], ["~이십니다", "are"]]},
-	{"k": "korean", "group": "background", "yn": true, "ko": "한국어 잘 못합니다.", "en": "My Korean isn't good.",
-		"qs": [["한국어 잘하세요?", "Is your Korean good?"], ["한국말 편하세요?", "Are you comfortable in Korean?"]],
-		"chunks": [["한국어", "Korean"], ["잘 못합니다", "not good at"]]},
-	{"k": "twice", "group": "background", "yn": true, "ko": "두 번 왔습니다.", "en": "I've been twice.",
-		"qs": [["한국에 처음 오셨어요?", "Is this your first time in Korea?"], ["한국 자주 오세요?", "Do you come to Korea often?"]],
-		"chunks": [["두 번", "twice"], ["왔습니다", "came"]]},
-]
+static var FACTS: Array = Lines.data("cover").facts   # pieces of who you are, not answers to set questions ("~" = joins onto the word before it)
 # the deal, for the broker's check in the back room: what's on sale and the price change every party (it never makes it harder,
 # but you have to listen to the briefing); you always brought the money
-const ITEMS := [["usb", "USB", "USB", "the USB", "요"], ["hdd", "하드 드라이브", "hard drive", "the hard drive", "요"], ["phone", "휴대폰", "phone", "the phone", "이요"], ["docs", "서류", "documents", "the documents", "요"]]   # [audio key, Korean, English, "the …", polite ending]
-const PRICES := [["p3", "삼천만 원", "30 million won", "thirty million won"], ["p5", "오천만 원", "50 million won", "fifty million won"], ["p7", "칠천만 원", "70 million won", "seventy million won"], ["p10", "1억 원", "100 million won", "a hundred million won"]]
+static var ITEMS: Array = Lines.data("cover").items   # [audio key, Korean, English, "the …", polite ending]
+static var PRICES: Array = Lines.data("cover").prices
 const DEAL_FILE := "user://deal"
 const DEAL_FRESH := "user://deal_fresh"   # the car just briefed this one
 
@@ -63,28 +38,11 @@ static func deal_facts(d: Array) -> Array:   # the broker's three questions, wit
 
 static func deal_subs(d: Array) -> Dictionary:   # what the handler says about it
 	return {"h_item_" + ITEMS[d[0]][0]: "If he asks what you're after: %s." % ITEMS[d[0]][3], "h_price_" + PRICES[d[1]][0]: "The price is %s." % PRICES[d[1]][3]}
-const APPT := ["최 사장님하고 약속 있어요.", "I have an appointment with President Choi."]
-const YN := {"k": "yn", "chunks": [["네", "yes"], ["아니요", "no"]]}   # always yours to add in front, or not
-const TITLES := [   # who you're there for, and what people call them: the words to listen for at the party
-	["host", "김 대표님", "CEO Kim, the host"], ["broker", "사장님", "boss: the broker"],
-	["assistant", "윤 비서", "Secretary Yoon, his assistant"], ["security", "팀장님", "team leader: head of security"],
-]
-const DODGES := [["d_work", "일 얘기는 나중에 하시죠.", "Let's talk work later."], ["d_secret", "비밀입니다.", "That's a secret."], ["d_well", "글쎄요...", "Well..."]]
-const SUBS := {   # what the handler says, as quiet subtitles
-	"h_intro": "Tonight you're Eric Shin. Learn him on the way.", "h_name": "Your name. These are pieces, not a script.", "h_from": "You're from L.A.",
-	"h_job": "You're an investor. You run money for a fund.", "h_stay": "You're in Seoul for a week.",
-	"h_invited": "Kim, the host, invited you. Call her 김 대표님.", "h_parents": "You grew up in Koreatown. Your parents are from Busan.",
-	"h_korean": "That's why your Korean is rough. Own it.", "h_twice": "And you've been to Seoul twice before.",
-	"h_style": "Eric is confident. Short answers. Steer back to business.", "h_dodge": "If they ask something you don't know, dodge it.",
-	"h_phone": "It's all on your phone. But checking it while someone waits for an answer looks bad.",
-	"h_practice": "Let's practice. Nobody asks the same way twice. Use the pieces. Yes or no is up to you.", "h_good": "Good.", "h_good2": "That's it.", "h_close": "Close. Listen.",
-	"h_listen": "Now the people you're here for. We have their titles, not their faces. Listen for what they're called.", "h_t_host": "The host is Kim. People call him...",
-	"h_t_broker": "The broker is Choi. His people call him...", "h_t_assistant": "His assistant is Yoon. He calls her...",
-	"h_t_security": "The head of security gets called...", "h_t_bartender": "And the bartender is the one behind the bar.",
-	"h_no": "No. It's this.", "h_noticed": "Fine in here. At the party, someone waiting would notice that.", "h_done": "We're here. Be Eric.",
-	"h_deal": "Now the deal. Choi, the broker, is selling. You're the buyer.", "h_brought": "And yes, you brought the money.",
-	"h_appt": "To get to him, tell his assistant, or the host, that you have an appointment with President Choi.",
-}
+static var APPT: Array = Lines.data("cover").appt
+static var YN: Dictionary = Lines.data("cover").yn   # always yours to add in front, or not
+static var TITLES: Array = Lines.data("cover").titles   # who you're there for, and what people call them: the words to listen for at the party
+static var DODGES: Array = Lines.data("cover").dodges
+static var SUBS: Dictionary = Lines.data("cover").subs   # what the handler says, as quiet subtitles
 const STYLE := "Confident. Short answers. Steer back to business."
 const SEEN_FILE := "user://cover_seen"
 

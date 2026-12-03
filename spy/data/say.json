@@ -1,0 +1,137 @@
+{
+ "_about": "Who's listening. lines: what you're saying, the blank, its three endings (casual, polite, formal), Eric's sound for each. who: who's listening, how well you know them, why that ending. mean: each line in English.",
+ "lines": [
+  {
+   "k": "name",
+   "stem": "에릭 ___",
+   "forms": [
+    "신이야.",
+    "신이에요.",
+    "신입니다."
+   ]
+  },
+  {
+   "k": "from",
+   "stem": "LA에서 ___",
+   "forms": [
+    "왔어.",
+    "왔어요.",
+    "왔습니다."
+   ]
+  },
+  {
+   "k": "stay",
+   "stem": "일주일 ___",
+   "forms": [
+    "있어.",
+    "있어요.",
+    "있습니다."
+   ]
+  },
+  {
+   "k": "korean",
+   "stem": "한국어 잘 ___",
+   "forms": [
+    "못해.",
+    "못해요.",
+    "못합니다."
+   ]
+  },
+  {
+   "k": "twice",
+   "stem": "두 번 ___",
+   "forms": [
+    "왔어.",
+    "왔어요.",
+    "왔습니다."
+   ]
+  },
+  {
+   "k": "job",
+   "stem": "___",
+   "forms": [
+    "투자자야.",
+    "투자자예요.",
+    "투자자입니다."
+   ]
+  }
+ ],
+ "who": [
+  {
+   "who": "핸들러 · your handler",
+   "about": "an old friend: you two talk casually",
+   "why": "Your handler's an old friend: casual, no 요.",
+   "tag": "To a friend"
+  },
+  {
+   "who": "손님 · a guest",
+   "about": "you just met at the party: polite, but friendly",
+   "why": "Someone you just met at a party: polite but friendly, with 요.",
+   "tag": "To a guest"
+  },
+  {
+   "who": "최 사장님 · the broker",
+   "about": "a formal business meeting: the most formal speech",
+   "why": "A formal business meeting: the most formal ending, 습니다 / 입니다.",
+   "tag": "To the broker"
+  }
+ ],
+ "mean": {
+  "name": "I'm Eric Shin.",
+  "from": "I came from LA.",
+  "stay": "I'm here for a week.",
+  "korean": "My Korean isn't good.",
+  "twice": "I've been here twice.",
+  "job": "I'm an investor."
+ },
+ "voice": {
+  "say/name_casual": [
+   "me",
+   "에릭 신이야."
+  ],
+  "say/name_polite": [
+   "me",
+   "에릭 신이에요."
+  ],
+  "say/from_casual": [
+   "me",
+   "LA에서 왔어."
+  ],
+  "say/from_polite": [
+   "me",
+   "LA에서 왔어요."
+  ],
+  "say/stay_casual": [
+   "me",
+   "일주일 있어."
+  ],
+  "say/stay_polite": [
+   "me",
+   "일주일 있어요."
+  ],
+  "say/korean_casual": [
+   "me",
+   "한국어 잘 못해."
+  ],
+  "say/korean_polite": [
+   "me",
+   "한국어 잘 못해요."
+  ],
+  "say/twice_casual": [
+   "me",
+   "두 번 왔어."
+  ],
+  "say/twice_polite": [
+   "me",
+   "두 번 왔어요."
+  ],
+  "say/job_casual": [
+   "me",
+   "투자자야."
+  ],
+  "say/job_polite": [
+   "me",
+   "투자자예요."
+  ]
+ }
+}

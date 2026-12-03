@@ -1,0 +1,209 @@
+{
+ "_about": "Build it. rounds: what you mean, the sentence with its blank, the word's stem and its parts. to: who you're talking to and how well you know them. legend: the ? panel.",
+ "rounds": [
+  {
+   "k": "room",
+   "mean": "I found the room.",
+   "pre": "방을",
+   "stem": "찾",
+   "a": true,
+   "to": 0,
+   "about": "you",
+   "when": "past",
+   "mid": 1,
+   "end": 0
+  },
+  {
+   "k": "looking",
+   "mean": "President Choi was looking for you.",
+   "pre": "최 사장님이",
+   "stem": "찾",
+   "a": true,
+   "to": 1,
+   "about": "him",
+   "when": "past",
+   "mid": 2,
+   "end": 1
+  },
+  {
+   "k": "invite",
+   "mean": "I received the invitation.",
+   "pre": "초대장을",
+   "stem": "받",
+   "a": true,
+   "to": 2,
+   "about": "you",
+   "when": "past",
+   "mid": 1,
+   "end": 2
+  },
+  {
+   "k": "sat",
+   "mean": "The host has sat down.",
+   "pre": "대표님이",
+   "stem": "앉",
+   "a": true,
+   "to": 2,
+   "about": "her",
+   "when": "past",
+   "mid": 2,
+   "end": 2
+  },
+  {
+   "k": "week",
+   "mean": "I'm here for a week.",
+   "pre": "일주일",
+   "stem": "있",
+   "a": false,
+   "to": 1,
+   "about": "you",
+   "when": "now",
+   "mid": 0,
+   "end": 1
+  },
+  {
+   "k": "eat",
+   "mean": "I'm eating right now.",
+   "pre": "지금",
+   "stem": "먹",
+   "a": false,
+   "to": 0,
+   "about": "you",
+   "when": "now",
+   "mid": 0,
+   "end": 0
+  },
+  {
+   "k": "docs",
+   "mean": "I'm reading the documents.",
+   "pre": "서류를",
+   "stem": "읽",
+   "a": false,
+   "to": 2,
+   "about": "you",
+   "when": "now",
+   "mid": 0,
+   "end": 2
+  },
+  {
+   "k": "hostread",
+   "mean": "The host has already read it.",
+   "pre": "대표님이",
+   "stem": "읽",
+   "a": false,
+   "to": 1,
+   "about": "her",
+   "when": "past",
+   "mid": 2,
+   "end": 1
+  },
+  {
+   "k": "drive",
+   "mean": "I got the drive.",
+   "pre": "드라이브",
+   "stem": "받",
+   "a": true,
+   "to": 0,
+   "about": "you",
+   "when": "past",
+   "mid": 1,
+   "end": 0
+  }
+ ],
+ "to": [
+  [
+   "핸들러 · your handler",
+   "an old friend: casual"
+  ],
+  [
+   "손님 · a guest",
+   "you just met at the party: polite but friendly"
+  ],
+  [
+   "최 사장님 · the broker",
+   "a formal business meeting: most formal"
+  ]
+ ],
+ "legend": [
+  [
+   "Tense & respect",
+   "goes straight after the word",
+   [
+    [
+     "—",
+     "mid",
+     "it's happening now"
+    ],
+    [
+     "았 / 었",
+     "past",
+     "it already happened"
+    ],
+    [
+     "으셨",
+     "mid",
+     "someone above you did it (respect + past)"
+    ]
+   ]
+  ],
+  [
+   "Speech style",
+   "how the word ends",
+   [
+    [
+     "아 / 어",
+     "end",
+     "casual: an old friend"
+    ],
+    [
+     "아요 / 어요",
+     "end",
+     "polite: someone you've just met"
+    ],
+    [
+     "습니다",
+     "end",
+     "formal: business, the most formal"
+    ]
+   ]
+  ]
+ ],
+ "voice": {
+  "build/room": [
+   "me",
+   "방을 찾았어."
+  ],
+  "build/looking": [
+   "me",
+   "최 사장님이 찾으셨어요."
+  ],
+  "build/invite": [
+   "me",
+   "초대장을 받았습니다."
+  ],
+  "build/sat": [
+   "me",
+   "대표님이 앉으셨습니다."
+  ],
+  "build/week": [
+   "me",
+   "일주일 있어요."
+  ],
+  "build/eat": [
+   "me",
+   "지금 먹어."
+  ],
+  "build/docs": [
+   "me",
+   "서류를 읽습니다."
+  ],
+  "build/hostread": [
+   "me",
+   "대표님이 읽으셨어요."
+  ],
+  "build/drive": [
+   "me",
+   "드라이브 받았어."
+  ]
+ }
+}

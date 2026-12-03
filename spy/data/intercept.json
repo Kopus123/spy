@@ -1,0 +1,45 @@
+{
+ "_about": "Intercept (엿보기). You've lifted someone's phone: put each text they sent on tonight's timeline, from its ending alone. zones: the timeline's parts, left to right [id, label, what it means]. ending: per zone, what gives it away (shown after you send it in). phones: whose phone, who they're texting, and their texts. Each text: words [[word, what it means when tapped]] (verbs show their dictionary form: never the ending), when (a zone id), mark (the ending to light up afterwards: the end of the text). Rules for writing texts: no time words (아침, 어제, 이따, 밤…), nothing that only makes sense at one time, so the ending is the only clue; keep the verb different across one phone's texts. A game draws 6 texts per phone, a mix of zones.",
+ "zones": [
+  ["done", "ALREADY DONE", "already happened"],
+  ["later", "GOING TO", "hasn't happened yet"]
+ ],
+ "ending": {
+  "done": "았/었어요: it already happened",
+  "later": "(으)ㄹ 거예요: it's going to happen"
+ },
+ "phones": [
+  {
+   "who": "윤 비서 · the broker's assistant",
+   "to": "최 사장님",
+   "msgs": [
+    {"words": [["손님", "guest"], ["명단을", "명단 · list"], ["확인했어요.", "확인하다 · to check"]], "when": "done", "mark": "했어요"},
+    {"words": [["김", "Kim"], ["대표님한테", "대표님 · the CEO (the host)"], ["전화했어요.", "전화하다 · to phone"]], "when": "done", "mark": "했어요"},
+    {"words": [["차를", "차 · car"], ["준비했어요.", "준비하다 · to get ready"]], "when": "done", "mark": "했어요"},
+    {"words": [["USB를", "USB · the drive"], ["금고에", "금고 · safe"], ["넣었어요.", "넣다 · to put in"]], "when": "done", "mark": "었어요"},
+    {"words": [["에릭", "Eric"], ["신", "Shin"], ["씨를", "씨 · Mr / Ms"], ["만났어요.", "만나다 · to meet"]], "when": "done", "mark": "났어요"},
+    {"words": [["방을", "방 · room"], ["예약할", "예약하다 · to book"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "할 거예요"},
+    {"words": [["와인을", "와인 · wine"], ["주문할", "주문하다 · to order"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "할 거예요"},
+    {"words": [["경호원한테", "경호원 · guard"], ["말할", "말하다 · to tell"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "할 거예요"},
+    {"words": [["사장님", "사장님 · the boss"], ["방", "room"], ["문을", "문 · door"], ["잠글", "잠그다 · to lock"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "글 거예요"},
+    {"words": [["돈을", "돈 · money"], ["받을", "받다 · to receive"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "을 거예요"}
+   ]
+  },
+  {
+   "who": "경호팀장 · the head of security",
+   "to": "김 대표님",
+   "msgs": [
+    {"words": [["엘리베이터를", "엘리베이터 · lift"], ["점검했어요.", "점검하다 · to inspect"]], "when": "done", "mark": "했어요"},
+    {"words": [["뒷문을", "뒷문 · back door"], ["잠갔어요.", "잠그다 · to lock"]], "when": "done", "mark": "갔어요"},
+    {"words": [["기자를", "기자 · journalist"], ["내보냈어요.", "내보내다 · to send out"]], "when": "done", "mark": "냈어요"},
+    {"words": [["주차장에", "주차장 · car park"], ["갔어요.", "가다 · to go"]], "when": "done", "mark": "갔어요"},
+    {"words": [["카드를", "카드 · key card"], ["바꿨어요.", "바꾸다 · to change"]], "when": "done", "mark": "꿨어요"},
+    {"words": [["카메라를", "카메라 · camera"], ["켤", "켜다 · to switch on"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "켤 거예요"},
+    {"words": [["비서한테", "비서 · assistant"], ["물어볼", "물어보다 · to ask"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "볼 거예요"},
+    {"words": [["창문을", "창문 · window"], ["닫을", "닫다 · to close"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "을 거예요"},
+    {"words": [["팀원을", "팀원 · team member"], ["더", "more"], ["부를", "부르다 · to call (over)"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "를 거예요"},
+    {"words": [["로비에", "로비 · lobby"], ["내려갈", "내려가다 · to go down"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "갈 거예요"}
+   ]
+  }
+ ]
+}

@@ -1,4 +1,5 @@
 extends Control
+const Lines = preload("res://lines.gd")   # the Korean comes from spy/data/*.json
 ## Endings game 1: Fix the slip (실수 고치기), as a wiretap console in a surveillance van. Someone asks Eric a question; his
 ## answer is on the monitor with one wrong ending in it. Find the slip (tap it: the console flags it ANOMALY), load the
 ## cartridge with the right ending, and PATCH IN before they notice. Tap a word that was fine, or run out of time, and
@@ -6,32 +7,7 @@ extends Control
 
 const TIME := 25.0                 # before anyone notices (the clock starts once they've finished asking)
 const COLS := 206                  # a voice strip: one thin line per slice of the recording
-const ROUNDS := [
-	{"k": "name", "who": "도어맨 · the doorman", "q": "성함이 어떻게 되세요?", "q_clip": "gala/doorman_q_name_0", "q_en": "May I ask your name?",
-		"mean": "I'm Eric Shin. CEO Kim, the host, invited me.", "line": ["에릭", "신이야.", "김", "대표님이", "초대하셨어요."], "bad": 1,
-		"opts": ["신이에요.", "신이야.", "신이세요."], "why": "신이야 is casual: for friends. To the doorman, polite: 신이에요. (신이세요 puts respect, 시, on yourself: never.)", "fix": "slip/name"},
-	{"k": "car", "who": "최 사장님 · the broker", "q": "가져오셨어요?", "q_clip": "gala/broker_q_brought_0", "q_en": "Did you bring it? (the money)",
-		"mean": "Yes, I brought it. It's in the car.", "line": ["네,", "가져왔습니다.", "차에", "있어."], "bad": 3,
-		"opts": ["있습니다.", "있어.", "있었습니다."], "why": "You started formal with the man you're buying from: keep it up. 있어 is casual. (있었습니다: it WAS in the car, but isn't any more.)", "fix": "slip/car"},
-	{"k": "invited", "who": "손님 · a guest", "q": "누가 초대했어요?", "q_clip": "gala/g1_q_invited_0", "q_en": "Who invited you?",
-		"mean": "CEO Kim invited me. It's my first time here today.", "line": ["김", "대표님이", "초대했어요.", "오늘", "처음", "왔어요."], "bad": 2,
-		"opts": ["초대하셨어요.", "초대했어요.", "초대하셨어."], "why": "The host is above you: when she's the one doing it, add 시: 초대하셨어요. (초대하셨어 has the respect, but it's casual, to a guest you've just met.)", "fix": "slip/invited"},
-	{"k": "from", "who": "김 대표님 · the host", "q": "어디에서 오셨어요?", "q_clip": "gala/host_q_from_0", "q_en": "Where are you from?",
-		"mean": "I came from LA. I'm here for a week.", "line": ["LA에서", "와요.", "일주일", "있어요."], "bad": 1,
-		"opts": ["왔어요.", "와요.", "오셨어요."], "why": "You already came, so past: 왔어요. 와요 sounds like you're still on your way. (오셨어요 puts respect, 시, on yourself: never.)", "fix": "slip/from"},
-	{"k": "stay", "who": "손님 · a guest", "q": "한국에 얼마나 계세요?", "q_clip": "gala/g1_q_stay_0", "q_en": "How long are you in Korea?",
-		"mean": "I'm here for a week.", "line": ["일주일", "계세요."], "bad": 1,
-		"opts": ["있어요.", "계세요.", "있었어요."], "why": "계세요 is the respectful 'to be': for other people, never yourself. You: 있어요. (있었어요: you WERE here.)", "fix": "say/stay_polite"},
-	{"k": "parents", "who": "최 사장님 · the broker", "q": "한국어 잘하세요?", "q_clip": "gala/broker_q_korean_0", "q_en": "Is your Korean good?",
-		"mean": "My parents are from Busan. My Korean isn't good.", "line": ["부모님은", "부산", "분입니다.", "한국어", "잘", "못합니다."], "bad": 2,
-		"opts": ["분이십니다.", "분입니다.", "분이었습니다."], "why": "You're telling the broker about your parents. They're above you, so show them respect even when they're not here: 분이십니다. (분이었습니다: they WERE from Busan?)", "fix": "slip/parents"},
-	{"k": "twice", "who": "김 대표님 · the host", "q": "한국에 처음 오셨어요?", "q_clip": "gala/host_q_twice_0", "q_en": "Is this your first time in Korea?",
-		"mean": "No, I've been twice.", "line": ["아니요,", "두", "번", "와요."], "bad": 3,
-		"opts": ["왔어요.", "와요.", "올 거예요."], "why": "You've already been twice, so past: 왔어요. 와요 sounds like you're arriving now. (올 거예요: you're GOING to come.)", "fix": "slip/twice"},
-	{"k": "job", "who": "손님 · a guest", "q": "무슨 일 하세요?", "q_clip": "gala/g1_q_job_0", "q_en": "What do you do?",
-		"mean": "I'm an investor. I'm here for a week.", "line": ["저는", "투자자세요.", "일주일", "있어요."], "bad": 1,
-		"opts": ["투자자예요.", "투자자세요.", "투자자였어요."], "why": "투자자세요 puts respect (시) on yourself: never. You: 투자자예요. (투자자였어요: you USED to be one.)", "fix": "slip/job"},
-]
+static var ROUNDS: Array = Lines.data("slip").rounds
 const W := 1280.0
 const H := 720.0
 const AMBER := Color(1.0, 0.64, 0.24)
@@ -413,11 +389,10 @@ func _tap(i: int, b: Button) -> void:   # the slip: flag it, load the cartridges
 	note.text = "Slip found. Load the cartridge that fixes it, then PATCH IN."; note.add_theme_color_override("font_color", AMBER_TXT)
 
 
-const KIND := {"name": "casual", "car": "casual", "invited": "respect", "from": "tense", "stay": "respect", "parents": "respect", "twice": "tense", "job": "respect"}
 
 
 func _kind(r: Dictionary) -> String:   # what's wrong with the slip (for the flag), set by hand for each round
-	return KIND.get(r.k, "")
+	return r.get("kind", "")
 
 
 func _load_cartridges(r: Dictionary) -> void:   # they slide in one after another
@@ -819,7 +794,7 @@ func _run_test() -> void:
 	var not_last := ROUNDS.filter(func(r): return r.bad != r.line.size() - 1).size()
 	var formal := ROUNDS.filter(func(r): return r.opts[0].ends_with("니다.")).size()
 	var formal_wrong := ROUNDS.filter(func(r): return r.opts.slice(1).any(func(o): return o.ends_with("니다."))).size()
-	_check(ROUNDS.all(func(r): return KIND.has(r.k)), "every round says what kind of slip it is (casual, wrong time, or respect)")
+	_check(ROUNDS.all(func(r): return r.get("kind", "") in ["casual", "tense", "respect"]), "every round says what kind of slip it is (casual, wrong time, or respect)")
 	_check(not_last >= 4 and formal <= ROUNDS.size() / 2 and formal_wrong >= 2, "no shortcuts: the slip is often not the last word (%d of 8), the fix is formal only sometimes (%d of 8), some wrong choices are formal too (%d)" % [not_last, formal, formal_wrong])
 	_check(play_box.visible and live and said.back() == order[0].q_clip and line_box.get_child_count() == order[0].line.size() and opt_box.get_child_count() == 0 and not anomaly.visible and patch_btn.disabled, "a tape: they ask (you hear it), Eric's line on the monitor, no cartridges and no flag yet, PATCH IN locked")
 	var a0 := reel_a

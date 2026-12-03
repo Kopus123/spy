@@ -357,11 +357,12 @@ func _talk(kind: String, lines: Array) -> void:
 		if l[1].begins_with("g_"):   # talking about you: a look your way
 			var dm: Vector3 = player.position - p.body.position
 			p.body.rotation.y = atan2(-dm.x, -dm.z)
-		var voice_id: String = _vk(p) + "_" + l[1]
+		var lid: String = Lines.pick(LINES, l[1]) if LINES.has(l[1]) else l[1]   # one of the line's wordings (data/gala.json)
+		var voice_id: String = _vk(p) + "_" + lid
 		p.audio.stream = _clip(voice_id); p.audio.play(); played.append(voice_id)
-		if LINES.has(l[1]): _hear(p, LINES[l[1]][0] if english else GLOSS.get(l[1], LINES[l[1]][0]), voice_id)
+		if LINES.has(lid): _hear(p, LINES[lid][0] if english else GLOSS.get(lid, LINES[lid][0]), voice_id)
 		p["line"] = l[1]
-		if LINES.has(l[1]): _perceive(p, LINES[l[1]][0])
+		if LINES.has(lid): _perceive(p, LINES[lid][0])
 		await _wait_line(p.audio)
 		p["line"] = ""
 		if l[1].begins_with("g_") and not p.gone: _spread(p, l[1].trim_prefix("g_"))
