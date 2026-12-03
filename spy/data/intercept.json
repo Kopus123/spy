@@ -1,44 +1,578 @@
 {
- "_about": "Intercept (엿보기). You've lifted someone's phone: put each text they sent on tonight's timeline, from its ending alone. zones: the timeline's parts, left to right [id, label, what it means]. ending: per zone, what gives it away (shown after you send it in). phones: whose phone, who they're texting, and their texts. Each text: words [[word, what it means when tapped]] (verbs show their dictionary form: never the ending), when (a zone id), mark (the ending to light up afterwards: the end of the text). Rules for writing texts: no time words (아침, 어제, 이따, 밤…), nothing that only makes sense at one time, so the ending is the only clue; keep the verb different across one phone's texts. A game draws 6 texts per phone, a mix of zones.",
- "zones": [
-  ["done", "ALREADY DONE", "already happened"],
-  ["later", "GOING TO", "hasn't happened yet"]
- ],
- "ending": {
-  "done": "았/었어요: it already happened",
-  "later": "(으)ㄹ 거예요: it's going to happen"
+ "_about": "Intercept (엿보기). You've lifted someone's phone: pin each text they sent somewhere along tonight's line (before NOW, at NOW, or after), from its ending alone; texts that depend on each other must be in order. Then your handler asks two questions about them. kinds: what each kind of ending means [label for the handler's answers, where it goes: before/now/later, the ending, what it means, a short name for the key on the sticky note]. phones: whose phone, who they're texting, and their texts. Each text: id, words [[word, what it means when tapped]] (verbs show their dictionary form, never the ending; helper words say they go with the word before), kind, mark (the ending to light up afterwards: the end of the text), ask (what the handler calls it: 'What about <ask>?'), after (ids that must come before it on the line), topic (the grammar topic it needs). Rules for writing texts: no time words (아침, 어제, 이따, 밤…) and nothing that only makes sense at one time, so the ending is the only clue to when; one verb once per phone; a pair linked by 'after' must be in the same part of the line, so the order comes from reading what they say. A game draws 6 texts per phone: at least two before NOW and two after, at most one now, and at least one linked pair.",
+ "kinds": {
+  "did": [
+   "Done already",
+   "before",
+   "았/었어요",
+   "it already happened",
+   "done"
+  ],
+  "was_doing": [
+   "Was in the middle of it",
+   "before",
+   "고 있었어요",
+   "was happening, back then",
+   "was doing"
+  ],
+  "doing": [
+   "Doing it right now",
+   "now",
+   "고 있어요",
+   "happening right now",
+   "doing now"
+  ],
+  "will": [
+   "Going to",
+   "later",
+   "(으)ㄹ 거예요",
+   "is going to happen",
+   "going to"
+  ],
+  "want": [
+   "Wants to (not done)",
+   "later",
+   "고 싶어요",
+   "wants to: hasn't happened",
+   "wants to"
+  ],
+  "must": [
+   "Has to (not done)",
+   "later",
+   "아/어야 해요",
+   "has to: hasn't happened yet",
+   "has to"
+  ]
  },
  "phones": [
   {
    "who": "윤 비서 · the broker's assistant",
+   "they": "she",
    "to": "최 사장님",
    "msgs": [
-    {"words": [["손님", "guest"], ["명단을", "명단 · list"], ["확인했어요.", "확인하다 · to check"]], "when": "done", "mark": "했어요"},
-    {"words": [["김", "Kim"], ["대표님한테", "대표님 · the CEO (the host)"], ["전화했어요.", "전화하다 · to phone"]], "when": "done", "mark": "했어요"},
-    {"words": [["차를", "차 · car"], ["준비했어요.", "준비하다 · to get ready"]], "when": "done", "mark": "했어요"},
-    {"words": [["USB를", "USB · the drive"], ["금고에", "금고 · safe"], ["넣었어요.", "넣다 · to put in"]], "when": "done", "mark": "었어요"},
-    {"words": [["에릭", "Eric"], ["신", "Shin"], ["씨를", "씨 · Mr / Ms"], ["만났어요.", "만나다 · to meet"]], "when": "done", "mark": "났어요"},
-    {"words": [["방을", "방 · room"], ["예약할", "예약하다 · to book"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "할 거예요"},
-    {"words": [["와인을", "와인 · wine"], ["주문할", "주문하다 · to order"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "할 거예요"},
-    {"words": [["경호원한테", "경호원 · guard"], ["말할", "말하다 · to tell"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "할 거예요"},
-    {"words": [["사장님", "사장님 · the boss"], ["방", "room"], ["문을", "문 · door"], ["잠글", "잠그다 · to lock"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "글 거예요"},
-    {"words": [["돈을", "돈 · money"], ["받을", "받다 · to receive"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "을 거예요"}
+    {
+     "id": "usb_got",
+     "words": [
+      [
+       "USB를",
+       "USB · the drive"
+      ],
+      [
+       "가져왔어요.",
+       "가져오다 · to bring"
+      ]
+     ],
+     "kind": "did",
+     "mark": "왔어요",
+     "ask": "bringing the USB",
+     "topic": "tense"
+    },
+    {
+     "id": "usb_safe",
+     "words": [
+      [
+       "USB를",
+       "USB · the drive"
+      ],
+      [
+       "금고에",
+       "금고 · safe"
+      ],
+      [
+       "넣었어요.",
+       "넣다 · to put in"
+      ]
+     ],
+     "kind": "did",
+     "mark": "었어요",
+     "ask": "the USB going in the safe",
+     "after": [
+      "usb_got"
+     ],
+     "topic": "tense"
+    },
+    {
+     "id": "list",
+     "words": [
+      [
+       "손님",
+       "guest"
+      ],
+      [
+       "명단을",
+       "명단 · list"
+      ],
+      [
+       "출력했어요.",
+       "출력하다 · to print out"
+      ]
+     ],
+     "kind": "did",
+     "mark": "했어요",
+     "ask": "printing the guest list",
+     "topic": "tense"
+    },
+    {
+     "id": "kim",
+     "words": [
+      [
+       "김",
+       "Kim"
+      ],
+      [
+       "대표님하고",
+       "대표님 · the CEO (the host)"
+      ],
+      [
+       "통화하고",
+       "통화하다 · to be on the phone"
+      ],
+      [
+       "있었어요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "was_doing",
+     "mark": "고 있었어요",
+     "ask": "her call with CEO Kim",
+     "topic": "doing"
+    },
+    {
+     "id": "car",
+     "words": [
+      [
+       "차를",
+       "차 · car"
+      ],
+      [
+       "준비했어요.",
+       "준비하다 · to get ready"
+      ]
+     ],
+     "kind": "did",
+     "mark": "했어요",
+     "ask": "getting the car ready",
+     "topic": "tense"
+    },
+    {
+     "id": "wait",
+     "words": [
+      [
+       "에릭",
+       "Eric"
+      ],
+      [
+       "신",
+       "Shin"
+      ],
+      [
+       "씨를",
+       "씨 · Mr / Ms"
+      ],
+      [
+       "기다리고",
+       "기다리다 · to wait for"
+      ],
+      [
+       "있어요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "doing",
+     "mark": "고 있어요",
+     "ask": "waiting for Eric Shin",
+     "topic": "doing"
+    },
+    {
+     "id": "wine",
+     "words": [
+      [
+       "와인을",
+       "와인 · wine"
+      ],
+      [
+       "고르고",
+       "고르다 · to pick"
+      ],
+      [
+       "있어요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "doing",
+     "mark": "고 있어요",
+     "ask": "picking the wine",
+     "topic": "doing"
+    },
+    {
+     "id": "room",
+     "words": [
+      [
+       "방을",
+       "방 · room"
+      ],
+      [
+       "예약할",
+       "예약하다 · to book"
+      ],
+      [
+       "거예요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "will",
+     "mark": "할 거예요",
+     "ask": "booking the room",
+     "topic": "tense"
+    },
+    {
+     "id": "guard",
+     "words": [
+      [
+       "경호원한테",
+       "경호원 · guard"
+      ],
+      [
+       "말해야",
+       "말하다 · to tell"
+      ],
+      [
+       "해요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "must",
+     "mark": "야 해요",
+     "ask": "telling the guard",
+     "topic": "must"
+    },
+    {
+     "id": "home",
+     "words": [
+      [
+       "집에",
+       "집 · home"
+      ],
+      [
+       "가고",
+       "가다 · to go"
+      ],
+      [
+       "싶어요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "want",
+     "mark": "고 싶어요",
+     "ask": "going home",
+     "topic": "want"
+    },
+    {
+     "id": "money_get",
+     "words": [
+      [
+       "돈을",
+       "돈 · money"
+      ],
+      [
+       "받을",
+       "받다 · to receive"
+      ],
+      [
+       "거예요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "will",
+     "mark": "을 거예요",
+     "ask": "getting the money",
+     "topic": "tense"
+    },
+    {
+     "id": "money_count",
+     "words": [
+      [
+       "돈을",
+       "돈 · money"
+      ],
+      [
+       "세야",
+       "세다 · to count"
+      ],
+      [
+       "해요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "must",
+     "mark": "야 해요",
+     "ask": "counting the money",
+     "after": [
+      "money_get"
+     ],
+     "topic": "must"
+    }
    ]
   },
   {
    "who": "경호팀장 · the head of security",
+   "they": "he",
    "to": "김 대표님",
    "msgs": [
-    {"words": [["엘리베이터를", "엘리베이터 · lift"], ["점검했어요.", "점검하다 · to inspect"]], "when": "done", "mark": "했어요"},
-    {"words": [["뒷문을", "뒷문 · back door"], ["잠갔어요.", "잠그다 · to lock"]], "when": "done", "mark": "갔어요"},
-    {"words": [["기자를", "기자 · journalist"], ["내보냈어요.", "내보내다 · to send out"]], "when": "done", "mark": "냈어요"},
-    {"words": [["주차장에", "주차장 · car park"], ["갔어요.", "가다 · to go"]], "when": "done", "mark": "갔어요"},
-    {"words": [["카드를", "카드 · key card"], ["바꿨어요.", "바꾸다 · to change"]], "when": "done", "mark": "꿨어요"},
-    {"words": [["카메라를", "카메라 · camera"], ["켤", "켜다 · to switch on"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "켤 거예요"},
-    {"words": [["비서한테", "비서 · assistant"], ["물어볼", "물어보다 · to ask"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "볼 거예요"},
-    {"words": [["창문을", "창문 · window"], ["닫을", "닫다 · to close"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "을 거예요"},
-    {"words": [["팀원을", "팀원 · team member"], ["더", "more"], ["부를", "부르다 · to call (over)"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "를 거예요"},
-    {"words": [["로비에", "로비 · lobby"], ["내려갈", "내려가다 · to go down"], ["거예요.", "(goes with the word before)"]], "when": "later", "mark": "갈 거예요"}
+    {
+     "id": "lift",
+     "words": [
+      [
+       "엘리베이터를",
+       "엘리베이터 · lift"
+      ],
+      [
+       "점검했어요.",
+       "점검하다 · to inspect"
+      ]
+     ],
+     "kind": "did",
+     "mark": "했어요",
+     "ask": "checking the lift",
+     "topic": "tense"
+    },
+    {
+     "id": "back",
+     "words": [
+      [
+       "뒷문을",
+       "뒷문 · back door"
+      ],
+      [
+       "잠갔어요.",
+       "잠그다 · to lock"
+      ]
+     ],
+     "kind": "did",
+     "mark": "갔어요",
+     "ask": "locking the back door",
+     "topic": "tense"
+    },
+    {
+     "id": "press_find",
+     "words": [
+      [
+       "기자를",
+       "기자 · journalist"
+      ],
+      [
+       "찾았어요.",
+       "찾다 · to find"
+      ]
+     ],
+     "kind": "did",
+     "mark": "았어요",
+     "ask": "finding the journalist",
+     "topic": "tense"
+    },
+    {
+     "id": "press_out",
+     "words": [
+      [
+       "기자를",
+       "기자 · journalist"
+      ],
+      [
+       "내보냈어요.",
+       "내보내다 · to send out"
+      ]
+     ],
+     "kind": "did",
+     "mark": "냈어요",
+     "ask": "sending the journalist out",
+     "after": [
+      "press_find"
+     ],
+     "topic": "tense"
+    },
+    {
+     "id": "cams",
+     "words": [
+      [
+       "카메라를",
+       "카메라 · camera"
+      ],
+      [
+       "보고",
+       "보다 · to watch"
+      ],
+      [
+       "있었어요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "was_doing",
+     "mark": "고 있었어요",
+     "ask": "watching the cameras",
+     "topic": "doing"
+    },
+    {
+     "id": "lobby",
+     "words": [
+      [
+       "로비에서",
+       "로비 · lobby"
+      ],
+      [
+       "손님들을",
+       "손님 · guest"
+      ],
+      [
+       "확인하고",
+       "확인하다 · to check"
+      ],
+      [
+       "있어요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "doing",
+     "mark": "고 있어요",
+     "ask": "checking guests in the lobby",
+     "topic": "doing"
+    },
+    {
+     "id": "cards",
+     "words": [
+      [
+       "카드를",
+       "카드 · key card"
+      ],
+      [
+       "바꾸고",
+       "바꾸다 · to change"
+      ],
+      [
+       "있어요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "doing",
+     "mark": "고 있어요",
+     "ask": "changing the key cards",
+     "topic": "doing"
+    },
+    {
+     "id": "windows",
+     "words": [
+      [
+       "창문을",
+       "창문 · window"
+      ],
+      [
+       "닫을",
+       "닫다 · to close"
+      ],
+      [
+       "거예요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "will",
+     "mark": "을 거예요",
+     "ask": "closing the windows",
+     "topic": "tense"
+    },
+    {
+     "id": "team",
+     "words": [
+      [
+       "팀원을",
+       "팀원 · team member"
+      ],
+      [
+       "더",
+       "more"
+      ],
+      [
+       "불러야",
+       "부르다 · to call (over)"
+      ],
+      [
+       "해요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "must",
+     "mark": "야 해요",
+     "ask": "calling more of the team",
+     "topic": "must"
+    },
+    {
+     "id": "up",
+     "words": [
+      [
+       "팀원들하고",
+       "팀원 · team member"
+      ],
+      [
+       "같이",
+       "together"
+      ],
+      [
+       "올라갈",
+       "올라가다 · to go up"
+      ],
+      [
+       "거예요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "will",
+     "mark": "갈 거예요",
+     "ask": "going up with the team",
+     "after": [
+      "team"
+     ],
+     "topic": "tense"
+    },
+    {
+     "id": "ask_asst",
+     "words": [
+      [
+       "비서한테",
+       "비서 · assistant"
+      ],
+      [
+       "물어볼",
+       "물어보다 · to ask"
+      ],
+      [
+       "거예요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "will",
+     "mark": "볼 거예요",
+     "ask": "asking the assistant",
+     "topic": "tense"
+    },
+    {
+     "id": "smoke",
+     "words": [
+      [
+       "담배",
+       "담배 · cigarette"
+      ],
+      [
+       "피우고",
+       "피우다 · to smoke"
+      ],
+      [
+       "싶어요.",
+       "(goes with the word before)"
+      ]
+     ],
+     "kind": "want",
+     "mark": "고 싶어요",
+     "ask": "having a smoke",
+     "topic": "want"
+    }
    ]
   }
  ]
