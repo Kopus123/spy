@@ -1330,5 +1330,37 @@
  "slip/job": [
   "me",
   "저는 투자자예요. 일주일 있어요."
+ ],
+ "slip/said_name": [
+  "me",
+  "에릭 신이야. 김 대표님이 초대하셨어요."
+ ],
+ "slip/said_car": [
+  "me",
+  "네, 가져왔습니다. 차에 있어."
+ ],
+ "slip/said_invited": [
+  "me",
+  "김 대표님이 초대했어요. 오늘 처음 왔어요."
+ ],
+ "slip/said_from": [
+  "me",
+  "LA에서 와요. 일주일 있어요."
+ ],
+ "slip/said_stay": [
+  "me",
+  "일주일 계세요."
+ ],
+ "slip/said_parents": [
+  "me",
+  "부모님은 부산 분입니다. 한국어 잘 못합니다."
+ ],
+ "slip/said_twice": [
+  "me",
+  "아니요, 두 번 와요."
+ ],
+ "slip/said_job": [
+  "me",
+  "저는 투자자세요. 일주일 있어요."
  ]
 }

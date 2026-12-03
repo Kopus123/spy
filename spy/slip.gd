@@ -103,6 +103,8 @@ var brief: Panel                   # how to play, before the first tape
 var wave_them: Control
 var wave_eric: Control
 var start_btn: Button
+var was_row: HBoxContainer          # after the tape: what Eric actually said, to compare
+var was_l: RichTextLabel
 var focus: Control                 # a pulsing frame round the part you use next
 
 
@@ -251,7 +253,7 @@ func _build_center() -> void:   # the monitor
 	var crt := Panel.new(); crt.position = Vector2(290, 116); crt.size = Vector2(680, 532); crt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var cs := _box(Color(0.07, 0.047, 0.02), Color(0.106, 0.122, 0.133), 22, 10); cs.shadow_color = Color(1.0, 0.6, 0.2, 0.08); cs.shadow_size = 18; crt.add_theme_stylebox_override("panel", cs); play_box.add_child(crt)
 	var glow := _animated(Control.new()); glow.size = crt.size; glow.mouse_filter = Control.MOUSE_FILTER_IGNORE; glow.draw.connect(_draw_crt.bind(glow)); crt.add_child(glow)
-	var v := VBoxContainer.new(); v.position = Vector2(30, 22); v.size = Vector2(620, 488); v.add_theme_constant_override("separation", 8); crt.add_child(v)
+	var v := VBoxContainer.new(); v.position = Vector2(30, 22); v.size = Vector2(620, 488); v.add_theme_constant_override("separation", 5); crt.add_child(v)
 	tc_l = _label("LINE 03 · 42F PENTHOUSE · SEOUL", 11, AMBER_DIM, true); v.add_child(tc_l)
 	who_l = _label("", 14, AMBER, true); v.add_child(who_l)
 	var qrow := HBoxContainer.new(); qrow.add_theme_constant_override("separation", 14); v.add_child(qrow)
@@ -260,13 +262,21 @@ func _build_center() -> void:   # the monitor
 	wave_them = _wave_strip("them"); v.add_child(wave_them)
 	q_en = _label("", 17, Color(0.79, 0.54, 0.21)); v.add_child(q_en)
 	var div := ColorRect.new(); div.color = Color(0.29, 0.2, 0.09); div.custom_minimum_size = Vector2(0, 1); v.add_child(div)
-	you_l = _label("", 14, Color(0.88, 0.71, 0.31), true); you_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; you_l.custom_minimum_size = Vector2(620, 0); v.add_child(you_l)
+	var yrow := HBoxContainer.new(); yrow.add_theme_constant_override("separation", 10); v.add_child(yrow)
+	var hear_e := _button("▶", 16, Vector2(44, 34)); hear_e.size_flags_vertical = Control.SIZE_SHRINK_CENTER; yrow.add_child(hear_e)
+	hear_e.pressed.connect(func(): _say(order[n].fix if not live else "slip/said_" + order[n].k))   # as he said it (slip and all); after the tape, how it should go
+	you_l = _label("", 14, Color(0.88, 0.71, 0.31), true); you_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; you_l.custom_minimum_size = Vector2(566, 0); yrow.add_child(you_l)
 	var lwrap := Control.new(); lwrap.custom_minimum_size = Vector2(620, 96); v.add_child(lwrap)
 	line_box = HBoxContainer.new(); line_box.position = Vector2(0, 26); line_box.add_theme_constant_override("separation", 14); lwrap.add_child(line_box)
 	anomaly = _label("ANOMALY", 13, Color(0.04, 0.05, 0.06), true)
 	var ast := _box(RED, RED, 0); ast.content_margin_left = 8; ast.content_margin_right = 8; anomaly.add_theme_stylebox_override("normal", ast); anomaly.visible = false; lwrap.add_child(anomaly)
 	wave_eric = _wave_strip("eric"); v.add_child(wave_eric)
-	note = _label("", 18, Color(0.85, 0.8, 0.72)); note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; note.custom_minimum_size = Vector2(620, 0); v.add_child(note)
+	was_row = HBoxContainer.new(); was_row.add_theme_constant_override("separation", 10); v.add_child(was_row)
+	var hear_w := _button("▶", 16, Vector2(44, 34)); hear_w.pressed.connect(func(): _say("slip/said_" + order[n].k)); was_row.add_child(hear_w)
+	was_l = RichTextLabel.new(); was_l.bbcode_enabled = true; was_l.fit_content = true; was_l.scroll_active = false; was_l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	was_l.custom_minimum_size = Vector2(566, 0); was_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER; was_l.add_theme_font_size_override("normal_font_size", 22); was_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; was_row.add_child(was_l)
+	was_row.visible = false
+	note = _label("", 17, Color(0.85, 0.8, 0.72)); note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; note.custom_minimum_size = Vector2(620, 0); v.add_child(note)
 	rec_l = _label("● REC", 13, RED, true); rec_l.position = Vector2(600, 20); crt.add_child(rec_l)
 	var freq := _animated(Control.new()); freq.position = Vector2(290, 654); freq.size = Vector2(680, 48); freq.draw.connect(_draw_freq.bind(freq)); play_box.add_child(freq)
 	freq.gui_input.connect(_spin_dial)   # (you can spin it: it does nothing, like a fidget)
@@ -358,7 +368,7 @@ func _round() -> void:   # they ask; Eric's answer is on the monitor, with a sli
 	note.text = "Careful: tap a word that's fine and they notice."; note.add_theme_color_override("font_color", Color(0.62, 0.58, 0.52))
 	patch_btn.visible = true; patch_btn.disabled = true; next_btn.visible = false
 	picking = false; chosen = ""; t = TIME; live = true; hold = true
-	waves.eric = PackedFloat32Array()
+	waves.eric = PackedFloat32Array(); was_row.visible = false
 	_tune_to(88.5 + fmod(ROUNDS.find(r) * 2.37 + 1.3, 19.0))
 	_say(r.q_clip)
 
@@ -465,6 +475,9 @@ func _end_round(ok: bool, why_lost: String) -> void:
 	anomaly.visible = false
 	patch_btn.visible = false; next_btn.visible = true
 	next_btn.text = "NEXT TAPE  ▸" if n < order.size() - 1 else "DEBRIEF  ▸"
+	var was := []   # what he actually said, the slip in red, to compare with the fixed line above
+	for i in r.line.size(): was.append("[color=#ff6a5c][u]%s[/u][/color]" % r.line[i] if i == r.bad else r.line[i])
+	was_l.text = "[color=#8a7a62]WAS:[/color]  [color=#d9c7a8]%s[/color]" % " ".join(was); was_row.visible = true
 	_say(r.fix)   # and you hear how it should have gone
 
 
@@ -827,6 +840,16 @@ func _run_test() -> void:
 		await get_tree().process_frame; await get_tree().process_frame
 		widest = maxf(widest, line_box.get_combined_minimum_size().x)
 	_check(widest <= 620.0, "every line fits on the monitor (widest %.0f of 620 px)" % widest)
+	var worst := 0.0; var room := 0.0
+	for r0 in ROUNDS:   # the longest ending: a fine word tapped, then the explanation, with WAS showing
+		n = ROUNDS.find(r0); order = ROUNDS.duplicate(); _round()
+		var fine0: int = (r0.bad + 1) % r0.line.size()
+		_end_round(false, "%s was fine: the slip was %s. They noticed." % [r0.line[fine0], r0.line[r0.bad]])
+		await get_tree().process_frame; await get_tree().process_frame
+		var crt: Control = note.get_parent().get_parent()
+		worst = maxf(worst, note.get_global_rect().end.y); room = crt.get_global_rect().end.y - 12.0
+	_check(worst <= room, "the longest explanation still fits on the monitor (bottom %.0f, room to %.0f)" % [worst, room])
+	voice.stop()
 	_start(); await get_tree().process_frame
 	await _shot("slip_round")
 	var fine: int = (order[0].bad + 1) % order[0].line.size()
@@ -844,6 +867,9 @@ func _run_test() -> void:
 	await get_tree().create_timer(0.6).timeout
 	var fixed: Button = line_box.get_child(order[0].bad)
 	_check(speaking == "eric" and banner.text.begins_with("CLEAN"), "Eric's right line plays, recorded in the strip under his line")
+	_check(was_row.visible and was_l.get_parsed_text().contains(order[0].line[order[0].bad]) and not was_row.get_parent().get_children().filter(func(x): return x == was_row).is_empty(), "after the tape: WAS shows what he actually said (the slip in red) to compare with the fixed line")
+	var all_said := ROUNDS.all(func(r): return ResourceLoader.exists("res://voice/slip/said_%s.mp3" % r.k))
+	_check(all_said, "every line is recorded as Eric said it (slip and all), for his ▶")
 	_check(smooth == 1 and not live and next_btn.visible and said.back() == order[0].fix and fixed.text == order[0].opts[0] and note.text.begins_with("CLEAN"), "patch in the right one: the word glitches into the fix, CLEAN, and Eric says it properly")
 	var col := fixed.get_theme_color("font_color")
 	_check(fixed.get_theme_color("font_hover_color") == col and fixed.get_theme_color("font_disabled_color") == col and fixed.disabled, "the fixed word stays put whatever your finger does (no flicker)")
