@@ -86,6 +86,10 @@ var arm: Control
 var note: Label
 var timer_l: Label
 var timer_box: Panel
+var brushed: ImageTexture            # brushed-metal streaks (made once)
+var grain: ImageTexture              # fine speckle
+var tune := 103.7                  # the tuning drum: the frequency under the needle
+var tune_tw: Tween
 var rec_l: Label
 var leds: Array = []
 var flash: ColorRect
@@ -118,6 +122,7 @@ func _ready() -> void:
 	stage = Control.new(); stage.set_anchors_preset(Control.PRESET_CENTER); stage.offset_left = -W / 2; stage.offset_right = W / 2; stage.offset_top = -H / 2; stage.offset_bottom = H / 2
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(stage)
 	play_box = Control.new(); play_box.size = Vector2(W, H); play_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; stage.add_child(play_box)
+	_make_textures()
 	_build_top(); _build_left(); _build_center(); _build_right()
 	end_box = _build_end()
 	focus = _animated(Control.new()); focus.size = Vector2(W, H); focus.mouse_filter = Control.MOUSE_FILTER_IGNORE; focus.draw.connect(_draw_focus.bind(focus)); stage.add_child(focus)
@@ -130,6 +135,52 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- building the console
 
+func _make_textures() -> void:   # brushed streaks run along the metal; speckle breaks up the flat colour
+	var rng := RandomNumberGenerator.new(); rng.seed = 447
+	var img := Image.create(256, 256, false, Image.FORMAT_RGBA8)
+	for y in 256:
+		var v := rng.randf(); var row := rng.randf_range(0.25, 1.0)
+		for x in 256:
+			v = lerpf(v, rng.randf(), 0.05)
+			img.set_pixel(x, y, Color(1, 1, 1, row * v))
+	brushed = ImageTexture.create_from_image(img)
+	var g := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y in 128:
+		for x in 128:
+			var k := rng.randf()
+			g.set_pixel(x, y, Color(1, 1, 1, rng.randf() * 0.6) if k > 0.5 else Color(0, 0, 0, rng.randf() * 0.8))
+	grain = ImageTexture.create_from_image(g)
+
+
+func _metal(c: Control, r: Rect2, base: Color, screws := false) -> void:   # a plate of real-looking metal: light from above, brushed, speckled, bevelled, worn
+	c.draw_rect(r, base)
+	var top := base.lightened(0.1); var bot := base.darkened(0.35)
+	c.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]), PackedColorArray([top, top, bot, bot]))
+	c.draw_texture_rect(brushed, r, false, Color(1, 1, 1, 0.07))
+	c.draw_texture_rect(grain, r, true, Color(1, 1, 1, 0.09))
+	var rng := RandomNumberGenerator.new(); rng.seed = int(r.position.x * 13 + r.position.y * 7 + r.size.x)
+	for k in int(r.size.x * r.size.y / 9000.0) + 2:   # scuffs and scratches
+		var a := r.position + Vector2(rng.randf() * r.size.x, rng.randf() * r.size.y)
+		c.draw_line(a, a + Vector2.from_angle(rng.randf_range(-0.5, 0.5)) * rng.randf_range(8, 40), Color(1, 1, 1, rng.randf_range(0.02, 0.06)), 1.0)
+	c.draw_line(r.position + Vector2(1, 1), Vector2(r.end.x - 1, r.position.y + 1), Color(1, 1, 1, 0.16), 1.0)   # bevel: lit top and left edge,
+	c.draw_line(r.position + Vector2(1, 1), Vector2(r.position.x + 1, r.end.y - 1), Color(1, 1, 1, 0.07), 1.0)
+	c.draw_line(Vector2(r.position.x + 1, r.end.y - 1), r.end - Vector2(1, 1), Color(0, 0, 0, 0.6), 1.5)   # shadowed bottom and right
+	c.draw_line(Vector2(r.end.x - 1, r.position.y + 1), r.end - Vector2(1, 1), Color(0, 0, 0, 0.4), 1.5)
+	if screws:
+		var i := 0
+		for sp in [r.position + Vector2(11, 11), Vector2(r.end.x - 11, r.position.y + 11), Vector2(r.position.x + 11, r.end.y - 11), r.end - Vector2(11, 11)]:
+			_screw(c, sp, 0.4 + i * 1.3); i += 1
+
+
+func _screw(c: Control, at: Vector2, ang: float) -> void:   # recessed, domed, a slot at its own angle
+	c.draw_circle(at + Vector2(0.5, 1.5), 6.5, Color(0, 0, 0, 0.55))
+	c.draw_circle(at, 5.5, Color(0.3, 0.32, 0.34))
+	c.draw_circle(at - Vector2(1.2, 1.2), 3.6, Color(0.42, 0.44, 0.46))
+	c.draw_arc(at, 5.5, PI * 0.9, PI * 1.6, 8, Color(1, 1, 1, 0.3), 1.0)
+	var d := Vector2.from_angle(ang) * 4.5
+	c.draw_line(at - d, at + d, Color(0.08, 0.09, 0.1), 1.8)
+
+
 func _label(s: String, size: int, col: Color, use_mono := false) -> Label:
 	var l := Label.new(); l.text = s; l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", col)
 	if use_mono: l.add_theme_font_override("font", mono)
@@ -141,7 +192,8 @@ func _box(col: Color, edge: Color, radius: int, border := 1) -> StyleBoxFlat:
 
 
 func _panel(pos: Vector2, size: Vector2, parent: Control) -> Panel:   # brushed steel with a screw in each corner
-	var p := Panel.new(); p.position = pos; p.size = size; p.add_theme_stylebox_override("panel", _box(Color(0.082, 0.094, 0.106), STEEL_EDGE, 10)); p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var p := Panel.new(); p.position = pos; p.size = size; var ps := _box(Color(0.082, 0.094, 0.106), Color(0.03, 0.035, 0.04), 3, 1); ps.shadow_color = Color(0, 0, 0, 0.6); ps.shadow_size = 10; ps.shadow_offset = Vector2(0, 4)
+	p.add_theme_stylebox_override("panel", ps); p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(p)
 	var d := Control.new(); d.size = size; d.mouse_filter = Control.MOUSE_FILTER_IGNORE; d.draw.connect(_draw_steel.bind(d)); p.add_child(d)
 	return p
@@ -171,8 +223,8 @@ func _build_top() -> void:   # the van's window, the rack, a label
 
 func _build_left() -> void:   # recorder: reels, VU meter, knobs, lights, a sticky note, the countdown
 	var p := _panel(Vector2(22, 74), Vector2(250, 624), play_box)
-	var t1 := _label("TAPE RECORDER", 12, GREY, true); t1.position = Vector2(18, 16); p.add_child(t1)
-	var t2 := _label("S/N 0447-K", 11, Color(0.29, 0.33, 0.36), true); t2.position = Vector2(162, 17); p.add_child(t2)
+	var t1 := _label("TAPE RECORDER", 12, GREY, true); t1.position = Vector2(26, 16); p.add_child(t1)
+	var t2 := _label("S/N 0447-K", 11, Color(0.29, 0.33, 0.36), true); t2.position = Vector2(150, 17); p.add_child(t2)
 	var reels := _animated(Control.new()); reels.position = Vector2(18, 44); reels.size = Vector2(214, 110); reels.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	reels.draw.connect(_draw_reels.bind(reels)); p.add_child(reels)
 	var meter := _animated(Control.new()); meter.position = Vector2(18, 162); meter.size = Vector2(214, 104); meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -183,13 +235,11 @@ func _build_left() -> void:   # recorder: reels, VU meter, knobs, lights, a stic
 	for l in [["REC", RED], ["SYNC", AMBER], ["MUTE", Color(0.16, 0.18, 0.2)]]:
 		var dot := ColorRect.new(); dot.custom_minimum_size = Vector2(9, 9); dot.color = l[1]; dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER; lr.add_child(dot); leds.append(dot)
 		lr.add_child(_label(l[0] + "  ", 11, Color(0.36, 0.4, 0.43), true))
-	var sticky := Label.new(); sticky.text = "시 = respect for THEM,\nnever me!"; sticky.add_theme_font_size_override("font_size", 17); sticky.add_theme_color_override("font_color", Color(0.17, 0.14, 0.09))
-	var ss := _box(Color(0.91, 0.85, 0.54), Color(0.91, 0.85, 0.54), 2); ss.content_margin_left = 10; ss.content_margin_right = 10; ss.content_margin_top = 8; ss.content_margin_bottom = 8; ss.shadow_color = Color(0, 0, 0, 0.5); ss.shadow_size = 6; ss.shadow_offset = Vector2(0, 4)
-	sticky.add_theme_stylebox_override("normal", ss); sticky.position = Vector2(18, 384); sticky.rotation = deg_to_rad(-3); p.add_child(sticky)
-	timer_box = Panel.new(); timer_box.position = Vector2(18, 500); timer_box.size = Vector2(214, 106); timer_box.add_theme_stylebox_override("panel", _box(Color(0.043, 0.051, 0.059), Color(0.23, 0.09, 0.08), 6)); p.add_child(timer_box)
+	timer_box = Panel.new(); timer_box.position = Vector2(18, 384); timer_box.size = Vector2(214, 118); timer_box.add_theme_stylebox_override("panel", _box(Color(0.043, 0.051, 0.059), Color(0.23, 0.09, 0.08), 6)); p.add_child(timer_box)
 	var tl := _label("BEFORE THEY NOTICE", 13, Color(0.8, 0.2, 0.17), true); tl.position = Vector2(0, 8); tl.size = Vector2(214, 16); tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; timer_box.add_child(tl)
-	timer_l = _label("12.0", 52, RED, true); timer_l.position = Vector2(0, 26); timer_l.size = Vector2(214, 70); timer_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	timer_l.pivot_offset = Vector2(107, 35); timer_box.add_child(timer_l)
+	timer_l = _label("25.0", 60, RED, true); timer_l.position = Vector2(0, 28); timer_l.size = Vector2(214, 80); timer_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	timer_l.pivot_offset = Vector2(107, 40); timer_box.add_child(timer_l)
+	var grille := Control.new(); grille.position = Vector2(18, 518); grille.size = Vector2(214, 88); grille.mouse_filter = Control.MOUSE_FILTER_IGNORE; grille.draw.connect(_draw_grille.bind(grille)); p.add_child(grille)
 
 
 func _build_center() -> void:   # the monitor
@@ -218,9 +268,8 @@ func _build_center() -> void:   # the monitor
 	wave_eric = _wave_strip("eric"); v.add_child(wave_eric)
 	note = _label("", 18, Color(0.85, 0.8, 0.72)); note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; note.custom_minimum_size = Vector2(620, 0); v.add_child(note)
 	rec_l = _label("● REC", 13, RED, true); rec_l.position = Vector2(600, 20); crt.add_child(rec_l)
-	var freq := Control.new(); freq.position = Vector2(290, 658); freq.size = Vector2(680, 40); freq.mouse_filter = Control.MOUSE_FILTER_IGNORE; freq.draw.connect(_draw_freq.bind(freq)); play_box.add_child(freq)
-	var photo := Control.new(); photo.position = Vector2(238, 590); photo.size = Vector2(88, 110); photo.rotation = deg_to_rad(-8); photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	photo.draw.connect(_draw_photo.bind(photo)); play_box.add_child(photo)
+	var freq := _animated(Control.new()); freq.position = Vector2(290, 654); freq.size = Vector2(680, 48); freq.draw.connect(_draw_freq.bind(freq)); play_box.add_child(freq)
+	freq.gui_input.connect(_spin_dial)   # (you can spin it: it does nothing, like a fidget)
 
 
 func _wave_strip(who: String) -> Control:   # a voice recording: thin lines, drawn as that person speaks
@@ -251,7 +300,7 @@ func _build_brief() -> Panel:   # how to play, on the monitor, before the first 
 
 func _build_right() -> void:   # the cartridges, the arm switch, the big red button
 	var p := _panel(Vector2(988, 74), Vector2(270, 624), play_box)
-	var t1 := _label("PATCH CARTRIDGES", 12, GREY, true); t1.position = Vector2(18, 16); p.add_child(t1)
+	var t1 := _label("PATCH CARTRIDGES", 12, GREY, true); t1.position = Vector2(26, 16); p.add_child(t1)
 	var clip := Control.new(); clip.position = Vector2(14, 44); clip.size = Vector2(242, 330); clip.clip_contents = true; p.add_child(clip)
 	var slots := Control.new(); slots.size = clip.size; slots.mouse_filter = Control.MOUSE_FILTER_IGNORE; slots.draw.connect(_draw_slots.bind(slots)); clip.add_child(slots)
 	slots_hint = _label("EMPTY\n\nTAP THE WRONG WORD\nAND THE FIXES\nLOAD IN HERE", 15, Color(0.29, 0.33, 0.36), true); slots_hint.size = Vector2(242, 330); slots_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; slots_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; clip.add_child(slots_hint)
@@ -309,7 +358,8 @@ func _round() -> void:   # they ask; Eric's answer is on the monitor, with a sli
 	note.text = "Careful: tap a word that's fine and they notice."; note.add_theme_color_override("font_color", Color(0.62, 0.58, 0.52))
 	patch_btn.visible = true; patch_btn.disabled = true; next_btn.visible = false
 	picking = false; chosen = ""; t = TIME; live = true; hold = true
-	waves.eric = PackedFloat32Array(); wave_eric.visible = false
+	waves.eric = PackedFloat32Array()
+	_tune_to(88.5 + fmod(ROUNDS.find(r) * 2.37 + 1.3, 19.0))
 	_say(r.q_clip)
 
 
@@ -415,7 +465,6 @@ func _end_round(ok: bool, why_lost: String) -> void:
 	anomaly.visible = false
 	patch_btn.visible = false; next_btn.visible = true
 	next_btn.text = "NEXT TAPE  ▸" if n < order.size() - 1 else "DEBRIEF  ▸"
-	wave_eric.visible = true
 	_say(r.fix)   # and you hear how it should have gone
 
 
@@ -450,7 +499,7 @@ func _listen(dt: float) -> void:   # measure the voice and record it into the st
 	var lv := 0.0
 	if voice.playing and analyzer:
 		var m := analyzer.get_magnitude_for_frequency_range(80.0, 6000.0, AudioEffectSpectrumAnalyzerInstance.MAGNITUDE_MAX)
-		lv = clampf((linear_to_db(maxf(m.x, m.y)) + 62.0) / 48.0, 0.0, 1.0)
+		lv = clampf((linear_to_db(maxf(m.x, m.y)) + 60.0) / 60.0, 0.0, 1.0)
 	level = lerpf(level, lv, 1.0 - exp(-30.0 * dt))
 	if not voice.playing or speaking == "" or voice.stream == null: return
 	var len := voice.stream.get_length()
@@ -520,13 +569,8 @@ func _draw_van(c: Control) -> void:   # acoustic foam walls, warm light from abo
 	c.draw_arc(Vector2(s.x / 2 - 470, s.y + 10), 80, 0, TAU, 40, Color(0.43, 0.27, 0.12, 0.18), 10)   # a coffee ring on the bench
 
 
-func _draw_steel(c: Control) -> void:   # brushed lines, scratches, four screws
-	var s := c.size
-	for x in range(0, int(s.x), 3): c.draw_line(Vector2(x, 4), Vector2(x, s.y - 4), Color(1, 1, 1, 0.012))
-	c.draw_line(Vector2(s.x * 0.2, s.y * 0.3), Vector2(s.x * 0.55, s.y * 0.22), Color(1, 1, 1, 0.05))
-	c.draw_line(Vector2(s.x * 0.6, s.y * 0.7), Vector2(s.x * 0.9, s.y * 0.78), Color(1, 1, 1, 0.04))
-	for p in [Vector2(11, 11), Vector2(s.x - 11, 11), Vector2(11, s.y - 11), Vector2(s.x - 11, s.y - 11)]:
-		c.draw_circle(p, 5, Color(0.23, 0.25, 0.28)); c.draw_line(p - Vector2(3, 3), p + Vector2(3, 3), Color(0.1, 0.11, 0.12), 1.5)
+func _draw_steel(c: Control) -> void:   # the cover plate
+	_metal(c, Rect2(Vector2(1, 1), c.size - Vector2(2, 2)), Color(0.13, 0.145, 0.16), true)
 
 
 func _draw_window(c: Control) -> void:   # a slit onto the city at night, lights twinkling
@@ -545,18 +589,26 @@ func _draw_window(c: Control) -> void:   # a slit onto the city at night, lights
 func _draw_rack(c: Control) -> void:   # three boxes of blinking level lights
 	for i in 3:
 		var o := Vector2(i * 54, 0)
-		c.draw_rect(Rect2(o, Vector2(50, 40)), Color(0.086, 0.098, 0.11)); c.draw_rect(Rect2(o, Vector2(50, 40)), STEEL_EDGE, false, 1.0)
+		_metal(c, Rect2(o, Vector2(50, 40)), Color(0.11, 0.12, 0.135))
 		for j in 6:
 			var on := sin(clock * (3.0 + i) + j * 0.9) > (0.2 if i != 1 else -0.3)
-			c.draw_rect(Rect2(o + Vector2(6 + j * 7, 10), Vector2(4, 6)), (RED if i == 0 else AMBER) if on else Color(0.16, 0.18, 0.2))
-			c.draw_rect(Rect2(o + Vector2(6 + j * 7, 22), Vector2(4, 6)), Color(0.16, 0.18, 0.2))
+			c.draw_rect(Rect2(o + Vector2(6 + j * 7, 10), Vector2(4, 6)), (RED if i == 0 else AMBER) if on else Color(0.03, 0.035, 0.04))
+			c.draw_rect(Rect2(o + Vector2(6 + j * 7, 22), Vector2(4, 6)), Color(0.03, 0.035, 0.04))
 
 
 func _draw_jack(c: Control) -> void:
-	c.draw_rect(Rect2(Vector2.ZERO, c.size), Color(0.078, 0.09, 0.1)); c.draw_rect(Rect2(Vector2.ZERO, c.size), STEEL_EDGE, false, 1.0)
+	_metal(c, Rect2(Vector2.ZERO, c.size), Color(0.11, 0.12, 0.135))
 	c.draw_circle(Vector2(30, 26), 13, Color(0.14, 0.15, 0.17)); c.draw_arc(Vector2(30, 26), 13, 0, TAU, 24, Color(0.23, 0.25, 0.28), 2)
 	c.draw_circle(Vector2(56, 26), 3, RED)
 	c.draw_string(mono, Vector2(66, 30), "HDPHN", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.36, 0.4, 0.43))
+
+
+func _draw_grille(c: Control) -> void:   # the recorder's little speaker: punched holes
+	var s := c.size
+	c.draw_rect(Rect2(Vector2.ZERO, s), Color(0.06, 0.065, 0.07)); c.draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.6), false, 2.0)
+	for y in range(10, int(s.y) - 4, 9):
+		for x in range(10 + (4 if (y / 9) % 2 else 0), int(s.x) - 6, 9):
+			c.draw_circle(Vector2(x, y), 2.4, Color(0.01, 0.01, 0.012)); c.draw_arc(Vector2(x, y), 2.4, PI * 0.1, PI * 0.9, 4, Color(1, 1, 1, 0.08), 1.0)
 
 
 func _draw_reels(c: Control) -> void:   # two reels turning, tape running between them
@@ -603,23 +655,75 @@ func _draw_crt(c: Control) -> void:   # scanlines and a faint flicker
 	for y in range(12, int(s.y) - 12, 4): c.draw_line(Vector2(12, y), Vector2(s.x - 12, y), Color(1.0, 0.75, 0.43, fl))
 
 
-func _draw_wave(c: Control, who: String) -> void:   # thin lines like a real recording, drawn only as that person speaks
+func _draw_wave(c: Control, who: String) -> void:   # thin bars: small when nobody's talking, tall with the voice
 	var s := c.size
 	var mid := s.y / 2.0
-	c.draw_line(Vector2(0, mid), Vector2(s.x, mid), Color(0.29, 0.2, 0.09), 1)
 	var w: PackedFloat32Array = waves[who]
-	if w.is_empty(): return
 	var ok: bool = results.size() > n and results[n]
 	var col := AMBER if who == "them" else (GREEN if ok else AMBER_TXT)
+	var rest := Color(col.r, col.g, col.b, 0.35)
 	var dx := s.x / COLS
-	for i in w.size():
-		if w[i] < 0.0: continue
-		if w[i] < 0.04: continue   # silence: just the line
-		var h := maxf(1.0, w[i] * (s.y - 4))
-		c.draw_line(Vector2(i * dx + 1, mid - h / 2), Vector2(i * dx + 1, mid + h / 2), col, 1.0)
+	for i in COLS:
+		var v: float = w[i] if i < w.size() else -1.0
+		var h := 6.0; var cc := rest
+		if v >= 0.06: h = maxf(6.0, v * (s.y - 2)); cc = col
+		c.draw_rect(Rect2(i * dx, mid - h / 2.0, maxf(dx - 1.0, 1.0), h), cc)
 	if voice.playing and speaking == who and wave_at >= 0:
-		var x := wave_at * dx + 1
-		c.draw_line(Vector2(x + 2, 0), Vector2(x + 2, s.y), Color(1, 0.95, 0.86, 0.9), 1.5)
+		var x := wave_at * dx + dx
+		c.draw_line(Vector2(x, 0), Vector2(x, s.y), Color(1, 0.95, 0.86, 0.9), 1.5)
+
+
+func _spin_dial(e: InputEvent) -> void:
+	var dx := 0.0
+	if e is InputEventScreenDrag: dx = e.relative.x
+	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT: dx = e.relative.x
+	if dx == 0.0: return
+	if tune_tw: tune_tw.kill()
+	tune = clampf(tune - dx * 0.02, 87.5, 108.0)
+
+
+func _tune_to(f: float) -> void:   # each tape is a different line: the drum rolls round to it
+	if tune_tw: tune_tw.kill()
+	tune_tw = create_tween(); tune_tw.tween_property(self, "tune", f, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _draw_freq(c: Control) -> void:   # a long tuning drum behind glass: the numbers roll past a needle that stays put
+	var s := c.size
+	_metal(c, Rect2(Vector2.ZERO, s), Color(0.12, 0.13, 0.145))
+	var win := Rect2(96, 7, s.x - 210, s.y - 14)
+	var cx := win.get_center().x; var R := win.size.x / 2.0
+	c.draw_rect(win, Color(0.86, 0.82, 0.7))
+	var ppm := 64.0   # pixels per MHz on the drum's surface
+	var lo := tune - R / ppm * 1.6; var hi := tune + R / ppm * 1.6
+	var f := floorf(lo * 10.0) / 10.0
+	while f <= hi:
+		var d := (f - tune) * ppm
+		if absf(d) < R * 1.5:
+			var x := cx + R * sin(clampf(d / R, -PI / 2, PI / 2))   # wrapped round a cylinder: squashed toward the edges
+			var tenth := int(round(f * 10.0))
+			var big := tenth % 10 == 0; var mid := tenth % 5 == 0
+			var h := 14.0 if big else (9.0 if mid else 5.0)
+			c.draw_line(Vector2(x, win.position.y + 2), Vector2(x, win.position.y + 2 + h), Color(0.18, 0.15, 0.1), 1.6 if big else 1.0)
+			if big and absf(d) < R * 0.9: c.draw_string(mono, Vector2(x - 14, win.end.y - 5), str(tenth / 10), HORIZONTAL_ALIGNMENT_CENTER, 28, 13, Color(0.16, 0.13, 0.09))
+		f += 0.1
+	var steps := 14   # shading: the drum turns away from you at both ends
+	for k in steps:
+		var a0 := float(k) / steps; var a1 := float(k + 1) / steps
+		var dark0 := pow(1.0 - a0, 2.2) * 0.85; var dark1 := pow(1.0 - a1, 2.2) * 0.85
+		for side in [-1.0, 1.0]:
+			var x0: float = cx + side * R * (1.0 - a0); var x1: float = cx + side * R * (1.0 - a1)
+			c.draw_polygon(PackedVector2Array([Vector2(x0, win.position.y), Vector2(x1, win.position.y), Vector2(x1, win.end.y), Vector2(x0, win.end.y)]),
+				PackedColorArray([Color(0, 0, 0, dark0), Color(0, 0, 0, dark1), Color(0, 0, 0, dark1), Color(0, 0, 0, dark0)]))
+	c.draw_rect(Rect2(win.position, Vector2(win.size.x, win.size.y * 0.35)), Color(1, 1, 1, 0.07))   # glass glare
+	c.draw_line(Vector2(cx, win.position.y - 3), Vector2(cx, win.end.y + 3), RED, 2.0)   # the needle stays put
+	c.draw_colored_polygon(PackedVector2Array([Vector2(cx - 6, win.position.y - 4), Vector2(cx + 6, win.position.y - 4), Vector2(cx, win.position.y + 4)]), RED)
+	c.draw_rect(win, Color(0.02, 0.02, 0.02), false, 2.0)
+	c.draw_string(mono, Vector2(14, 22), "FM TUNE", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.5, 0.54, 0.57))
+	c.draw_string(mono, Vector2(14, 38), "◂ drag ▸", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.36, 0.4, 0.43))
+	var rd := Rect2(win.end.x + 12, 9, 96, s.y - 18)   # the readout
+	c.draw_rect(rd, Color(0.04, 0.03, 0.015)); c.draw_rect(rd, Color(0, 0, 0), false, 2.0)
+	c.draw_string(mono, Vector2(rd.position.x + 8, rd.end.y - 9), "%5.1f" % tune, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, AMBER)
+	c.draw_string(mono, Vector2(rd.end.x - 30, rd.position.y + 12), "MHz", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, AMBER_DIM)
 
 
 func _draw_focus(c: Control) -> void:   # a pulsing frame round whatever you use next
@@ -637,24 +741,6 @@ func _draw_focus(c: Control) -> void:   # a pulsing frame round whatever you use
 	var col: Color = (GREEN if results.size() and results.back() else RED) if not live else AMBER
 	for k in 3: c.draw_rect(r.grow(k * 3), Color(col.r, col.g, col.b, a * (0.35 - k * 0.1)), false, 3.0)
 	c.draw_rect(r, Color(col.r, col.g, col.b, a), false, 2.5)
-
-
-func _draw_freq(c: Control) -> void:
-	var s := c.size
-	c.draw_rect(Rect2(Vector2.ZERO, s), Color(0.082, 0.094, 0.106)); c.draw_rect(Rect2(Vector2.ZERO, s), STEEL_EDGE, false, 1.0)
-	for x in range(60, int(s.x) - 60, 12): c.draw_line(Vector2(x, 13), Vector2(x, 27 if x % 60 == 0 else 22), Color(0.23, 0.25, 0.28), 2)
-	c.draw_string(mono, Vector2(12, 25), "88.1", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.36, 0.4, 0.43))
-	c.draw_string(mono, Vector2(s.x - 48, 25), "108.0", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.36, 0.4, 0.43))
-	c.draw_string(mono, Vector2(s.x / 2 - 50, 25), "▼ 103.7 MHz", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.88, 0.71, 0.31))
-
-
-func _draw_photo(c: Control) -> void:   # a taped-on snapshot of tonight's target
-	c.draw_rect(Rect2(Vector2.ZERO, c.size), Color(0.93, 0.9, 0.84))
-	c.draw_rect(Rect2(5, 5, c.size.x - 10, 70), Color(0.29, 0.26, 0.23))
-	c.draw_circle(Vector2(c.size.x / 2, 30), 14, Color(0.54, 0.49, 0.44))
-	c.draw_rect(Rect2(c.size.x / 2 - 24, 46, 48, 29), Color(0.54, 0.49, 0.44))
-	c.draw_string(mono, Vector2(10, 96), "target?", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.16, 0.14, 0.09))
-	c.draw_rect(Rect2(c.size.x / 2 - 18, -7, 36, 13), Color(0.9, 0.86, 0.7, 0.7))
 
 
 func _draw_slots(c: Control) -> void:   # three empty bays until the slip is found
@@ -676,7 +762,7 @@ func _draw_arm(c: Control) -> void:   # the ARM switch flips when a cartridge is
 	var armed := chosen != "" and live
 	c.draw_string(mono, Vector2(0, 20), "ARM ▸", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.36, 0.4, 0.43))
 	var r := Rect2(c.size.x - 50, 4, 46, 22)
-	c.draw_rect(r, RED.darkened(0.3) if armed else Color(0.16, 0.18, 0.2))
+	c.draw_rect(r, RED.darkened(0.3) if armed else Color(0.03, 0.035, 0.04)); c.draw_rect(r, Color(0, 0, 0, 0.8), false, 1.5)
 	c.draw_circle(Vector2(r.end.x - 11 if armed else r.position.x + 11, r.get_center().y), 8, Color(0.91, 0.93, 0.95))
 	c.draw_string(mono, Vector2(60, 20), "ARMED" if armed else "SAFE", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, RED if armed else Color(0.29, 0.33, 0.36))
 
@@ -726,7 +812,9 @@ func _run_test() -> void:
 	var a0 := reel_a
 	await get_tree().create_timer(0.4).timeout
 	var drawn := Array(waves.them).filter(func(x): return x >= 0.0).size()
-	_check(reel_a > a0 and voice.playing and speaking == "them" and drawn > 10 and drawn < COLS and waves.eric.is_empty() and not wave_eric.visible, "while they ask: reels turn, and the strip under their line records as they speak (%d of %d lines so far)" % [drawn, COLS])
+	_check(reel_a > a0 and voice.playing and speaking == "them" and drawn > 10 and drawn < COLS and waves.eric.is_empty(), "while they ask: reels turn, and the strip under their line records as they speak (%d of %d lines so far)" % [drawn, COLS])
+	var waited := 0
+	while voice.playing and waited < 60: await get_tree().create_timer(0.1).timeout; waited += 1   # let them finish asking
 	var got := Array(waves.them).filter(func(x): return x >= 0.0)
 	_check(got.max() - got.min() > 0.3, "the strip follows the real voice: loud and quiet parts (%.2f to %.2f), not made-up bars" % [got.min(), got.max()])
 	await _shot("slip_listen")
@@ -755,7 +843,7 @@ func _run_test() -> void:
 	patch_btn.pressed.emit()
 	await get_tree().create_timer(0.6).timeout
 	var fixed: Button = line_box.get_child(order[0].bad)
-	_check(wave_eric.visible and speaking == "eric" and banner.text.begins_with("CLEAN"), "Eric's right line plays, recorded in the strip under his line")
+	_check(speaking == "eric" and banner.text.begins_with("CLEAN"), "Eric's right line plays, recorded in the strip under his line")
 	_check(smooth == 1 and not live and next_btn.visible and said.back() == order[0].fix and fixed.text == order[0].opts[0] and note.text.begins_with("CLEAN"), "patch in the right one: the word glitches into the fix, CLEAN, and Eric says it properly")
 	var col := fixed.get_theme_color("font_color")
 	_check(fixed.get_theme_color("font_hover_color") == col and fixed.get_theme_color("font_disabled_color") == col and fixed.disabled, "the fixed word stays put whatever your finger does (no flicker)")
