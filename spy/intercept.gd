@@ -32,8 +32,8 @@ const LIFT_TO := 42
 const LIFT_TIME := 40.0            # seconds for the lift to come up
 const DOOR_GRACE := 4.0            # it's arrived: this long until the door opens
 const JOT_TIME := 1.8              # writing one message down
-const DIM_AFTER := 4.0             # hold still this long and the screen dims…
-const OFF_AFTER := 6.5             # …and now it's off, and locked
+const DIM_AFTER := 15.0            # hold still this long and the screen dims (a warning)…
+const OFF_AFTER := 20.0            # …it stays dim 5 s, then it sleeps, and locks
 const PHONE_AT := Vector2(190, 120)   # the phone in your hand (it's tilted a little)
 const CHARGER := Rect2(830, 530, 140, 120)
 const NB := [Vector2(505, 545), Vector2(770, 522), Vector2(800, 712), Vector2(478, 722)]   # your notebook on their desk
@@ -202,7 +202,7 @@ func _build_board() -> void:
 
 
 func _build_desk() -> void:
-	title_l = _label("", 14, Color(0.56, 0.5, 0.45)); title_l.position = Vector2(150, 488); play_box.add_child(title_l)
+	title_l = _label("", 14, Color(0.56, 0.5, 0.45)); title_l.position = Vector2(40, 488); play_box.add_child(title_l)
 	banner = _label("", 24, Color(0.1, 0.08, 0.05)); banner.position = Vector2(40, 514); banner.size = Vector2(560, 50); banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	banner_sb = _box(GOLD, GOLD, 4); banner_sb.content_margin_left = 16; banner_sb.shadow_color = Color(0, 0, 0, 0.5); banner_sb.shadow_size = 8; banner_sb.shadow_offset = Vector2(0, 4)
 	banner.add_theme_stylebox_override("normal", banner_sb); play_box.add_child(banner)
@@ -216,7 +216,7 @@ func _build_desk() -> void:
 	q_grid = GridContainer.new(); q_grid.columns = 2; q_grid.add_theme_constant_override("h_separation", 8); q_grid.add_theme_constant_override("v_separation", 6); q_box.add_child(q_grid)
 	send_btn = _desk_button("SEND TO HANDLER  ▸", Vector2(630, 656)); send_btn.pressed.connect(_send); play_box.add_child(send_btn)
 	next_btn = _desk_button("NEXT PHONE  ▸", Vector2(630, 656)); next_btn.pressed.connect(_next); play_box.add_child(next_btn)
-	var back := Button.new(); back.text = "MENU"; back.add_theme_font_size_override("font_size", 16); back.position = Vector2(40, 478); back.size = Vector2(100, 34)
+	var back := Button.new(); back.text = "MENU"; back.add_theme_font_size_override("font_size", 16); back.position = Vector2(1164, 8); back.size = Vector2(100, 36)
 	back.pressed.connect(func(): get_tree().change_scene_to_file("res://menu.tscn")); play_box.add_child(back)
 
 
@@ -230,7 +230,7 @@ func _desk_button(s: String, at: Vector2) -> Button:
 
 
 func _build_notes() -> void:   # your notebook, open on the desk: what you jotted in their office
-	var ph := Panel.new(); ph.position = Vector2(892, 34); ph.size = Vector2(352, 666); ph.mouse_filter = Control.MOUSE_FILTER_IGNORE; ph.rotation = deg_to_rad(1.5)
+	var ph := Panel.new(); ph.position = Vector2(892, 56); ph.size = Vector2(352, 648); ph.mouse_filter = Control.MOUSE_FILTER_IGNORE; ph.rotation = deg_to_rad(1.5)
 	var ps := _box(Color(0.91, 0.88, 0.8), Color(0.75, 0.7, 0.6), 3, 1); ps.shadow_color = Color(0, 0, 0, 0.7); ps.shadow_size = 22; ps.shadow_offset = Vector2(6, 12); ph.add_theme_stylebox_override("panel", ps); play_box.add_child(ph)
 	var lines := Control.new(); lines.size = ph.size; lines.mouse_filter = Control.MOUSE_FILTER_IGNORE; lines.draw.connect(_draw_notes.bind(lines)); ph.add_child(lines)
 	phone_who = _label("", 20, BLUE_INK); phone_who.position = Vector2(46, 26); phone_who.size = Vector2(290, 30); ph.add_child(phone_who)
@@ -339,22 +339,22 @@ func _to_board() -> void:   # back at the safehouse: pin what you wrote down
 
 
 func _fit_notes() -> int:   # the biggest handwriting that gets every note on the page
-	for size in [40, 36, 33, 30, 27, 24]:
+	for size in [30, 28, 26, 24, 22]:
 		var h := 0.0
 		for t in texts:
 			var w := 0.0
-			for wd in t.m.words: w += HAND.get_string_size(wd[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 16.0 + size * 0.4
-			h += ceilf(w / 296.0) * size * 1.02 + 6.0
+			for wd in t.m.words: w += get_theme_default_font().get_string_size(wd[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 16.0 + size * 0.3
+			h += ceilf(w / 296.0) * size * 1.45 + 6.0
 		if h <= 570.0: return size
-	return 24
+	return 22
 
 
 func _bubble(i: int) -> Control:   # one note, in your handwriting: tap a word for its meaning, drag it onto the line
 	var m: Dictionary = texts[i].m
 	var pc := PanelContainer.new()
-	var flow := HFlowContainer.new(); flow.add_theme_constant_override("h_separation", int(note_size * 0.4)); flow.add_theme_constant_override("v_separation", 0); pc.add_child(flow)
+	var flow := HFlowContainer.new(); flow.add_theme_constant_override("h_separation", int(note_size * 0.3)); flow.add_theme_constant_override("v_separation", 0); pc.add_child(flow)
 	for w in m.words:
-		var b := Button.new(); b.text = w[0]; b.add_theme_font_override("font", HAND); b.add_theme_font_size_override("font_size", note_size); _flat(b); _paint(b, BLUE_INK)
+		var b := Button.new(); b.text = w[0]; b.add_theme_font_size_override("font_size", note_size); _flat(b); _paint(b, BLUE_INK)
 		b.button_down.connect(_arm.bind(i)); b.pressed.connect(_pick.bind(i, w)); flow.add_child(b)
 	return pc
 
@@ -635,7 +635,7 @@ func _build_office() -> void:
 	var bs := _box(PAPER, PAPER, 3); bs.shadow_color = Color(0, 0, 0, 0.75); bs.shadow_size = 30; o_brief.add_theme_stylebox_override("panel", bs); office_box.add_child(o_brief)
 	o_brief_l = _label("", 21, INK); o_brief_l.position = Vector2(40, 28); o_brief_l.size = Vector2(620, 290); o_brief_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; o_brief.add_child(o_brief_l)
 	o_go = _desk_button("GO  ▸", Vector2(230, 338)); o_go.pressed.connect(_go); o_brief.add_child(o_go)
-	var back := Button.new(); back.text = "MENU"; back.add_theme_font_size_override("font_size", 16); back.position = Vector2(1160, 672); back.size = Vector2(100, 36)
+	var back := Button.new(); back.text = "MENU"; back.add_theme_font_size_override("font_size", 16); back.position = Vector2(1164, 8); back.size = Vector2(100, 36)
 	back.pressed.connect(func(): get_tree().change_scene_to_file("res://menu.tscn")); office_box.add_child(back)
 
 
@@ -670,7 +670,8 @@ func _grab_tick(dt: float) -> void:
 	else:
 		door_t -= dt
 		if door_t <= 0.0 and not back_on: _caught(); return
-	o_dim.color.a = 0.8 * clampf((idle - DIM_AFTER) / (OFF_AFTER - DIM_AFTER), 0.0, 1.0) if lock_at == "" else 0.0
+	o_dim.color.a = 0.6 * clampf((idle - DIM_AFTER) / 0.4, 0.0, 1.0) if lock_at == "" else 0.0   # dims quickly, then holds
+	if lock_at == "": o_lock.mouse_filter = Control.MOUSE_FILTER_STOP if idle > DIM_AFTER else Control.MOUSE_FILTER_IGNORE
 	office_bg.queue_redraw(); o_lock.queue_redraw()
 	_o_refresh_banner()
 
@@ -678,11 +679,16 @@ func _grab_tick(dt: float) -> void:
 func _lock_input(ev: InputEvent) -> void:   # the screen's off: tap it on, swipe up, then the passcode
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 		if ev.pressed:
-			if lock_at == "off": _lock_tap()
+			if lock_at == "": _wake()
+			elif lock_at == "off": _lock_tap()
 			elif lock_at == "swipe": swipe_from = ev.position.y
 		else: swipe_from = -1.0
 	elif ev is InputEventMouseMotion and lock_at == "swipe" and swipe_from >= 0.0 and swipe_from - ev.position.y > 80.0:
 		swipe_from = -1.0; _lock_swiped()
+
+
+func _wake() -> void:   # a tap on a dim screen: bright again (it doesn't count as tapping a message)
+	idle = 0.0; o_dim.color.a = 0.0; o_lock.mouse_filter = Control.MOUSE_FILTER_IGNORE; _o_refresh()
 
 
 func _lock_tap() -> void:
@@ -758,7 +764,7 @@ func _o_refresh_banner() -> void:
 	elif lock_at == "off": s = "The screen went off: tap it"; col = Color(1, 0.6, 0.35)
 	elif lock_at == "swipe": s = "Swipe up"; col = Color(1, 0.6, 0.35)
 	elif lock_at == "code": s = "Locked. Guess the code… or put it back"; col = Color(1, 0.6, 0.35)
-	elif idle > DIM_AFTER: s = "The screen's dimming: tap it!"
+	elif idle > DIM_AFTER: s = "The screen's dimming: tap it before it sleeps!"
 	elif jotting >= 0: s = "Writing it down…"
 	elif _floor() >= LIFT_TO - 2: s = "Put it back: tap the charger"
 	o_banner.text = s; o_banner_sb.bg_color = col; o_banner_sb.border_color = col
@@ -927,15 +933,30 @@ func _draw_office(c: Control) -> void:   # the office at night: the window and t
 		tip = (ln[0] as Vector2) + Vector2(10, -16)
 	c.draw_string(font, nb[2] + Vector2(-110, -6), "%d jotted" % jot_order.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.54, 0.5, 0.44))
 	var pen := tip + (Vector2(2.5 * sin(clock * 40.0), 2.0 * cos(clock * 31.0)) if jotting >= 0 else Vector2.ZERO)
-	c.draw_line(pen + Vector2(3, 3), pen + Vector2(133, -67), Color(0, 0, 0, 0.35), 9)
-	c.draw_line(pen, pen + Vector2(130, -70), Color(0.11, 0.11, 0.125), 9); c.draw_line(pen, pen + Vector2(10, -5.4), Color(0.79, 0.65, 0.29), 5)
+	_draw_pencil(c, pen)
 	# the phone's light on the desk, and the lift counter: the clock
 	if o_phone.visible and lock_at == "":
 		for k in 10: c.draw_circle(Vector2(330, 400), 60.0 + k * 18.0, Color(0.27, 0.47, 0.9, 0.012))
 	var badge := ("LIFT %d → %d · SOMEONE'S COMING UP" % [_floor(), LIFT_TO]) if not near else "LIFT AT %d · THE DOOR'S OPENING" % LIFT_TO
 	var bw := font.get_string_size(badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 24
-	c.draw_rect(Rect2(1260 - bw, 20, bw, 30), Color(0.04, 0.03, 0.02, 0.88)); c.draw_rect(Rect2(1260 - bw, 20, bw, 30), Color(0.29, 0.2, 0.09), false, 1)
-	c.draw_string(font, Vector2(1272 - bw, 41), badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.4, 0.3) if near else Color(1, 0.7, 0.28))
+	c.draw_rect(Rect2(1150 - bw, 11, bw, 30), Color(0.04, 0.03, 0.02, 0.88)); c.draw_rect(Rect2(1150 - bw, 11, bw, 30), Color(0.29, 0.2, 0.09), false, 1)
+	c.draw_string(font, Vector2(1162 - bw, 32), badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.4, 0.3) if near else Color(1, 0.7, 0.28))
+
+
+func _draw_pencil(c: Control, tip: Vector2) -> void:   # a yellow pencil: graphite point, sharpened wood, painted body, metal band, eraser
+	var d := Vector2(130, -70).normalized(); var n := Vector2(-d.y, d.x)
+	var at := func(s: float, w: float) -> Vector2: return tip + d * s + n * w
+	var hw := 6.5
+	c.draw_colored_polygon(PackedVector2Array([at.call(4, 0) + Vector2(4, 6), at.call(150, -hw) + Vector2(4, 6), at.call(150, hw) + Vector2(4, 6)]), Color(0, 0, 0, 0.3))   # shadow
+	c.draw_colored_polygon(PackedVector2Array([at.call(0, 0), at.call(7, -1.6), at.call(7, 1.6)]), Color(0.16, 0.16, 0.18))   # graphite
+	c.draw_colored_polygon(PackedVector2Array([at.call(7, -1.6), at.call(24, -hw), at.call(24, hw), at.call(7, 1.6)]), Color(0.87, 0.72, 0.52))   # shaved wood
+	for k in 3: c.draw_line(at.call(24, -hw + k * hw), at.call(19, -hw * 0.75 + k * hw * 0.75), Color(0.93, 0.68, 0.16), 2.0)   # paint's scalloped edge
+	c.draw_colored_polygon(PackedVector2Array([at.call(24, -hw), at.call(126, -hw), at.call(126, hw), at.call(24, hw)]), Color(0.93, 0.68, 0.16))   # body
+	c.draw_line(at.call(24, -hw * 0.35), at.call(126, -hw * 0.35), Color(1, 0.86, 0.45), 2.0)   # its facets
+	c.draw_line(at.call(24, hw * 0.4), at.call(126, hw * 0.4), Color(0.72, 0.5, 0.1), 2.0)
+	c.draw_colored_polygon(PackedVector2Array([at.call(126, -hw - 0.5), at.call(139, -hw - 0.5), at.call(139, hw + 0.5), at.call(126, hw + 0.5)]), Color(0.72, 0.73, 0.74))   # metal band
+	for k in 3: c.draw_line(at.call(129 + k * 4, -hw), at.call(129 + k * 4, hw), Color(0.5, 0.51, 0.53), 1.2)
+	c.draw_colored_polygon(PackedVector2Array([at.call(139, -hw), at.call(150, -hw + 1), at.call(152, 0), at.call(150, hw - 1), at.call(139, hw)]), Color(0.9, 0.5, 0.52))   # eraser
 
 
 func _draw_flat_phone(c: Control, q: Array) -> void:   # their phone lying face up on the charger: rounded, an edge you can see, dark glass
@@ -1214,6 +1235,11 @@ func _run_test() -> void:
 	_grab_tick(JOT_TIME)
 	_check(grab[s0].jot and jotting == -1 and jot_order == [s0], "a moment later it's in your notebook, ticked on their screen")
 	idle = DIM_AFTER + 1.5; _grab_tick(0.0)
+	_check(o_lock.mouse_filter == Control.MOUSE_FILTER_STOP and lock_at == "", "dim: the whole screen takes a tap (to wake it)")
+	_wake()
+	_check(idle == 0.0 and o_dim.color.a == 0.0, "tap a dim screen: it comes back")
+	idle = OFF_AFTER - 1.0; _grab_tick(0.0)
+	_check(lock_at == "" and o_dim.color.a > 0.5, "dimmed screens stay dim (5 s) before sleeping")
 	_check(o_dim.color.a > 0.2 and o_banner.text.contains("dimming"), "hold still: the screen dims")
 	_o_tap(j0)
 	_check(jotting == -1 and idle == 0.0, "tapping a dimming screen only wakes it (no writing)")
@@ -1244,7 +1270,7 @@ func _run_test() -> void:
 	_check(back_on and stage_at == "place" and play_box.visible and texts.size() == grab.size(), "tap the charger: the phone's back, you're at the board with all you wrote down")
 	_check(bubbles.get_child_count() == texts.size() and send_btn.disabled and banner.text.begins_with("1"), "the board: your notes, SEND locked, the banner says step 1")
 	await get_tree().process_frame
-	_check(bubbles.get_combined_minimum_size().y <= 590.0 and note_size >= 24, "every note fits in your notebook (handwriting %d)" % note_size)
+	_check(bubbles.get_combined_minimum_size().y <= 590.0 and note_size >= 22, "every note fits in your notebook (size %d)" % note_size)
 	await _shot("intercept_start")
 	_tap_word(0); await get_tree().process_frame
 	_check(look_l.text.contains(texts[0].m.words[-1][1]) and sel == -1, "tap a word: the sticky note says what it means")
