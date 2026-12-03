@@ -321,8 +321,8 @@ func _round() -> void:
 
 func _spin(which: String, d: int) -> void:   # a drum turns one notch (and you see it roll)
 	if not live: return
-	if which == "mid": mid = posmod(mid + d, MIDS); mid_off -= d
-	else: style = posmod(style + d, 3); style_off -= d
+	if which == "mid": mid = posmod(mid + d, MIDS); mid_off += d   # (it starts where it was shown, then rolls to the middle)
+	else: style = posmod(style + d, 3); style_off += d
 	_refresh()
 
 
@@ -632,8 +632,13 @@ func _run_test() -> void:
 	_check(live and t == WINDOW_START and mid == 0 and style == 1 and not resp and readout.text.contains(order[0].pre), "an order: the drums at rest, the window full (%d s), the readout shows what the drums say" % int(t))
 	await _shot("parts_start")
 	var r0: Dictionary = order[0]
-	_spin("mid", 1); await get_tree().process_frame
-	_check(mid == 1 and absf(mid_off) > 0.0, "▼ turns the middle drum a notch (and it rolls)")
+	var below := posmod(mid + 1, MIDS)
+	_spin("mid", 1)
+	_check(mid == below and mid_off > 0.0, "▼: the part shown just below the window comes into it, rolling up from below")
+	mid_off = 0.0; var above2 := posmod(mid - 1, MIDS)
+	_spin("mid", -1)
+	_check(mid == above2 and mid_off < 0.0, "▲: the part shown just above comes into the window, rolling down from above")
+	_spin("mid", 1); _spin("mid", -1); mid = 1
 	_spin("mid", -1); _spin("mid", -1)
 	_check(mid == MIDS - 1, "drums wrap round")
 	help_btn.pressed.emit(); await get_tree().process_frame
