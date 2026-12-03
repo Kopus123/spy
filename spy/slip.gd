@@ -4,7 +4,8 @@ extends Control
 ## cartridge with the right ending, and PATCH IN before they notice. Tap a word that was fine, or run out of time, and
 ## they notice. The reels turn, the needle moves with the voice, a playhead sweeps the waveform: it's a machine, working.
 
-const TIME := 12.0                 # before anyone notices
+const TIME := 25.0                 # before anyone notices (the clock starts once they've finished asking)
+const COLS := 206                  # a voice strip: one thin line per slice of the recording
 const ROUNDS := [
 	{"k": "name", "who": "도어맨 · the doorman", "q": "성함이 어떻게 되세요?", "q_clip": "gala/doorman_q_name_0", "q_en": "May I ask your name?",
 		"mean": "I'm Eric Shin. CEO Kim, the host, invited me.", "line": ["에릭", "신이야.", "김", "대표님이", "초대하셨어요."], "bad": 1,
@@ -56,11 +57,15 @@ var said: Array = []               # (tester) what played
 # the machine's moving parts
 var reel_a := 0.0
 var vu := 0.0                      # needle, 0..1
-var ph := 0.0                      # waveform playhead, 0..1
 var clock := 0.0
-var bars: Array = []               # this tape's waveform
-var slip_span := Vector2(0.45, 0.6)  # where the slip sits on the waveform
-var fixed_wave := false
+var level := 0.0                   # how loud the voice is right now, 0..1 (measured off the audio)
+var analyzer: AudioEffectSpectrumAnalyzerInstance
+var speaking := ""                 # whose voice is on: "them" or "eric"
+var waves := {"them": PackedFloat32Array(), "eric": PackedFloat32Array()}   # what's been recorded (-1: not yet)
+var wave_at := -1                  # the column being recorded
+var hold := false                  # the clock waits while they ask
+var briefed := false               # the briefing's been read
+var step := ""                     # what the banner is telling you to do
 var shake := 0.0
 # screen
 var stage: Control
@@ -88,6 +93,13 @@ var play_box: Control              # the console (hidden at the end)
 var end_box: Control
 var end_l: Label
 var mono: SystemFont
+var banner: Label                  # the step you're on, big, over the monitor
+var banner_sb: StyleBoxFlat
+var brief: Panel                   # how to play, before the first tape
+var wave_them: Control
+var wave_eric: Control
+var start_btn: Button
+var focus: Control                 # a pulsing frame round the part you use next
 
 
 func _ready() -> void:
@@ -95,12 +107,21 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mono = SystemFont.new(); mono.font_names = PackedStringArray(["Share Tech Mono", "Consolas", "DejaVu Sans Mono", "Droid Sans Mono", "monospace", "Courier New"])
 	voice = AudioStreamPlayer.new(); add_child(voice)
+	var bi := AudioServer.get_bus_index("SlipVoice")   # its own bus, with a meter on it, so the strips follow the real voice
+	if bi == -1:
+		AudioServer.add_bus(); bi = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(bi, "SlipVoice"); AudioServer.set_bus_send(bi, "Master")
+		var sa := AudioEffectSpectrumAnalyzer.new(); sa.buffer_length = 0.1; AudioServer.add_bus_effect(bi, sa)
+	voice.bus = "SlipVoice"
+	analyzer = AudioServer.get_bus_effect_instance(bi, 0) as AudioEffectSpectrumAnalyzerInstance
 	var bg := Control.new(); bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; bg.draw.connect(_draw_van.bind(bg)); add_child(bg)
 	stage = Control.new(); stage.set_anchors_preset(Control.PRESET_CENTER); stage.offset_left = -W / 2; stage.offset_right = W / 2; stage.offset_top = -H / 2; stage.offset_bottom = H / 2
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(stage)
 	play_box = Control.new(); play_box.size = Vector2(W, H); play_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; stage.add_child(play_box)
 	_build_top(); _build_left(); _build_center(); _build_right()
 	end_box = _build_end()
+	focus = _animated(Control.new()); focus.size = Vector2(W, H); focus.mouse_filter = Control.MOUSE_FILTER_IGNORE; focus.draw.connect(_draw_focus.bind(focus)); stage.add_child(focus)
+	brief = _build_brief()
 	flash = ColorRect.new(); flash.color = Color(1, 0.2, 0.15, 0.0); flash.set_anchors_preset(Control.PRESET_FULL_RECT); flash.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(flash)
 	var back := _button("MENU", 18, Vector2(110, 44)); back.position = Vector2(24, 14); back.pressed.connect(func(): get_tree().change_scene_to_file("res://menu.tscn")); stage.add_child(back)
 	_start()
@@ -150,7 +171,7 @@ func _build_top() -> void:   # the van's window, the rack, a label
 
 func _build_left() -> void:   # recorder: reels, VU meter, knobs, lights, a sticky note, the countdown
 	var p := _panel(Vector2(22, 74), Vector2(250, 624), play_box)
-	var t1 := _label("RECORDER · RX-7", 12, GREY, true); t1.position = Vector2(18, 16); p.add_child(t1)
+	var t1 := _label("TAPE RECORDER", 12, GREY, true); t1.position = Vector2(18, 16); p.add_child(t1)
 	var t2 := _label("S/N 0447-K", 11, Color(0.29, 0.33, 0.36), true); t2.position = Vector2(162, 17); p.add_child(t2)
 	var reels := _animated(Control.new()); reels.position = Vector2(18, 44); reels.size = Vector2(214, 110); reels.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	reels.draw.connect(_draw_reels.bind(reels)); p.add_child(reels)
@@ -166,15 +187,17 @@ func _build_left() -> void:   # recorder: reels, VU meter, knobs, lights, a stic
 	var ss := _box(Color(0.91, 0.85, 0.54), Color(0.91, 0.85, 0.54), 2); ss.content_margin_left = 10; ss.content_margin_right = 10; ss.content_margin_top = 8; ss.content_margin_bottom = 8; ss.shadow_color = Color(0, 0, 0, 0.5); ss.shadow_size = 6; ss.shadow_offset = Vector2(0, 4)
 	sticky.add_theme_stylebox_override("normal", ss); sticky.position = Vector2(18, 384); sticky.rotation = deg_to_rad(-3); p.add_child(sticky)
 	timer_box = Panel.new(); timer_box.position = Vector2(18, 500); timer_box.size = Vector2(214, 106); timer_box.add_theme_stylebox_override("panel", _box(Color(0.043, 0.051, 0.059), Color(0.23, 0.09, 0.08), 6)); p.add_child(timer_box)
-	var tl := _label("BEFORE THEY NOTICE", 11, Color(0.7, 0.14, 0.12), true); tl.position = Vector2(0, 8); tl.size = Vector2(214, 16); tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; timer_box.add_child(tl)
+	var tl := _label("BEFORE THEY NOTICE", 13, Color(0.8, 0.2, 0.17), true); tl.position = Vector2(0, 8); tl.size = Vector2(214, 16); tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; timer_box.add_child(tl)
 	timer_l = _label("12.0", 52, RED, true); timer_l.position = Vector2(0, 26); timer_l.size = Vector2(214, 70); timer_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	timer_l.pivot_offset = Vector2(107, 35); timer_box.add_child(timer_l)
 
 
 func _build_center() -> void:   # the monitor
-	var title := _label("실수 고치기", 30, Color(0.91, 0.93, 0.95)); title.position = Vector2(290, 70); play_box.add_child(title)
-	var sub := _label("// FIX THE SLIP", 17, GREY, true); sub.position = Vector2(450, 82); play_box.add_child(sub)
-	round_l = _label("TAPE 1 / 8", 14, GREY, true); round_l.position = Vector2(860, 82); play_box.add_child(round_l)
+	banner = _label("", 24, Color(0.08, 0.06, 0.03)); banner.position = Vector2(290, 64); banner.size = Vector2(560, 48); banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	banner_sb = _box(AMBER, AMBER, 6, 0); banner_sb.content_margin_left = 16; banner_sb.shadow_color = Color(1, 0.64, 0.24, 0.5); banner_sb.shadow_size = 12
+	banner.add_theme_stylebox_override("normal", banner_sb); banner.pivot_offset = Vector2(280, 24); play_box.add_child(banner)
+	var title := _label("실수 고치기", 12, GREY, true); title.position = Vector2(862, 68); play_box.add_child(title)
+	round_l = _label("TAPE 1 / 8", 16, Color(0.7, 0.74, 0.77), true); round_l.position = Vector2(862, 86); play_box.add_child(round_l)
 	var crt := Panel.new(); crt.position = Vector2(290, 116); crt.size = Vector2(680, 532); crt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var cs := _box(Color(0.07, 0.047, 0.02), Color(0.106, 0.122, 0.133), 22, 10); cs.shadow_color = Color(1.0, 0.6, 0.2, 0.08); cs.shadow_size = 18; crt.add_theme_stylebox_override("panel", cs); play_box.add_child(crt)
 	var glow := _animated(Control.new()); glow.size = crt.size; glow.mouse_filter = Control.MOUSE_FILTER_IGNORE; glow.draw.connect(_draw_crt.bind(glow)); crt.add_child(glow)
@@ -184,6 +207,7 @@ func _build_center() -> void:   # the monitor
 	var qrow := HBoxContainer.new(); qrow.add_theme_constant_override("separation", 14); v.add_child(qrow)
 	q_l = _label("", 30, AMBER_TXT); qrow.add_child(q_l)
 	var hear := _button("▶", 20, Vector2(52, 44)); hear.pressed.connect(func(): _say(order[n].q_clip)); hear.size_flags_vertical = Control.SIZE_SHRINK_CENTER; qrow.add_child(hear)
+	wave_them = _wave_strip("them"); v.add_child(wave_them)
 	q_en = _label("", 17, Color(0.79, 0.54, 0.21)); v.add_child(q_en)
 	var div := ColorRect.new(); div.color = Color(0.29, 0.2, 0.09); div.custom_minimum_size = Vector2(0, 1); v.add_child(div)
 	you_l = _label("", 14, Color(0.88, 0.71, 0.31), true); you_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; you_l.custom_minimum_size = Vector2(620, 0); v.add_child(you_l)
@@ -191,13 +215,38 @@ func _build_center() -> void:   # the monitor
 	line_box = HBoxContainer.new(); line_box.position = Vector2(0, 26); line_box.add_theme_constant_override("separation", 14); lwrap.add_child(line_box)
 	anomaly = _label("ANOMALY", 13, Color(0.04, 0.05, 0.06), true)
 	var ast := _box(RED, RED, 0); ast.content_margin_left = 8; ast.content_margin_right = 8; anomaly.add_theme_stylebox_override("normal", ast); anomaly.visible = false; lwrap.add_child(anomaly)
+	wave_eric = _wave_strip("eric"); v.add_child(wave_eric)
 	note = _label("", 18, Color(0.85, 0.8, 0.72)); note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; note.custom_minimum_size = Vector2(620, 0); v.add_child(note)
-	var spacer := Control.new(); spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(spacer)
-	var wave := _animated(Control.new()); wave.custom_minimum_size = Vector2(620, 86); wave.mouse_filter = Control.MOUSE_FILTER_IGNORE; wave.draw.connect(_draw_wave.bind(wave)); v.add_child(wave)
 	rec_l = _label("● REC", 13, RED, true); rec_l.position = Vector2(600, 20); crt.add_child(rec_l)
 	var freq := Control.new(); freq.position = Vector2(290, 658); freq.size = Vector2(680, 40); freq.mouse_filter = Control.MOUSE_FILTER_IGNORE; freq.draw.connect(_draw_freq.bind(freq)); play_box.add_child(freq)
 	var photo := Control.new(); photo.position = Vector2(238, 590); photo.size = Vector2(88, 110); photo.rotation = deg_to_rad(-8); photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	photo.draw.connect(_draw_photo.bind(photo)); play_box.add_child(photo)
+
+
+func _wave_strip(who: String) -> Control:   # a voice recording: thin lines, drawn as that person speaks
+	var w := _animated(Control.new()); w.custom_minimum_size = Vector2(620, 40); w.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	w.draw.connect(_draw_wave.bind(w, who)); return w
+
+
+func _build_brief() -> Panel:   # how to play, on the monitor, before the first tape
+	var e := Panel.new(); e.position = Vector2(290, 64); e.size = Vector2(680, 584)
+	var bs := _box(Color(0.07, 0.047, 0.02), AMBER, 14, 3); bs.shadow_color = Color(0, 0, 0, 0.7); bs.shadow_size = 30; e.add_theme_stylebox_override("panel", bs); stage.add_child(e)
+	var v := VBoxContainer.new(); v.position = Vector2(44, 34); v.size = Vector2(592, 520); v.add_theme_constant_override("separation", 16); e.add_child(v)
+	v.add_child(_label("// BRIEFING", 16, AMBER, true))
+	var top := _label("Eric is wearing a wire. People at the gala ask him things.\nIn each answer he gives, ONE word has the wrong ending.", 22, AMBER_TXT)
+	top.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; top.custom_minimum_size = Vector2(592, 0); v.add_child(top)
+	for s in [["1", "Tap the word with the wrong ending."], ["2", "Pick the right fix (it appears on the right)."], ["3", "Press the red PATCH IN button."]]:
+		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 16); v.add_child(row)
+		var num := _label(s[0], 26, Color(0.08, 0.06, 0.03)); num.custom_minimum_size = Vector2(46, 46); num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		num.add_theme_stylebox_override("normal", _box(AMBER, AMBER, 23, 0)); row.add_child(num)
+		var tx := _label(s[1], 24, Color(0.95, 0.92, 0.86)); tx.size_flags_vertical = Control.SIZE_SHRINK_CENTER; row.add_child(tx)
+	var warn := _label("Tap a word that was fine, or run out of time, and they notice.", 18, Color(1, 0.6, 0.5)); warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; warn.custom_minimum_size = Vector2(592, 0); v.add_child(warn)
+	var go := Button.new(); go.text = "START  ▸"; go.add_theme_font_size_override("font_size", 28); go.custom_minimum_size = Vector2(300, 78); go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var gs := _box(AMBER, AMBER, 8, 0); for st in ["normal", "hover", "focus"]: go.add_theme_stylebox_override(st, gs)
+	go.add_theme_stylebox_override("pressed", _box(AMBER.darkened(0.2), AMBER, 8, 0)); _paint(go, Color(0.08, 0.06, 0.03))
+	go.pressed.connect(func(): briefed = true; brief.visible = false; _round()); v.add_child(go); start_btn = go
+	e.visible = false
+	return e
 
 
 func _build_right() -> void:   # the cartridges, the arm switch, the big red button
@@ -205,7 +254,7 @@ func _build_right() -> void:   # the cartridges, the arm switch, the big red but
 	var t1 := _label("PATCH CARTRIDGES", 12, GREY, true); t1.position = Vector2(18, 16); p.add_child(t1)
 	var clip := Control.new(); clip.position = Vector2(14, 44); clip.size = Vector2(242, 330); clip.clip_contents = true; p.add_child(clip)
 	var slots := Control.new(); slots.size = clip.size; slots.mouse_filter = Control.MOUSE_FILTER_IGNORE; slots.draw.connect(_draw_slots.bind(slots)); clip.add_child(slots)
-	slots_hint = _label("EMPTY\n\nFIND THE SLIP\nTO LOAD A FIX", 13, Color(0.29, 0.33, 0.36), true); slots_hint.size = Vector2(242, 330); slots_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; slots_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; clip.add_child(slots_hint)
+	slots_hint = _label("EMPTY\n\nTAP THE WRONG WORD\nAND THE FIXES\nLOAD IN HERE", 15, Color(0.29, 0.33, 0.36), true); slots_hint.size = Vector2(242, 330); slots_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; slots_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; clip.add_child(slots_hint)
 	opt_box = VBoxContainer.new(); opt_box.position = Vector2(4, 4); opt_box.size = Vector2(234, 320); opt_box.add_theme_constant_override("separation", 14); clip.add_child(opt_box)
 	arm = _animated(Control.new()); arm.position = Vector2(18, 392); arm.size = Vector2(234, 30); arm.mouse_filter = Control.MOUSE_FILTER_IGNORE; arm.draw.connect(_draw_arm.bind(arm)); p.add_child(arm)
 	patch_btn = Button.new(); patch_btn.text = "PATCH IN"; patch_btn.add_theme_font_override("font", mono); patch_btn.add_theme_font_size_override("font_size", 24)
@@ -236,7 +285,8 @@ func _build_end() -> Control:   # the debrief, on the monitor
 func _start() -> void:
 	order = ROUNDS.duplicate(); order.shuffle()   # (the order changes; the rounds don't)
 	n = 0; smooth = 0; results = []; end_box.visible = false; play_box.visible = true
-	_round()
+	if briefed: _round(); return
+	brief.visible = true; live = false; step = ""; next_btn.visible = false; patch_btn.visible = true; patch_btn.disabled = true; timer_l.text = "%04.1f" % TIME   # first time: how to play, then START
 
 
 func _round() -> void:   # they ask; Eric's answer is on the monitor, with a slip in it
@@ -256,13 +306,10 @@ func _round() -> void:   # they ask; Eric's answer is on the monitor, with a sli
 	_fit_line()
 	anomaly.visible = false
 	slots_hint.visible = true
-	note.text = "One word has the wrong ending. Tap it, load the fix, PATCH IN. (Tap a word that's fine and they notice.)"; note.add_theme_color_override("font_color", Color(0.62, 0.58, 0.52))
+	note.text = "Careful: tap a word that's fine and they notice."; note.add_theme_color_override("font_color", Color(0.62, 0.58, 0.52))
 	patch_btn.visible = true; patch_btn.disabled = true; next_btn.visible = false
-	picking = false; chosen = ""; fixed_wave = false; t = TIME; live = true
-	bars = []
-	for i in 64: bars.append(randf_range(0.15, 1.0) * (0.6 + 0.4 * sin(i * 0.4)))
-	var a: float = float(r.bad) / r.line.size(); var b2: float = float(r.bad + 1) / r.line.size()
-	slip_span = Vector2(lerpf(0.05, 0.95, a), lerpf(0.05, 0.95, b2))
+	picking = false; chosen = ""; t = TIME; live = true; hold = true
+	waves.eric = PackedFloat32Array(); wave_eric.visible = false
 	_say(r.q_clip)
 
 
@@ -360,7 +407,7 @@ func _end_round(ok: bool, why_lost: String) -> void:
 	var bad: Button = line_box.get_child(r.bad)
 	_glitch(bad, r.opts[0], GREEN if ok else Color(1, 0.75, 0.4))
 	if ok:
-		smooth += 1; fixed_wave = true
+		smooth += 1
 		note.text = "CLEAN.  " + r.why; note.add_theme_color_override("font_color", GREEN)
 	else:
 		note.text = ("COMPROMISED. They noticed.  " if why_lost == "" else why_lost + "  ") + r.why; note.add_theme_color_override("font_color", Color(1, 0.75, 0.5))
@@ -368,6 +415,7 @@ func _end_round(ok: bool, why_lost: String) -> void:
 	anomaly.visible = false
 	patch_btn.visible = false; next_btn.visible = true
 	next_btn.text = "NEXT TAPE  ▸" if n < order.size() - 1 else "DEBRIEF  ▸"
+	wave_eric.visible = true
 	_say(r.fix)   # and you hear how it should have gone
 
 
@@ -394,20 +442,54 @@ func _say(clip: String) -> void:
 	said.append(clip)
 	if not clips.has(clip): clips[clip] = load("res://voice/%s.mp3" % clip)
 	voice.stream = clips[clip]; voice.play()
+	speaking = "them" if clip == order[n].q_clip else "eric"   # the strip under that person's line records them
+	var w := PackedFloat32Array(); w.resize(COLS); w.fill(-1.0); waves[speaking] = w; wave_at = -1
+
+
+func _listen(dt: float) -> void:   # measure the voice and record it into the strip of whoever's speaking
+	var lv := 0.0
+	if voice.playing and analyzer:
+		var m := analyzer.get_magnitude_for_frequency_range(80.0, 6000.0, AudioEffectSpectrumAnalyzerInstance.MAGNITUDE_MAX)
+		lv = clampf((linear_to_db(maxf(m.x, m.y)) + 62.0) / 48.0, 0.0, 1.0)
+	level = lerpf(level, lv, 1.0 - exp(-30.0 * dt))
+	if not voice.playing or speaking == "" or voice.stream == null: return
+	var len := voice.stream.get_length()
+	if len <= 0.0: return
+	var at := clampi(int(voice.get_playback_position() / len * COLS), 0, COLS - 1)
+	var w: PackedFloat32Array = waves[speaking]
+	for i in range(maxi(wave_at + 1, 0), at + 1): w[i] = maxf(w[i], lv)   # (fills any columns a slow frame skipped)
+	w[at] = maxf(w[at], lv); waves[speaking] = w; wave_at = at
+
+
+func _banner() -> void:   # the step you're on, in big letters; it pops when it changes
+	var s := ""; var col := AMBER
+	if brief.visible: s = "READ THE BRIEFING"
+	elif end_box.visible: s = "DEBRIEF"
+	elif not live:
+		var ok: bool = results.size() > 0 and results.back()
+		s = "CLEAN  ·  tap NEXT TAPE  →" if ok else "COMPROMISED  ·  tap NEXT TAPE  →"; col = GREEN if ok else RED
+	elif chosen != "": s = "3   Press PATCH IN  →"
+	elif picking: s = "2   Pick the right fix  →"
+	elif hold: s = "LISTEN..."
+	else: s = "1   Tap the word with the wrong ending"
+	if s == step: return
+	step = s; banner.text = s; banner_sb.bg_color = col; banner_sb.border_color = col; banner_sb.shadow_color = Color(col.r, col.g, col.b, 0.5)
+	banner.scale = Vector2(1.06, 1.06); banner.create_tween().tween_property(banner, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _process(dt: float) -> void:
 	clock += dt
 	var talking := voice.playing
 	reel_a += dt * (7.0 if talking else (1.6 if live else 0.3))
-	var target := 0.0
-	if talking: target = 0.55 + 0.35 * sin(clock * 23.0) * sin(clock * 7.3) + randf_range(-0.1, 0.1)
-	vu = lerpf(vu, clampf(target, 0.0, 1.0), 1.0 - exp(-14.0 * dt))
-	if live: ph = fmod(ph + dt * 0.12, 1.0)
+	_listen(dt)
+	vu = lerpf(vu, level, 1.0 - exp(-14.0 * dt))   # the needle follows the real voice
+	_banner()
 	rec_l.modulate.a = 1.0 if fmod(clock, 1.0) < 0.6 else 0.25
 	leds[0].modulate.a = 1.0 if fmod(clock, 1.0) < 0.6 else 0.3
-	if live:
+	if live and hold and not voice.playing: hold = false   # they've finished asking: the clock starts
+	if live and not hold:
 		t -= dt
+	if live:
 		timer_l.text = "%04.1f" % maxf(t, 0.0)
 		var hurry := t < 4.0
 		timer_l.scale = Vector2.ONE * (1.0 + (0.06 * absf(sin(clock * 8.0)) if hurry else 0.0))
@@ -521,26 +603,40 @@ func _draw_crt(c: Control) -> void:   # scanlines and a faint flicker
 	for y in range(12, int(s.y) - 12, 4): c.draw_line(Vector2(12, y), Vector2(s.x - 12, y), Color(1.0, 0.75, 0.43, fl))
 
 
-func _draw_wave(c: Control) -> void:   # the tape's waveform; red where the slip is; a playhead sweeping it
+func _draw_wave(c: Control, who: String) -> void:   # thin lines like a real recording, drawn only as that person speaks
 	var s := c.size
-	var n_b := bars.size()
-	if n_b == 0: return
-	var talking := voice.playing
-	c.draw_line(Vector2(0, 14), Vector2(s.x, 14), Color(0.29, 0.2, 0.09), 1)
-	c.draw_line(Vector2(0, s.y - 2), Vector2(s.x, s.y - 2), Color(0.29, 0.2, 0.09), 1)
-	for k in 5: c.draw_string(mono, Vector2(k * s.x / 4.0 - (24 if k == 4 else 0), 10), "%d.0s" % k, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, AMBER_DIM)
-	var mid := 14.0 + (s.y - 16) / 2.0
-	var bw := s.x / n_b
-	for i in n_b:
-		var f := float(i) / n_b
-		var hgt: float = bars[i] * (s.y - 20) * (0.85 + (0.15 * sin(clock * 9.0 + i) if talking else 0.0))
-		var in_slip := f >= slip_span.x and f < slip_span.y
-		var col := Color(0.85, 0.6, 0.27)
-		if in_slip: col = GREEN if fixed_wave else RED
-		elif f > ph: col = Color(0.42, 0.29, 0.13)
-		c.draw_rect(Rect2(i * bw + 1, mid - hgt / 2, bw - 3, hgt), col)
-	c.draw_line(Vector2(ph * s.x, 16), Vector2(ph * s.x, s.y), Color(1, 0.95, 0.86), 2)
-	c.draw_circle(Vector2(ph * s.x, 16), 4, Color(1, 0.95, 0.86))
+	var mid := s.y / 2.0
+	c.draw_line(Vector2(0, mid), Vector2(s.x, mid), Color(0.29, 0.2, 0.09), 1)
+	var w: PackedFloat32Array = waves[who]
+	if w.is_empty(): return
+	var ok: bool = results.size() > n and results[n]
+	var col := AMBER if who == "them" else (GREEN if ok else AMBER_TXT)
+	var dx := s.x / COLS
+	for i in w.size():
+		if w[i] < 0.0: continue
+		if w[i] < 0.04: continue   # silence: just the line
+		var h := maxf(1.0, w[i] * (s.y - 4))
+		c.draw_line(Vector2(i * dx + 1, mid - h / 2), Vector2(i * dx + 1, mid + h / 2), col, 1.0)
+	if voice.playing and speaking == who and wave_at >= 0:
+		var x := wave_at * dx + 1
+		c.draw_line(Vector2(x + 2, 0), Vector2(x + 2, s.y), Color(1, 0.95, 0.86, 0.9), 1.5)
+
+
+func _draw_focus(c: Control) -> void:   # a pulsing frame round whatever you use next
+	var target: Control = null
+	if brief.visible or end_box.visible: return
+	if live and not hold and not picking: target = line_box
+	elif live and picking and chosen == "": target = opt_box
+	elif live and chosen != "": target = patch_btn
+	elif not live and next_btn.visible: target = next_btn
+	if target == null or not target.is_visible_in_tree(): return
+	var inv := stage.get_global_transform().affine_inverse()
+	var r := Rect2(inv * target.global_position, target.size).grow(8)
+	if target == line_box: r.size.x = maxf(r.size.x, 120)
+	var a := 0.45 + 0.45 * absf(sin(clock * 4.0))
+	var col: Color = (GREEN if results.size() and results.back() else RED) if not live else AMBER
+	for k in 3: c.draw_rect(r.grow(k * 3), Color(col.r, col.g, col.b, a * (0.35 - k * 0.1)), false, 3.0)
+	c.draw_rect(r, Color(col.r, col.g, col.b, a), false, 2.5)
 
 
 func _draw_freq(c: Control) -> void:
@@ -606,10 +702,15 @@ func _cart(text: String) -> Button:
 
 
 func _run_test() -> void:
-	AudioServer.set_bus_mute(0, true)
+	AudioServer.set_bus_volume_db(0, -80.0)   # (silent, but the voice still runs through the meter)
 	get_window().position = Vector2i(-3000, 60)
 	await get_tree().process_frame
 	print("== slip")
+	await get_tree().process_frame
+	_check(brief.visible and not live and banner.text == "READ THE BRIEFING" and line_box.get_child_count() == 0, "first: a briefing says how to play (three steps), nothing runs until START")
+	await _shot("slip_brief")
+	start_btn.pressed.emit(); await get_tree().process_frame; await get_tree().process_frame
+	_check(not brief.visible and live and hold and banner.text == "LISTEN...", "START: the first tape; the clock waits while they ask")
 	var all_clips := true
 	for r in ROUNDS:
 		if not ResourceLoader.exists("res://voice/%s.mp3" % r.q_clip) or not ResourceLoader.exists("res://voice/%s.mp3" % r.fix): all_clips = false
@@ -622,9 +723,16 @@ func _run_test() -> void:
 	_check(ROUNDS.all(func(r): return KIND.has(r.k)), "every round says what kind of slip it is (casual, wrong time, or respect)")
 	_check(not_last >= 4 and formal <= ROUNDS.size() / 2 and formal_wrong >= 2, "no shortcuts: the slip is often not the last word (%d of 8), the fix is formal only sometimes (%d of 8), some wrong choices are formal too (%d)" % [not_last, formal, formal_wrong])
 	_check(play_box.visible and live and said.back() == order[0].q_clip and line_box.get_child_count() == order[0].line.size() and opt_box.get_child_count() == 0 and not anomaly.visible and patch_btn.disabled, "a tape: they ask (you hear it), Eric's line on the monitor, no cartridges and no flag yet, PATCH IN locked")
-	var a0 := reel_a; var t0 := t; var p0 := ph
+	var a0 := reel_a
 	await get_tree().create_timer(0.4).timeout
-	_check(reel_a > a0 and t < t0 and ph != p0, "the machine runs: reels turn, the countdown ticks, the playhead sweeps")
+	var drawn := Array(waves.them).filter(func(x): return x >= 0.0).size()
+	_check(reel_a > a0 and voice.playing and speaking == "them" and drawn > 10 and drawn < COLS and waves.eric.is_empty() and not wave_eric.visible, "while they ask: reels turn, and the strip under their line records as they speak (%d of %d lines so far)" % [drawn, COLS])
+	var got := Array(waves.them).filter(func(x): return x >= 0.0)
+	_check(got.max() - got.min() > 0.3, "the strip follows the real voice: loud and quiet parts (%.2f to %.2f), not made-up bars" % [got.min(), got.max()])
+	await _shot("slip_listen")
+	hold = false; var t0 := t
+	await get_tree().create_timer(0.2).timeout
+	_check(t < t0 and banner.text.begins_with("1"), "once they've finished: the clock runs, and the banner says step 1")
 	var widest := 0.0
 	for r0 in ROUNDS:
 		n = ROUNDS.find(r0); order = ROUNDS.duplicate(); _round()
@@ -640,13 +748,14 @@ func _run_test() -> void:
 	line_box.get_child(order[0].bad).pressed.emit()
 	await get_tree().create_timer(0.5).timeout
 	_check(picking and anomaly.visible and opt_box.get_child_count() == 3 and opt_box.get_children().all(func(b): return b.modulate.a > 0.95 and absf(b.position.x) < 1.0), "tap the slip: it's flagged ANOMALY, and three cartridges slide in")
-	_check(patch_btn.disabled, "PATCH IN stays locked until a cartridge is loaded")
+	_check(patch_btn.disabled and banner.text.begins_with("2"), "PATCH IN stays locked until a cartridge is loaded; the banner says step 2")
 	await _shot("slip_pick")
-	_cart(order[0].opts[0]).pressed.emit(); await get_tree().process_frame
-	_check(not patch_btn.disabled and chosen == order[0].opts[0], "load a cartridge: the switch arms, PATCH IN unlocks")
+	_cart(order[0].opts[0]).pressed.emit(); await get_tree().process_frame; await get_tree().process_frame
+	_check(not patch_btn.disabled and chosen == order[0].opts[0] and banner.text.begins_with("3"), "load a cartridge: the switch arms, PATCH IN unlocks, the banner says step 3")
 	patch_btn.pressed.emit()
 	await get_tree().create_timer(0.6).timeout
 	var fixed: Button = line_box.get_child(order[0].bad)
+	_check(wave_eric.visible and speaking == "eric" and banner.text.begins_with("CLEAN"), "Eric's right line plays, recorded in the strip under his line")
 	_check(smooth == 1 and not live and next_btn.visible and said.back() == order[0].fix and fixed.text == order[0].opts[0] and note.text.begins_with("CLEAN"), "patch in the right one: the word glitches into the fix, CLEAN, and Eric says it properly")
 	var col := fixed.get_theme_color("font_color")
 	_check(fixed.get_theme_color("font_hover_color") == col and fixed.get_theme_color("font_disabled_color") == col and fixed.disabled, "the fixed word stays put whatever your finger does (no flicker)")
@@ -658,7 +767,7 @@ func _run_test() -> void:
 	_check(smooth == 1 and note.text.begins_with("COMPROMISED") and note.text.contains(order[1].why), "patch in the wrong one: compromised, and why")
 	await _shot("slip_wrong")
 	next_btn.pressed.emit(); await get_tree().process_frame
-	t = 0.01; await get_tree().process_frame; await get_tree().process_frame
+	hold = false; t = 0.01; await get_tree().process_frame; await get_tree().process_frame
 	_check(not live and note.text.begins_with("Too slow"), "out of time: too slow, they noticed")
 	for i in order.size() - 3:
 		next_btn.pressed.emit(); await get_tree().process_frame
