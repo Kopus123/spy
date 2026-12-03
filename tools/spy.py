@@ -55,8 +55,8 @@ def join(args=None):   # the party's code lives in parts; Godot gets them joined
     return 0
 
 
-def need_import():   # new sound files Godot hasn't seen yet (or a fresh copy that's never been opened)
-    return not (SPY / ".godot").exists() or any(not pathlib.Path(str(f) + ".import").exists() for f in SPY.glob("voice/**/*.mp3"))
+def need_import():   # new sound or font files Godot hasn't seen yet (or a fresh copy that's never been opened)
+    return not (SPY / ".godot").exists() or any(not pathlib.Path(str(f) + ".import").exists() for pat in ("voice/**/*.mp3", "fonts/*.ttf") for f in SPY.glob(pat))
 
 
 def test(args):
