@@ -1,231 +1,694 @@
 {
- "_about": "One night. scenes: who, their line and clip, your three replies [text, what's wrong with it, Eric's clip], how each lands. why: what each kind of mistake means. Each scene's en: [what they said, what you want to say] in English.",
- "scenes": [
-  {
+ "_about": "One night (하룻밤), on the building's CCTV. A branching night: beats, each someone saying something to you (or your handler in your earpiece: casual), and three replies that are the same sentence with different endings. Each beat: who (name · role), sp (their voice), cam (the camera), set (what's happening), line + en (what they say), want (what you want to say, English), opts [[reply, kind]] (kind: ok, or the mistake: casual · polite (too polite to your handler) · tense · respect), react {kind: [their answer, what happens]} (a kind not listed uses 'bad'), next {kind or 'ok' / 'bad': the next beat; none: the night ends}, flag (set when you get it right), drive (getting it right gets you the drive). Every mistake adds suspicion; three and you're blown. Voices: night/<beat>_q (their line), night/<beat>_<kind> (Eric's reply), night/<beat>_r_<kind> (their answer).",
+ "start": "door",
+ "why": {
+  "ok": "",
+  "casual": "Too casual: no 요 or 습니다, to someone you don't know.",
+  "polite": "Too polite for your handler: an old friend gets casual. 요 or 습니다 in your earpiece sounds like someone's listening.",
+  "tense": "Wrong time: the ending says it happened, is happening, or will happen when it doesn't.",
+  "respect": "시 shows respect to someone else. Never use it about yourself."
+ },
+ "beats": {
+  "door": {
    "who": "도어맨 · the doorman",
+   "sp": "doorman",
+   "cam": "CAM 01 · LOBBY · 1F",
    "set": "The lobby. He's holding the guest list.",
    "line": "성함이 어떻게 되세요?",
-   "clip": "gala/doorman_q_name_0",
+   "en": "May I ask your name?",
+   "want": "I'm Eric Shin.",
    "opts": [
     [
      "에릭 신입니다.",
-     "ok",
-     "cover/a_name"
+     "ok"
     ],
     [
      "에릭 신이야.",
-     "casual",
-     "say/name_casual"
+     "casual"
     ],
     [
      "에릭 신이었어요.",
-     "tense",
-     ""
+     "tense"
     ]
    ],
    "react": {
     "ok": [
-     "gala/doorman_dm_ok",
      "네, 확인됐습니다. 올라가세요.",
-     "He finds you on the list and unhooks the rope."
+     "He finds you on the list. The rope comes down."
     ],
     "casual": [
-     "gala/doorman_dm_sorry",
-     "죄송합니다, 손님.",
-     "He lets you up, but he'll remember you."
+     "잠깐만요. 경호팀장님!",
+     "Casual, to the doorman? He waves security over."
     ],
     "tense": [
-     "gala/doorman_x_huh1",
-     "뭐라고요?",
-     "'I WAS Eric Shin'? He looks at you oddly."
+     "잠깐만요. 경호팀장님!",
+     "'I WAS Eric Shin'? He waves security over."
     ]
    },
-   "en": [
-    "May I ask your name?",
-    "I'm Eric Shin."
-   ]
+   "next": {
+    "ok": "host",
+    "bad": "guard"
+   }
   },
-  {
-   "who": "윤 비서 · Choi's assistant",
-   "set": "Upstairs, by Choi's side. You need her to take you to him.",
-   "line": "네, 최 사장님 비서입니다.",
-   "clip": "gala/assistant_a2",
-   "opts": [
-    [
-     "최 사장님하고 약속 있어요.",
-     "ok",
-     "cover/a_appt"
-    ],
-    [
-     "최 사장님하고 약속 있어.",
-     "casual",
-     ""
-    ],
-    [
-     "최 사장님하고 약속 있었어요.",
-     "tense",
-     ""
-    ]
-   ],
-   "react": {
-    "ok": [
-     "gala/assistant_appt_wait",
-     "잠깐만요.",
-     "She goes to fetch him."
-    ],
-    "casual": [
-     "gala/assistant_x_cool",
-     "아... 네.",
-     "She stiffens: who talks to his secretary like that?"
-    ],
-    "tense": [
-     "gala/assistant_x_huh2",
-     "죄송해요, 잘 못 들었어요.",
-     "'You HAD an appointment?' She's confused: is it over?"
-    ]
-   },
-   "en": [
-    "Yes, this is President Choi's secretary.",
-    "I have an appointment with President Choi."
-   ]
-  },
-  {
+  "host": {
    "who": "김 대표님 · the host",
-   "set": "She finds you while you wait.",
+   "sp": "host",
+   "cam": "CAM 03 · BALLROOM · 42F",
+   "set": "The host spots a new face and comes over.",
    "line": "한국에 처음 오셨어요?",
-   "clip": "gala/host_q_twice_0",
+   "en": "Is this your first time in Korea?",
+   "want": "No, I've been here twice.",
    "opts": [
     [
-     "두 번 왔습니다.",
-     "ok",
-     "cover/a_twice"
+     "아니요, 두 번 왔어요.",
+     "ok"
     ],
     [
-     "두 번 와요.",
-     "tense",
-     ""
+     "아니요, 두 번 올 거예요.",
+     "tense"
     ],
     [
-     "두 번 왔어.",
-     "casual",
-     "say/twice_casual"
+     "아니요, 두 번 오셨어요.",
+     "respect"
     ]
    ],
    "react": {
     "ok": [
-     "gala/host_x_ok",
-     "아, 반갑습니다.",
-     "She beams. She likes you."
+     "아, 그러세요? 최 사장님 소개해 드릴게요.",
+     "She beams, and says she'll introduce you to President Choi."
     ],
     "tense": [
-     "gala/host_x_huh3",
-     "무슨 말씀이세요?",
-     "'I come twice'? It sounds like you're still arriving."
-    ],
-    "casual": [
-     "gala/host_x_cool",
-     "아... 네.",
-     "Casual, to the host of the party. She moves on quickly."
-    ]
-   },
-   "en": [
-    "Is this your first time in Korea?",
-    "I've been here twice."
-   ]
-  },
-  {
-   "who": "손님 · a guest",
-   "set": "A guest overhears your accent.",
-   "line": "한국어 잘하세요?",
-   "clip": "gala/g1_q_korean_0",
-   "opts": [
-    [
-     "한국어 잘 못해요.",
-     "ok",
-     "say/korean_polite"
-    ],
-    [
-     "한국어 잘 못하세요.",
-     "respect",
-     ""
-    ],
-    [
-     "한국어 잘 못해.",
-     "casual",
-     "say/korean_casual"
-    ]
-   ],
-   "react": {
-    "ok": [
-     "gala/g1_x_fine",
-     "아, 그렇군요.",
-     "She nods: that explains the accent."
+     "네? 무슨 말씀이세요?",
+     "'I'm GOING to come twice'? She's lost."
     ],
     "respect": [
-     "gala/g1_x_huh3",
-     "무슨 말씀이세요?",
-     "You just showed YOURSELF respect (시). She stares."
-    ],
-    "casual": [
-     "gala/g1_x_cool",
-     "아... 네.",
-     "Casual, to a stranger. She edges away."
+     "네...?",
+     "You just honoured yourself with 시. She stares."
     ]
    },
-   "en": [
-    "Is your Korean good?",
-    "My Korean isn't good."
-   ]
+   "next": {
+    "ok": "handler1",
+    "bad": "handler1"
+   },
+   "flag": "intro"
   },
-  {
-   "who": "최 사장님 · the broker",
-   "set": "The back room. He doesn't sit down until you answer.",
-   "line": "가져오셨어요?",
-   "clip": "gala/broker_q_brought_0",
+  "guard": {
+   "who": "경호팀장 · head of security",
+   "sp": "security",
+   "cam": "CAM 02 · SECURITY DESK · 1F",
+   "set": "Security takes you aside and points at your bag.",
+   "line": "가방 안에 뭐가 있어요?",
+   "en": "What's in the bag?",
+   "want": "There are documents in it.",
    "opts": [
     [
-     "네, 가져왔어요.",
-     "ok",
-     "cover/a_brought"
+     "서류가 있어요.",
+     "ok"
     ],
     [
-     "네, 가져와.",
-     "casual",
-     ""
+     "서류가 있었어요.",
+     "tense"
     ],
     [
-     "네, 가져올게요.",
-     "tense",
-     ""
+     "서류가 있으세요.",
+     "respect"
     ]
    ],
    "react": {
     "ok": [
-     "gala/broker_deal_ok",
+     "네, 올라가세요.",
+     "He glances inside and lets you go up."
+    ],
+    "tense": [
+     "있었어요? 지금은요?",
+     "'There WERE documents'? Now he wants to see everything."
+    ],
+    "respect": [
+     "네?",
+     "You used 시 about your own bag. He frowns."
+    ]
+   },
+   "next": {
+    "ok": "handler1",
+    "bad": "handler1"
+   }
+  },
+  "handler1": {
+   "who": "핸들러 · your handler (earpiece)",
+   "sp": "handler",
+   "cam": "CAM 04 · HALLWAY · 42F",
+   "set": "Your earpiece crackles. Your handler, an old friend.",
+   "line": "에릭, 지금 뭐 해?",
+   "en": "Eric, what are you doing?",
+   "want": "I'm waiting for the assistant (right now).",
+   "opts": [
+    [
+     "비서를 기다리고 있어.",
+     "ok"
+    ],
+    [
+     "비서를 기다리고 있어요.",
+     "polite"
+    ],
+    [
+     "비서를 기다렸어.",
+     "tense"
+    ]
+   ],
+   "react": {
+    "ok": [
+     "좋아. 조금만 기다려.",
+     "Good. Hang on a bit."
+    ],
+    "polite": [
+     "왜 존댓말이야? 옆에 누구 있어?",
+     "'Why so polite? Is someone next to you?' The guest beside you glances over."
+    ],
+    "tense": [
+     "벌써? 그럼 바로 뒷방으로 가!",
+     "'Already? Then go straight to the back room!' You head off without the assistant."
+    ]
+   },
+   "next": {
+    "ok": "assistant",
+    "polite": "assistant",
+    "tense": "cold"
+   }
+  },
+  "assistant": {
+   "who": "윤 비서 · Choi's assistant",
+   "sp": "assistant",
+   "cam": "CAM 04 · HALLWAY · 42F",
+   "set": "Choi's assistant checks her tablet.",
+   "line": "최 사장님하고 약속 있으세요?",
+   "en": "Do you have an appointment with President Choi?",
+   "want": "Yes, I have an appointment.",
+   "opts": [
+    [
+     "네, 약속 있어요.",
+     "ok"
+    ],
+    [
+     "네, 약속 있으세요.",
+     "respect"
+    ],
+    [
+     "네, 약속 있었어요.",
+     "tense"
+    ]
+   ],
+   "react": {
+    "ok": [
+     "네, 이쪽으로 오세요.",
+     "She leads you down the hall."
+    ],
+    "respect": [
+     "...네?",
+     "Respect for yourself. She looks at you twice."
+    ],
+    "tense": [
+     "있었어요? 끝났어요?",
+     "'You HAD one? Is it over?' She's confused."
+    ]
+   },
+   "next": {
+    "ok": "handler2",
+    "bad": "handler2"
+   }
+  },
+  "cold": {
+   "who": "최 사장님 · the broker",
+   "sp": "broker",
+   "cam": "CAM 07 · BACK ROOM · 42F",
+   "set": "The back room. Nobody introduced you. The broker looks up.",
+   "line": "누구십니까?",
+   "en": "Who are you?",
+   "want": "I have an appointment.",
+   "opts": [
+    [
+     "약속이 있습니다.",
+     "ok"
+    ],
+    [
+     "약속이 있어.",
+     "casual"
+    ],
+    [
+     "약속이 있으십니다.",
+     "respect"
+    ]
+   ],
+   "react": {
+    "ok": [
+     "아, 에릭 씨. 앉으세요.",
+     "'Ah, Eric. Sit down.'"
+    ],
+    "casual": [
+     "뭐라고?",
+     "Casual, to the broker. His guards step closer."
+    ],
+    "respect": [
+     "네?",
+     "Respect for yourself, to the broker. He doesn't smile."
+    ]
+   },
+   "next": {
+    "ok": "broker",
+    "bad": "broker"
+   }
+  },
+  "handler2": {
+   "who": "핸들러 · your handler (earpiece)",
+   "sp": "handler",
+   "cam": "CAM 04 · HALLWAY · 42F",
+   "set": "Your earpiece again, as you walk.",
+   "line": "USB 가져왔어?",
+   "en": "Did you bring the USB?",
+   "want": "Yes, I brought it.",
+   "opts": [
+    [
+     "응, 가져왔어.",
+     "ok"
+    ],
+    [
+     "네, 가져왔습니다.",
+     "polite"
+    ],
+    [
+     "응, 가져올 거야.",
+     "tense"
+    ]
+   ],
+   "react": {
+    "ok": [
+     "좋아. 이제 최 사장님이야.",
+     "Good. Choi's next."
+    ],
+    "polite": [
+     "왜 그렇게 말해? 누가 듣고 있어?",
+     "'Why talk like that? Is someone listening?' The assistant turns her head."
+    ],
+    "tense": [
+     "뭐? 아직 안 가져왔어?!",
+     "'What? You haven't brought it yet?!' Your handler panics."
+    ]
+   },
+   "next": {
+    "ok": "broker",
+    "polite": "broker",
+    "tense": "recover"
+   }
+  },
+  "recover": {
+   "who": "핸들러 · your handler (earpiece)",
+   "sp": "handler",
+   "cam": "CAM 04 · HALLWAY · 42F",
+   "set": "Your handler, panicking in your ear.",
+   "line": "진짜 가져왔어, 안 가져왔어?",
+   "en": "Did you bring it or not?",
+   "want": "I brought it! It's in my bag.",
+   "opts": [
+    [
+     "가져왔어! 가방에 있어.",
+     "ok"
+    ],
+    [
+     "가져올 거야! 가방에 있어.",
+     "tense"
+    ],
+    [
+     "가져왔어요! 가방에 있어요.",
+     "polite"
+    ]
+   ],
+   "react": {
+    "ok": [
+     "아, 깜짝 놀랐잖아. 가!",
+     "'You scared me. Go!'"
+    ],
+    "bad": [
+     "침착해. 그냥 가.",
+     "'Calm down. Just go.' You've lost time, and people noticed you muttering."
+    ]
+   },
+   "next": {
+    "ok": "broker",
+    "bad": "broker"
+   }
+  },
+  "broker": {
+   "who": "최 사장님 · the broker",
+   "sp": "broker",
+   "cam": "CAM 07 · BACK ROOM · 42F",
+   "set": "The back room. He doesn't sit down until you answer.",
+   "line": "가져오셨습니까?",
+   "en": "Did you bring it?",
+   "want": "Yes, I brought it.",
+   "opts": [
+    [
+     "네, 가져왔습니다.",
+     "ok"
+    ],
+    [
+     "응, 가져왔어.",
+     "casual"
+    ],
+    [
+     "네, 가져오셨습니다.",
+     "respect"
+    ]
+   ],
+   "react": {
+    "ok": [
      "좋습니다. 여기 있습니다.",
      "He slides the drive across the table."
     ],
     "casual": [
-     "gala/broker_deal_bad",
      "당신, 누구야?",
-     "Nobody talks to him like that. No deal."
+     "Nobody talks to him like that. He keeps the drive."
     ],
-    "tense": [
-     "gala/broker_x_huh1",
-     "뭐라고요?",
-     "'I'll bring it'? He wanted it tonight. No deal."
+    "respect": [
+     "...네?",
+     "Respect for yourself. He keeps the drive in his pocket."
     ]
    },
-   "en": [
-    "Did you bring it? (the money)",
-    "Yes, I brought it."
-   ]
+   "next": {
+    "ok": "leave",
+    "bad": "leave"
+   },
+   "drive": true
+  },
+  "leave": {
+   "who": "최 사장님 · the broker",
+   "sp": "broker",
+   "cam": "CAM 07 · BACK ROOM · 42F",
+   "set": "As you stand to leave.",
+   "line": "내일도 서울에 계실 거예요?",
+   "en": "Will you still be in Seoul tomorrow?",
+   "want": "No, I'm going back to LA tomorrow.",
+   "opts": [
+    [
+     "아니요, 내일 LA로 돌아갈 겁니다.",
+     "ok"
+    ],
+    [
+     "아니요, 내일 LA로 돌아갔습니다.",
+     "tense"
+    ],
+    [
+     "아니, 내일 LA로 돌아갈 거야.",
+     "casual"
+    ]
+   ],
+   "react": {
+    "ok": [
+     "그래요? 조심히 가세요.",
+     "'Really? Safe travels.'"
+    ],
+    "tense": [
+     "돌아갔다고요?",
+     "'You WENT back tomorrow?' He narrows his eyes."
+    ],
+    "casual": [
+     "...",
+     "Casual, to the broker. He watches you leave."
+    ]
+   },
+   "next": {}
   }
- ],
- "why": {
-  "ok": "",
-  "casual": "Too casual: no 요 or 습니다, to someone you don't know.",
-  "tense": "Wrong time: the ending says past or future when it should be now (or the other way round).",
-  "respect": "시 shows respect to someone else. Never use it about yourself."
+ },
+ "voice": {
+  "night/door_q": [
+   "doorman",
+   "성함이 어떻게 되세요?"
+  ],
+  "night/door_ok": [
+   "me",
+   "에릭 신입니다."
+  ],
+  "night/door_casual": [
+   "me",
+   "에릭 신이야."
+  ],
+  "night/door_tense": [
+   "me",
+   "에릭 신이었어요."
+  ],
+  "night/door_r_ok": [
+   "doorman",
+   "네, 확인됐습니다. 올라가세요."
+  ],
+  "night/door_r_casual": [
+   "doorman",
+   "잠깐만요. 경호팀장님!"
+  ],
+  "night/door_r_tense": [
+   "doorman",
+   "잠깐만요. 경호팀장님!"
+  ],
+  "night/host_q": [
+   "host",
+   "한국에 처음 오셨어요?"
+  ],
+  "night/host_ok": [
+   "me",
+   "아니요, 두 번 왔어요."
+  ],
+  "night/host_tense": [
+   "me",
+   "아니요, 두 번 올 거예요."
+  ],
+  "night/host_respect": [
+   "me",
+   "아니요, 두 번 오셨어요."
+  ],
+  "night/host_r_ok": [
+   "host",
+   "아, 그러세요? 최 사장님 소개해 드릴게요."
+  ],
+  "night/host_r_tense": [
+   "host",
+   "네? 무슨 말씀이세요?"
+  ],
+  "night/host_r_respect": [
+   "host",
+   "네...?"
+  ],
+  "night/guard_q": [
+   "security",
+   "가방 안에 뭐가 있어요?"
+  ],
+  "night/guard_ok": [
+   "me",
+   "서류가 있어요."
+  ],
+  "night/guard_tense": [
+   "me",
+   "서류가 있었어요."
+  ],
+  "night/guard_respect": [
+   "me",
+   "서류가 있으세요."
+  ],
+  "night/guard_r_ok": [
+   "security",
+   "네, 올라가세요."
+  ],
+  "night/guard_r_tense": [
+   "security",
+   "있었어요? 지금은요?"
+  ],
+  "night/guard_r_respect": [
+   "security",
+   "네?"
+  ],
+  "night/handler1_q": [
+   "handler",
+   "에릭, 지금 뭐 해?"
+  ],
+  "night/handler1_ok": [
+   "me",
+   "비서를 기다리고 있어."
+  ],
+  "night/handler1_polite": [
+   "me",
+   "비서를 기다리고 있어요."
+  ],
+  "night/handler1_tense": [
+   "me",
+   "비서를 기다렸어."
+  ],
+  "night/handler1_r_ok": [
+   "handler",
+   "좋아. 조금만 기다려."
+  ],
+  "night/handler1_r_polite": [
+   "handler",
+   "왜 존댓말이야? 옆에 누구 있어?"
+  ],
+  "night/handler1_r_tense": [
+   "handler",
+   "벌써? 그럼 바로 뒷방으로 가!"
+  ],
+  "night/assistant_q": [
+   "assistant",
+   "최 사장님하고 약속 있으세요?"
+  ],
+  "night/assistant_ok": [
+   "me",
+   "네, 약속 있어요."
+  ],
+  "night/assistant_respect": [
+   "me",
+   "네, 약속 있으세요."
+  ],
+  "night/assistant_tense": [
+   "me",
+   "네, 약속 있었어요."
+  ],
+  "night/assistant_r_ok": [
+   "assistant",
+   "네, 이쪽으로 오세요."
+  ],
+  "night/assistant_r_respect": [
+   "assistant",
+   "...네?"
+  ],
+  "night/assistant_r_tense": [
+   "assistant",
+   "있었어요? 끝났어요?"
+  ],
+  "night/cold_q": [
+   "broker",
+   "누구십니까?"
+  ],
+  "night/cold_ok": [
+   "me",
+   "약속이 있습니다."
+  ],
+  "night/cold_casual": [
+   "me",
+   "약속이 있어."
+  ],
+  "night/cold_respect": [
+   "me",
+   "약속이 있으십니다."
+  ],
+  "night/cold_r_ok": [
+   "broker",
+   "아, 에릭 씨. 앉으세요."
+  ],
+  "night/cold_r_casual": [
+   "broker",
+   "뭐라고?"
+  ],
+  "night/cold_r_respect": [
+   "broker",
+   "네?"
+  ],
+  "night/handler2_q": [
+   "handler",
+   "USB 가져왔어?"
+  ],
+  "night/handler2_ok": [
+   "me",
+   "응, 가져왔어."
+  ],
+  "night/handler2_polite": [
+   "me",
+   "네, 가져왔습니다."
+  ],
+  "night/handler2_tense": [
+   "me",
+   "응, 가져올 거야."
+  ],
+  "night/handler2_r_ok": [
+   "handler",
+   "좋아. 이제 최 사장님이야."
+  ],
+  "night/handler2_r_polite": [
+   "handler",
+   "왜 그렇게 말해? 누가 듣고 있어?"
+  ],
+  "night/handler2_r_tense": [
+   "handler",
+   "뭐? 아직 안 가져왔어?!"
+  ],
+  "night/recover_q": [
+   "handler",
+   "진짜 가져왔어, 안 가져왔어?"
+  ],
+  "night/recover_ok": [
+   "me",
+   "가져왔어! 가방에 있어."
+  ],
+  "night/recover_tense": [
+   "me",
+   "가져올 거야! 가방에 있어."
+  ],
+  "night/recover_polite": [
+   "me",
+   "가져왔어요! 가방에 있어요."
+  ],
+  "night/recover_r_ok": [
+   "handler",
+   "아, 깜짝 놀랐잖아. 가!"
+  ],
+  "night/recover_r_bad": [
+   "handler",
+   "침착해. 그냥 가."
+  ],
+  "night/broker_q": [
+   "broker",
+   "가져오셨습니까?"
+  ],
+  "night/broker_ok": [
+   "me",
+   "네, 가져왔습니다."
+  ],
+  "night/broker_casual": [
+   "me",
+   "응, 가져왔어."
+  ],
+  "night/broker_respect": [
+   "me",
+   "네, 가져오셨습니다."
+  ],
+  "night/broker_r_ok": [
+   "broker",
+   "좋습니다. 여기 있습니다."
+  ],
+  "night/broker_r_casual": [
+   "broker",
+   "당신, 누구야?"
+  ],
+  "night/broker_r_respect": [
+   "broker",
+   "...네?"
+  ],
+  "night/leave_q": [
+   "broker",
+   "내일도 서울에 계실 거예요?"
+  ],
+  "night/leave_ok": [
+   "me",
+   "아니요, 내일 LA로 돌아갈 겁니다."
+  ],
+  "night/leave_tense": [
+   "me",
+   "아니요, 내일 LA로 돌아갔습니다."
+  ],
+  "night/leave_casual": [
+   "me",
+   "아니, 내일 LA로 돌아갈 거야."
+  ],
+  "night/leave_r_ok": [
+   "broker",
+   "그래요? 조심히 가세요."
+  ],
+  "night/leave_r_tense": [
+   "broker",
+   "돌아갔다고요?"
+  ]
  }
 }
