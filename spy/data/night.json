@@ -1,5 +1,5 @@
 {
- "_about": "One night (하룻밤), on the building's CCTV. A branching night: beats, each someone saying something to you (or your handler in your earpiece: casual), and three replies that are the same sentence with different endings. Each beat: who (name · role), sp (their voice), cam (the camera), set (what's happening), line + en (what they say), want (what you want to say, English), opts [[reply, kind]] (kind: ok, or the mistake: casual · polite (too polite to your handler) · tense · respect), react {kind: [their answer, what happens]} (a kind not listed uses 'bad'), next {kind or 'ok' / 'bad': the next beat; none: the night ends}, flag (set when you get it right), drive (getting it right gets you the drive). Every mistake adds suspicion; three and you're blown. Voices: night/<beat>_q (their line), night/<beat>_<kind> (Eric's reply), night/<beat>_r_<kind> (their answer).",
+ "_about": "One night (하룻밤), on the building's CCTV. A branching night: beats, each someone saying something to you (or your handler in your earpiece: casual), and three replies that are the same sentence with different endings. Each beat: who (name · role), sp (their voice), cam (the camera), set (what's happening), line + en (what they say), want (what you want to say, English), opts [[reply, kind]] (kind: ok, or the mistake: casual · polite (too polite to your handler) · tense · respect), react {kind: [their answer, what happens]} (a kind not listed uses 'bad'), next {kind or 'ok' / 'bad': the next beat; none: the night ends}, time and style (the right reply's time ending and speech style, for your mistake log), flag (set when you get it right), drive (getting it right gets you the drive). Every mistake adds suspicion; three and you're blown. Voices: night/<beat>_q (their line), night/<beat>_<kind> (Eric's reply), night/<beat>_r_<kind> (their answer).",
  "start": "door",
  "why": {
   "ok": "",
@@ -48,7 +48,9 @@
    "next": {
     "ok": "host",
     "bad": "guard"
-   }
+   },
+   "time": "now",
+   "style": "formal"
   },
   "host": {
    "who": "김 대표님 · the host",
@@ -90,7 +92,9 @@
     "ok": "handler1",
     "bad": "handler1"
    },
-   "flag": "intro"
+   "flag": "intro",
+   "time": "did",
+   "style": "polite"
   },
   "guard": {
    "who": "경호팀장 · head of security",
@@ -131,7 +135,9 @@
    "next": {
     "ok": "handler1",
     "bad": "handler1"
-   }
+   },
+   "time": "now",
+   "style": "polite"
   },
   "handler1": {
    "who": "핸들러 · your handler (earpiece)",
@@ -173,7 +179,9 @@
     "ok": "assistant",
     "polite": "assistant",
     "tense": "cold"
-   }
+   },
+   "time": "doing",
+   "style": "casual"
   },
   "assistant": {
    "who": "윤 비서 · Choi's assistant",
@@ -214,7 +222,9 @@
    "next": {
     "ok": "handler2",
     "bad": "handler2"
-   }
+   },
+   "time": "now",
+   "style": "polite"
   },
   "cold": {
    "who": "최 사장님 · the broker",
@@ -255,7 +265,9 @@
    "next": {
     "ok": "broker",
     "bad": "broker"
-   }
+   },
+   "time": "now",
+   "style": "formal"
   },
   "handler2": {
    "who": "핸들러 · your handler (earpiece)",
@@ -297,7 +309,9 @@
     "ok": "broker",
     "polite": "broker",
     "tense": "recover"
-   }
+   },
+   "time": "did",
+   "style": "casual"
   },
   "recover": {
    "who": "핸들러 · your handler (earpiece)",
@@ -334,7 +348,9 @@
    "next": {
     "ok": "broker",
     "bad": "broker"
-   }
+   },
+   "time": "did",
+   "style": "casual"
   },
   "broker": {
    "who": "최 사장님 · the broker",
@@ -376,7 +392,9 @@
     "ok": "leave",
     "bad": "leave"
    },
-   "drive": true
+   "drive": true,
+   "time": "did",
+   "style": "formal"
   },
   "leave": {
    "who": "최 사장님 · the broker",
@@ -414,7 +432,9 @@
      "Casual, to the broker. He watches you leave."
     ]
    },
-   "next": {}
+   "next": {},
+   "time": "will",
+   "style": "formal"
   }
  },
  "voice": {

@@ -1,5 +1,5 @@
 {
- "_about": "Fix the slip. rounds: k (id), kind (casual/respect: speech level; tense: the wrong time; mood: wants to vs has to — what the ANOMALY tag says), who, q (their question), q_clip, q_en, mean (what Eric means, English), line (Eric's words; a token can hold two words, like 갈 거예요.), bad (which token is the slip), opts (three fixes, the right one first), why, fix (clip of the right line). Eric's line as said is recorded as slip/said_<k>. A run takes 8 rounds; each tape may come out clean (no slip: the line is played and shown with the fix in place).",
+ "_about": "Fix the slip. rounds: k (id), kind (casual/respect: speech level; tense: the wrong time; mood: wants to vs has to — what the ANOMALY tag says), who, q (their question), q_clip, q_en, mean (what Eric means, English), line (Eric's words; a token can hold two words, like 갈 거예요.), bad (which token is the slip), opts (three fixes, the right one first), why, fix (clip of the right line). Eric's line as said is recorded as slip/said_<k>. key (the ending the round is about, for your mistake log: now · did · doing · was_doing · will · want · must · casual · polite · formal · respect). A run takes 8 rounds; each tape may come out clean (no slip: the line is played and shown with the fix in place).",
  "rounds": [
   {
    "k": "name",
@@ -23,7 +23,8 @@
    ],
    "why": "신이야 is casual: for friends. To the doorman, polite: 신이에요. (신이세요 puts respect, 시, on yourself: never.)",
    "fix": "slip/name",
-   "kind": "casual"
+   "kind": "casual",
+   "key": "polite"
   },
   {
    "k": "car",
@@ -46,7 +47,8 @@
    ],
    "why": "You started formal with the man you're buying from: keep it up. 있어 is casual. (있었습니다: it WAS in the car, but isn't any more.)",
    "fix": "slip/car",
-   "kind": "casual"
+   "kind": "casual",
+   "key": "formal"
   },
   {
    "k": "invited",
@@ -71,7 +73,8 @@
    ],
    "why": "The host is above you: when she's the one doing it, add 시: 초대하셨어요. (초대하셨어 has the respect, but it's casual, to a guest you've just met.)",
    "fix": "slip/invited",
-   "kind": "respect"
+   "kind": "respect",
+   "key": "respect"
   },
   {
    "k": "from",
@@ -94,7 +97,8 @@
    ],
    "why": "You already came, so past: 왔어요. 와요 sounds like you're still on your way. (오셨어요 puts respect, 시, on yourself: never.)",
    "fix": "slip/from",
-   "kind": "tense"
+   "kind": "tense",
+   "key": "did"
   },
   {
    "k": "stay",
@@ -115,7 +119,8 @@
    ],
    "why": "계세요 is the respectful 'to be': for other people, never yourself. You: 있어요. (있었어요: you WERE here.)",
    "fix": "say/stay_polite",
-   "kind": "respect"
+   "kind": "respect",
+   "key": "respect"
   },
   {
    "k": "parents",
@@ -140,7 +145,8 @@
    ],
    "why": "You're telling the broker about your parents. They're above you, so show them respect even when they're not here: 분이십니다. (분이었습니다: they WERE from Busan?)",
    "fix": "slip/parents",
-   "kind": "respect"
+   "kind": "respect",
+   "key": "respect"
   },
   {
    "k": "twice",
@@ -163,7 +169,8 @@
    ],
    "why": "You've already been twice, so past: 왔어요. 와요 sounds like you're arriving now. (올 거예요: you're GOING to come.)",
    "fix": "slip/twice",
-   "kind": "tense"
+   "kind": "tense",
+   "key": "did"
   },
   {
    "k": "job",
@@ -186,7 +193,8 @@
    ],
    "why": "투자자세요 puts respect (시) on yourself: never. You: 투자자예요. (투자자였어요: you USED to be one.)",
    "fix": "slip/job",
-   "kind": "respect"
+   "kind": "respect",
+   "key": "respect"
   },
   {
    "k": "ate",
@@ -208,7 +216,8 @@
    ],
    "why": "먹을 거예요 is going to eat: it hasn't happened. Already eaten is done: 먹었어요.",
    "q_clip": "slip/q_ate",
-   "fix": "slip/ate"
+   "fix": "slip/ate",
+   "key": "did"
   },
   {
    "k": "wait",
@@ -230,7 +239,8 @@
    ],
    "why": "기다렸어요 is done: he waited (and stopped). Still waiting, right now: 기다리고 있어요.",
    "q_clip": "slip/q_wait",
-   "fix": "slip/wait"
+   "fix": "slip/wait",
+   "key": "doing"
   },
   {
    "k": "leave",
@@ -251,7 +261,8 @@
    ],
    "why": "갔어요 is done: already gone. Tomorrow hasn't happened: 갈 거예요 (going to).",
    "q_clip": "slip/q_leave",
-   "fix": "slip/leave"
+   "fix": "slip/leave",
+   "key": "will"
   },
   {
    "k": "phone",
@@ -273,7 +284,8 @@
    ],
    "why": "이야기해요 is now, or usually. He was in the middle of it back then: 이야기하고 있었어요 (was doing).",
    "q_clip": "slip/q_phone",
-   "fix": "slip/phone"
+   "fix": "slip/phone",
+   "key": "was_doing"
   },
   {
    "k": "upstairs",
@@ -296,7 +308,8 @@
    ],
    "why": "만나고 싶어요 is only wanting to: easy to say no to. He has to: 만나야 해요.",
    "q_clip": "slip/q_upstairs",
-   "fix": "slip/upstairs"
+   "fix": "slip/upstairs",
+   "key": "must"
   },
   {
    "k": "busan",
@@ -317,7 +330,8 @@
    ],
    "why": "가야 해요 is has to, like a duty. She asked what he wants: 가고 싶어요.",
    "q_clip": "slip/q_busan",
-   "fix": "slip/busan"
+   "fix": "slip/busan",
+   "key": "want"
   },
   {
    "k": "bar",
@@ -339,7 +353,8 @@
    ],
    "why": "마실 거예요 is going to drink. Right now: 마시고 있어요 (doing now).",
    "q_clip": "slip/q_bar",
-   "fix": "slip/bar"
+   "fix": "slip/bar",
+   "key": "doing"
   },
   {
    "k": "card",
@@ -362,7 +377,8 @@
    ],
    "why": "있으세요 puts respect (시) on yourself: never. Just polite: 있어요.",
    "q_clip": "slip/q_card",
-   "fix": "slip/card"
+   "fix": "slip/card",
+   "key": "respect"
   }
  ],
  "voice": {

@@ -1,5 +1,6 @@
 extends Control
 const Lines = preload("res://lines.gd")   # the Korean comes from spy/data/night.json
+const Progress = preload("res://progress.gd")   # your mistake log: weak endings come back more often
 ## Endings game: One night (하룻밤), watched on the building's CCTV. A branching night at the gala: someone says something,
 ## and you pick one of three replies that are the same sentence with different endings (the time, politeness, respect).
 ## Your handler cuts in on the earpiece too: an old friend, so casual (Who's listening, folded in). What you say changes
@@ -126,6 +127,7 @@ func _build_end() -> Panel:
 	var v := VBoxContainer.new(); v.position = Vector2(44, 36); v.size = Vector2(552, 330); v.add_theme_constant_override("separation", 20); e.add_child(v)
 	v.add_child(_label("// FEED ENDS · 하룻밤", 15, AMBER))
 	end_l = _label("", 28, Color.WHITE); end_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; end_l.custom_minimum_size = Vector2(552, 0); v.add_child(end_l)
+	var wl := _label("", 18, AMBER); wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; wl.custom_minimum_size = Vector2(552, 0); v.add_child(wl); e.set_meta("weak", wl)   # (your weak endings, if any)
 	for b in [["AGAIN", _start], ["BACK TO THE MENU", func(): get_tree().change_scene_to_file("res://menu.tscn")]]:
 		var eb := _button(b[0], 22, Vector2(360, 62)); eb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; eb.pressed.connect(b[1]); v.add_child(eb)
 	e.visible = false
@@ -181,6 +183,12 @@ func _reply(o: Array) -> void:   # you say it; how it lands; where the night goe
 	var kind: String = o[1]
 	var r: Array = b.react.get(kind, b.react.get("bad", []))
 	if kind == "silent": r = ["...", "You say nothing. The silence gets awkward."]
+	if kind == "ok":   # your mistake log: the ending you got right, or the one you slipped on
+		Progress.note(b.time, true); Progress.note(b.style, true)
+		if b.opts.any(func(x): return x[1] == "respect"): Progress.note("respect", true)
+	elif kind == "tense": Progress.note(b.time, false)
+	elif kind in ["casual", "polite"]: Progress.note(b.style, false)
+	elif kind == "respect": Progress.note("respect", false)
 	if kind == "ok":
 		if b.has("flag"): flags[b.flag] = true
 		if b.get("drive", false): got_drive = true
@@ -220,6 +228,7 @@ func _end() -> void:
 	if sus >= BLOWN: end_l.text = "BLOWN.\nToo many people started to wonder about you. Security walks you out."
 	elif got_drive: end_l.text = "You got the drive.\n%s" % ("Not one slip all night." if sus == 0 else "%d slip%s, but you got out with it." % [sus, "" if sus == 1 else "s"])
 	else: end_l.text = "No drive.\nYou made it to the broker, but he kept it in his pocket."
+	(end_box.get_meta("weak") as Label).text = Progress.weak_line()
 
 
 func _say(clip: String) -> void:
@@ -383,6 +392,7 @@ func _run_test() -> void:
 	get_window().position = Vector2i(-3000, 60)
 	await get_tree().process_frame
 	print("== night")
+	Progress.use("user://endings_test.json")
 	var bad := []
 	for k in D.beats:
 		var b: Dictionary = D.beats[k]

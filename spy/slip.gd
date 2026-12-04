@@ -1,5 +1,6 @@
 extends Control
 const Lines = preload("res://lines.gd")   # the Korean comes from spy/data/*.json
+const Progress = preload("res://progress.gd")   # your mistake log: weak endings come back more often
 ## Endings game 1: Fix the slip (실수 고치기), as a wiretap console in a surveillance van. Someone asks Eric a question; his
 ## answer is on the monitor, usually with one wrong ending in it: the wrong time (했어요 for 할 거예요…), wants vs has to,
 ## or too casual / too respectful. Find the slip (tap it: the console flags it ANOMALY), load the cartridge with the right
@@ -261,7 +262,7 @@ func _build_center() -> void:   # the monitor
 	was_l = RichTextLabel.new(); was_l.bbcode_enabled = true; was_l.fit_content = true; was_l.scroll_active = false; was_l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	was_l.custom_minimum_size = Vector2(566, 0); was_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER; was_l.add_theme_font_size_override("normal_font_size", 22); was_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; was_row.add_child(was_l)
 	was_row.visible = false
-	note = _label("", 16, Color(0.85, 0.8, 0.72)); note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; note.custom_minimum_size = Vector2(620, 0); v.add_child(note)
+	note = _label("", 15, Color(0.85, 0.8, 0.72)); note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; note.custom_minimum_size = Vector2(620, 0); v.add_child(note)
 	rec_l = _label("● REC", 13, RED, true); rec_l.position = Vector2(600, 20); crt.add_child(rec_l)
 	var freq := _animated(Control.new()); freq.position = Vector2(290, 654); freq.size = Vector2(680, 48); freq.draw.connect(_draw_freq.bind(freq)); play_box.add_child(freq)
 	freq.gui_input.connect(_spin_dial)   # (you can spin it: it does nothing, like a fidget)
@@ -315,9 +316,10 @@ func _build_right() -> void:   # the cartridges, the arm switch, the big red but
 
 func _build_end() -> Control:   # the debrief, on the monitor
 	var e := Panel.new(); e.position = Vector2(290, 116); e.size = Vector2(680, 532); e.add_theme_stylebox_override("panel", _box(Color(0.07, 0.047, 0.02), Color(0.106, 0.122, 0.133), 22, 10)); stage.add_child(e)
-	var v := VBoxContainer.new(); v.position = Vector2(40, 60); v.size = Vector2(600, 420); v.add_theme_constant_override("separation", 22); e.add_child(v)
+	var v := VBoxContainer.new(); v.position = Vector2(40, 60); v.size = Vector2(600, 420); v.add_theme_constant_override("separation", 14); e.add_child(v)
 	v.add_child(_label("// DEBRIEF · TAPES REVIEWED", 16, AMBER, true))
-	end_l = _label("", 34, AMBER_TXT); end_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; end_l.custom_minimum_size = Vector2(600, 0); v.add_child(end_l)
+	end_l = _label("", 28, AMBER_TXT); end_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; end_l.custom_minimum_size = Vector2(600, 0); v.add_child(end_l)
+	var wl := _label("", 18, Color(1, 0.75, 0.5)); wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; wl.custom_minimum_size = Vector2(600, 0); v.add_child(wl); e.set_meta("weak", wl)   # (your weak endings, if any)
 	var lamps := Control.new(); lamps.custom_minimum_size = Vector2(600, 70); lamps.draw.connect(_draw_lamps.bind(lamps)); v.add_child(lamps); _animated(lamps)
 	for b in [["AGAIN", _start], ["BACK TO THE MENU", func(): get_tree().change_scene_to_file("res://menu.tscn")]]:
 		var eb := _button(b[0], 24, Vector2(360, 74)); eb.pressed.connect(b[1]); v.add_child(eb)
@@ -328,7 +330,7 @@ func _build_end() -> Control:   # the debrief, on the monitor
 # ---------------------------------------------------------------- the game
 
 func _start() -> void:
-	order = ROUNDS.duplicate(); order.shuffle(); order = order.slice(0, PER_RUN)
+	order = Progress.pick(ROUNDS, PER_RUN, func(r): return [r.key])   # (weak endings more often)
 	clean = []
 	for i in order.size(): clean.append(randf() < CLEAN_CHANCE and clean.count(true) < CLEAN_MAX)
 	n = 0; smooth = 0; results = []; suspicion = 0; end_box.visible = false; play_box.visible = true
@@ -457,6 +459,7 @@ func _patch() -> void:   # the big red button: the fix goes out on the line
 func _end_round(ok: bool, why_lost: String) -> void:
 	live = false
 	results.append(ok)
+	Progress.note(order[n].key, ok)
 	if not ok: suspicion += 1
 	noslip_btn.visible = false
 	var r: Dictionary = order[n]
@@ -513,6 +516,7 @@ func _next() -> void:
 	play_box.visible = false; end_box.visible = true
 	if suspicion >= COVER: end_l.text = "COVER BLOWN on tape %d.\n%d of %d tapes clean before they made him." % [n, smooth, n]
 	else: end_l.text = "%d of %d tapes clean.\n%s" % [smooth, order.size(), "Nobody suspected a thing." if smooth == order.size() else ("Not bad, agent." if smooth >= order.size() - 2 else "A few people are looking at you funny.")]
+	(end_box.get_meta("weak") as Label).text = Progress.weak_line()
 
 
 func _say(clip: String) -> void:
@@ -830,6 +834,7 @@ func _cart(text: String) -> Button:
 
 func _run_test() -> void:
 	AudioServer.set_bus_volume_db(0, -80.0)   # (silent, but the voice still runs through the meter)
+	Progress.use("user://endings_test.json")
 	get_window().position = Vector2i(-3000, 60)
 	await get_tree().process_frame
 	print("== slip")

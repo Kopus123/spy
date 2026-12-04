@@ -1,5 +1,6 @@
 extends Control
 const Lines = preload("res://lines.gd")   # the Korean comes from spy/data/intercept.json
+const Progress = preload("res://progress.gd")   # your mistake log: weak endings come back more often
 const HAND: FontFile = preload("res://fonts/NanumPenScript-Regular.ttf")   # your handwriting (Nanum Pen Script, OFL: fonts/OFL.txt)
 ## Endings game: Intercept (엿보기). Two scenes per phone.
 ## 1. Their office at night: their phone in your gloved hand, a conversation on its screen. Your handler names what
@@ -241,9 +242,10 @@ func _build_notes() -> void:   # your notebook, open on the desk: what you jotte
 func _build_end() -> Control:
 	var e := Panel.new(); e.position = Vector2(300, 150); e.size = Vector2(680, 400)
 	var es := _box(PAPER, PAPER, 3); es.shadow_color = Color(0, 0, 0, 0.7); es.shadow_size = 30; e.add_theme_stylebox_override("panel", es); stage.add_child(e)
-	var v := VBoxContainer.new(); v.position = Vector2(50, 40); v.size = Vector2(580, 320); v.add_theme_constant_override("separation", 22); e.add_child(v)
+	var v := VBoxContainer.new(); v.position = Vector2(50, 40); v.size = Vector2(580, 320); v.add_theme_constant_override("separation", 14); e.add_child(v)
 	v.add_child(_label("REPORT TO HANDLER", 16, PEN_RED))
 	end_l = _label("", 30, INK); end_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; end_l.custom_minimum_size = Vector2(580, 0); v.add_child(end_l)
+	var wl := _label("", 18, PEN_RED); wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; wl.custom_minimum_size = Vector2(580, 0); v.add_child(wl); e.set_meta("weak", wl)   # (your weak endings, if any)
 	for b in [["AGAIN", _start], ["BACK TO THE MENU", func(): get_tree().change_scene_to_file("res://menu.tscn")]]:
 		var eb := _desk_button(b[0], Vector2.ZERO); eb.custom_minimum_size = Vector2(360, 66); eb.pressed.connect(b[1]); v.add_child(eb)
 	e.visible = false
@@ -277,8 +279,7 @@ func _before(m: Dictionary) -> Array:   # every message that has to come before 
 
 
 func _start() -> void:   # two of the phones, in a random order
-	var pool: Array = D.phones.duplicate(); pool.shuffle()
-	phones = pool.slice(0, 2)
+	phones = Progress.pick(D.phones, 2, func(ph): return ph.msgs.filter(func(m): return m.has("kind")).map(func(m): return m.kind))   # (the phones with your weak endings more often)
 	p_at = 0; right = 0; total = 0
 	end_box.visible = false
 	_phone()
@@ -543,6 +544,8 @@ func _reveal() -> void:   # the pins go green or red, the endings light up, and 
 	q_box.visible = false
 	for t in texts:
 		if t.card: (t.card.get_meta("text") as RichTextLabel).text = _said(t.m, true)
+	for t in texts.filter(func(t): return t.x >= 0 and _is_story(t.m)): Progress.note(t.m.kind, t.ok)   # your mistake log
+	for q in qs: Progress.note(q.t.m.kind, q.got == q.opts.find(_kind(q.t)[0]))
 	var here := _got_here()
 	var n := _story_n() + QUESTIONS
 	right += here; total += n
@@ -572,6 +575,7 @@ func _next() -> void:
 	if p_at < phones.size(): _phone(); return
 	play_box.visible = false; office_box.visible = false; end_box.visible = true
 	end_l.text = "%d of %d right.\n%s" % [right, total, "Perfect read. Your handler knows exactly where everyone stands." if right == total else ("Good enough to act on." if right >= total - 3 else "Your handler's not sure what to believe.")]
+	(end_box.get_meta("weak") as Label).text = Progress.weak_line()
 
 
 # ---------------------------------------------------------------- scene 1: their office
@@ -1179,6 +1183,7 @@ func _run_test() -> void:
 	get_window().position = Vector2i(-3000, 60)
 	await get_tree().process_frame
 	print("== intercept")
+	Progress.use("user://endings_test.json")
 	var bad := []
 	var stop := ["아침", "저녁", "어제", "내일", "오늘", "이따", "나중", "아까", "밤에", "벌써", "곧", "지금", "방금"]
 	var rank := {"before": 0, "now": 1, "later": 2}

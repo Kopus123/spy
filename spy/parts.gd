@@ -1,5 +1,8 @@
 extends Control
 const Lines = preload("res://lines.gd")   # the Korean comes from spy/data/*.json
+const Progress = preload("res://progress.gd")   # your mistake log: weak endings come back more often
+const MID_KEYS := ["now", "did", "doing", "was_doing", "will", "want", "must"]
+const STYLE_KEYS := ["casual", "polite", "formal"]
 ## Endings game: Build it (조립), the cipher machine. Control's order is on the paper: who you're telling, what you mean,
 ## who it's about. Spin the drums to build the word: WORD (locked) + TIME & MEANING (— · 았/었 · 고 있 · 고 있었 · ㄹ 거 ·
 ## 고 싶 · 아야) + the 시 RESPECT switch + SPEECH STYLE (casual · polite · formal: its pieces fit the middle you picked).
@@ -227,7 +230,7 @@ func _build_paper() -> void:   # Control's order: a form clipped to the desk
 	var gap := Control.new(); gap.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(gap)
 	var how := _label("1  Spin the drums  ▲ ▼
 2  시 on: someone above you
-3  Pull the lever in time", 18, INK); how.custom_minimum_size = Vector2(256, 0); how.add_theme_constant_override("line_spacing", 6)   # (big and gold: what to do, at a glance)
+3  Pull the lever in time", 18, INK); how.custom_minimum_size = Vector2(256, 0); how.add_theme_constant_override("line_spacing", 0)   # (big and gold: what to do, at a glance)
 	var hs := _box(GOLD, Color(0.55, 0.42, 0.18), 4, 2); hs.content_margin_left = 12; hs.content_margin_right = 8; hs.content_margin_top = 8; hs.content_margin_bottom = 8
 	how.add_theme_stylebox_override("normal", hs); v.add_child(how)
 	help_btn = _button("?  WHAT THE PARTS MEAN", 16, Vector2(256, 50), Color(0.86, 0.81, 0.7), INK); help_btn.pressed.connect(func(): legend.visible = true); v.add_child(help_btn)
@@ -289,11 +292,12 @@ func _legend() -> Control:   # the ? panel: each part, and what it means
 
 
 func _build_end() -> Panel:
-	var e := Panel.new(); e.position = Vector2(340, 150); e.size = Vector2(600, 400)
+	var e := Panel.new(); e.position = Vector2(340, 120); e.size = Vector2(600, 460)
 	var es := _box(PAPER, PAPER, 3); es.shadow_color = Color(0, 0, 0, 0.75); es.shadow_size = 30; e.add_theme_stylebox_override("panel", es); stage.add_child(e)
 	var v := VBoxContainer.new(); v.position = Vector2(44, 40); v.size = Vector2(512, 320); v.add_theme_constant_override("separation", 20); e.add_child(v)
 	v.add_child(_label("// CONTROL · END OF SHIFT", 15, RED))
 	end_l = _label("", 30, INK); end_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; end_l.custom_minimum_size = Vector2(512, 0); v.add_child(end_l)
+	var wl := _label("", 18, RED); wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; wl.custom_minimum_size = Vector2(512, 0); v.add_child(wl); e.set_meta("weak", wl)   # (your weak endings, if any)
 	for b in [["AGAIN", _start], ["BACK TO THE MENU", func(): get_tree().change_scene_to_file("res://menu.tscn")]]:
 		var eb := _button(b[0], 22, Vector2(360, 62), INK, PAPER); eb.pressed.connect(b[1]); v.add_child(eb)
 	e.visible = false
@@ -303,7 +307,7 @@ func _build_end() -> Panel:
 # ---------------------------------------------------------------- the game
 
 func _start() -> void:
-	order = ROUNDS.duplicate(); order.shuffle(); order.resize(ROUNDS_PER_GAME)
+	order = Progress.pick(ROUNDS, ROUNDS_PER_GAME, func(r): return [MID_KEYS[r.mid], STYLE_KEYS[r.to]] + (["respect"] if r.resp else []))   # (weak endings more often)
 	n = 0; right = 0; end_box.visible = false; machine.visible = true
 	_round()
 
@@ -373,6 +377,10 @@ func _send(late: bool) -> void:
 	live = false
 	var r: Dictionary = order[n]
 	var ok := not late and right_answer(r, mid, style, resp)
+	if not late:   # each part goes in your mistake log on its own
+		Progress.note(MID_KEYS[r.mid], mid == r.mid or mid in r.get("also", []))
+		Progress.note(STYLE_KEYS[r.to], style == r.to)
+		if r.resp or resp: Progress.note("respect", resp == r.resp)
 	if ok: right += 1
 	verdict = "late" if late else ("ok" if ok else "bad")
 	var want := word(r.stem, r.mid, r.to, r.resp)
@@ -396,6 +404,7 @@ func _next() -> void:
 	if n < order.size(): _round(); return
 	machine.visible = false; end_box.visible = true
 	end_l.text = "%d of %d sent clean.\n%s" % [right, order.size(), "Control's impressed." if right == order.size() else ("Nearly there." if right >= order.size() - 2 else "Keep at it: when is it, who's it about, who's listening?")]
+	(end_box.get_meta("weak") as Label).text = Progress.weak_line()
 
 
 func _refresh() -> void:   # the readout: the sentence as the drums say it now
@@ -610,6 +619,7 @@ func _dial_to(r: Dictionary, m: int, e: int, rs: bool) -> void:   # (turn the dr
 
 func _run_test() -> void:
 	AudioServer.set_bus_mute(0, true)
+	Progress.use("user://endings_test.json")
 	get_window().position = Vector2i(-3000, 60)
 	await get_tree().process_frame
 	print("== parts")
@@ -672,6 +682,22 @@ func _run_test() -> void:
 		var r: Dictionary = order[n]; _dial_to(r, r.mid, r.to, r.resp); _pull()
 	next_btn.pressed.emit(); await get_tree().process_frame
 	_check(end_box.visible and end_l.text.begins_with("%d of 8 sent clean" % right), "after eight: the shift's over (%s)" % end_l.text.split("\n")[0])
+	var wl: Label = end_box.get_meta("weak")
+	_check(wl.text.begins_with("Coming back more often"), "the debrief says which endings are coming back (%s)" % wl.text)
 	await _shot("parts_end")
+	Progress.use("user://endings_test.json")   # your mistake log: weak endings come back
+	for k in 5: Progress.note("was_doing", false)
+	var keys := func(r): return [MID_KEYS[r.mid], STYLE_KEYS[r.to]] + (["respect"] if r.resp else [])
+	var hits := 0; var plain := 0
+	for k in 300:
+		hits += Progress.pick(ROUNDS, ROUNDS_PER_GAME, keys).filter(func(r): return r.mid == 3).size()
+	Progress.use("user://endings_test.json")
+	for k in 300:
+		plain += Progress.pick(ROUNDS, ROUNDS_PER_GAME, keys).filter(func(r): return r.mid == 3).size()
+	_check(hits > plain * 1.4, "slip on 고 있었 a lot, and its orders come up more (%d vs %d in 300 runs)" % [hits, plain])
+	for k in 5: Progress.note("was_doing", false)
+	Progress.note("was_doing", true)
+	Progress._loaded = false
+	_check(absf(Progress.miss("was_doing") - 4.5) < 0.01 and Progress.weak_line().contains("고 있었어요"), "it's saved on the phone (miss %.1f after reloading), and getting it right brings it down" % Progress.miss("was_doing"))
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
