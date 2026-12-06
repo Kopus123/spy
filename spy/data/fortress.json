@@ -1,0 +1,40 @@
+{
+ "_about": "Mission 2, the user's idea: building Hwaseong Fortress at Suwon. Build 1 of 3 is a watchtower. Lines: who, ko (hard words glossed in [brackets]), note (an English teaching note, only where the craftsman teaches). The king talks down (해라), the stonemason talks up to you (습니다), you talk to him with 요, to workers with -아라/-어라 (오다 verbs: -너라).",
+ "money": 300,
+ "cost_ending": 20,
+ "cost_verb": 60,
+ "haul": 12,
+ "king": [
+  {"who": "왕 · the King", "ko": "그대가 이번에 성[fortress]을 맡을 사람이구나."},
+  {"who": "왕 · the King", "ko": "나는 이곳 수원에 큰 성을 쌓고[build] 싶다."},
+  {"who": "왕 · the King", "ko": "하지만 먼저 그대의 솜씨[skill]를 보겠다. 망루[watchtower] 하나를 지어 보거라."},
+  {"who": "왕 · the King", "ko": "마음에 들면 더 큰 일을 맡기겠다. 돈은 넉넉하지 않으니[isn't plentiful] 아껴[sparingly] 써라."},
+  {"who": "왕 · the King", "ko": "석수[master stonemason]가 저기 돌무더기[stone pile] 옆에서 기다린다. 가 보거라."}
+ ],
+ "king_reply": "분부[order]대로 하겠습니다, 전하[Your Majesty].",
+ "craftsman": [
+  {"who": "석수 · the master stonemason", "ko": "나리[sir], 오셨습니까. 망루를 지으신다고 들었습니다."},
+  {"who": "석수 · the master stonemason", "ko": "건물은 기초[foundation]부터 놓습니다. 그러려면 먼저 돌이 와야 합니다."},
+  {"who": "석수 · the master stonemason", "ko": "일꾼[workers]들한테는 짧게 명령하십시오. 끝에 '-아라'나 '-어라'를 붙이면 됩니다.", "note": "To workers, give plain orders: -아라 / -어라.   씻다 → 씻어라 (wash!)"},
+  {"who": "석수 · the master stonemason", "ko": "'오다'로 끝나는 말은 '-너라'가 됩니다. 가져오다는 가져오너라.", "note": "Verbs ending in 오다 take -너라:   가져오다 → 가져오너라 (bring it!)"},
+  {"who": "석수 · the master stonemason", "ko": "일꾼한테 '-세요'나 '-십시오'를 쓰시면 다들 어리둥절해합니다[get confused].", "note": "-세요 (요) is for me.   -십시오 (습니다) is for officials and the King.   Not for workers."},
+  {"who": "석수 · the master stonemason", "ko": "망루 자리[spot]는 저기 줄[rope]을 쳐 놓은 곳입니다. 거기 서서 일꾼들을 부르십시오."}
+ ],
+ "craftsman_reply": "네, 고마워요.",
+ "order": {
+  "frame": "돌을 ___",
+  "frame_en": "the stones: ___",
+  "ask_verb": "What should the workers do with the stones?",
+  "ask_ending": "How do you say it to workers?",
+  "endings": ["to workers (-아라/-어라)", "polite (-세요)", "formal (-십시오)"],
+  "verbs": [
+   {"stem": "가져오다", "en": "bring", "forms": ["가져오너라", "가져오세요", "가져오십시오"], "right": true},
+   {"stem": "깨다", "en": "break", "forms": ["깨라", "깨세요", "깨십시오"], "wrong": ["석수 · the master stonemason", "나리, 돌을 깨면 어떡합니까! 돌값[the cost of the stone]이 날아갔습니다.", "They smashed good stone."]},
+   {"stem": "씻다", "en": "wash", "forms": ["씻어라", "씻으세요", "씻으십시오"], "wrong": ["석수 · the master stonemason", "나리, 돌은 씻을 필요가 없습니다. 품삯[wages]만 나갔습니다.", "They spent the morning washing stones."]}
+  ],
+  "confused": ["일꾼 · a worker", "...네? 저희한테 하시는 말씀이세요?", "Too polite for workers: they just stood there, on your money."],
+  "yes": ["일꾼 · a worker", "예, 나리!", ""]
+ },
+ "fail": "돈이 다 떨어졌다.\nThe money ran out. The work stops, the King is not pleased, and your reputation drops.",
+ "done": "The stone is at the watchtower's spot. Next: the foundation (coming soon)."
+}
