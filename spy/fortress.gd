@@ -685,16 +685,26 @@ func _el_corner(at: Vector2) -> Variant:   # the drawing's nearest corner under 
 
 func _el_raster(shapes: Array) -> Dictionary:   # later shapes win; a door cuts out; a gun hole only goes in a wall
 	var out := {}
+	var opens := {}   # cells a door cut out of a wall: they keep their space (the wall above rests on the lintel)
 	for sh in shapes:
 		var a: Vector2i = sh.a; var b: Vector2i = sh.b
 		for c in range(mini(a.x, b.x), maxi(a.x, b.x)):
 			for r in range(mini(a.y, b.y), maxi(a.y, b.y)):
 				var k := Vector2i(c, r)
 				match sh.kind:
-					"open": out.erase(k)
+					"open":
+						if out.has(k): out.erase(k); opens[k] = true
 					"hole": if out.get(k, "") in ["stone", "brick"]: out[k] = "hole"
-					_: out[k] = sh.kind
-	return out
+					_: out[k] = sh.kind; opens.erase(k)
+	# nothing hangs in the air: each column's blocks drop onto what's below (the foundation, a block, or a doorway's top)
+	var fell := {}
+	for c in ncols:
+		var floor_r := 0
+		for r in ROWS:
+			var k := Vector2i(c, r)
+			if opens.has(k): floor_r = maxi(floor_r, r + 1)
+			elif out.has(k): fell[Vector2i(c, floor_r)] = out[k]; floor_r += 1
+	return fell
 
 
 func _el_cost(w: Dictionary) -> int:
@@ -717,7 +727,7 @@ func _redraw_el() -> void:
 			"brick": _box(el_vis, Vector3(0.94, 0.94, 0.08), at, "m2")
 			"hole": _box(el_vis, Vector3(0.94, 0.94, 0.08), at, "m2"); _box(el_vis, Vector3(0.3, 0.3, 0.1), at + Vector3(0, 0, 0.03), "hat")
 			"parapet":
-				var low: bool = k.x % 2 == 1
+				var low: bool = k.x % 2 == 1 and not w.has(k + Vector2i(0, 1))   # only the top row gets the gaps
 				_box(el_vis, Vector3(0.94, 0.45 if low else 0.94, 0.08), at - Vector3(0, 0.25 if low else 0.0, 0), "m2")
 	plan_cost_l.text = "망루 비용 · cost: %d냥   (돈 %d냥)" % [_el_cost(w), money]
 	plan_cost_l.add_theme_color_override("font_color", Color(1, 0.55, 0.5) if _el_cost(w) > money else Color(1, 1, 1))
@@ -887,7 +897,7 @@ func _place_block(b: Dictionary) -> void:
 			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:   # the hole shows on each outside face
 				if not cells.has(b.cell + d): _box(tower, Vector3(0.32, 0.32, 0.32), at + Vector3(d.x, 0, d.y) * 0.4, "hat")
 		"parapet":
-			var low: bool = (b.cell.x + b.cell.y) % 2 == 1
+			var low: bool = (b.cell.x + b.cell.y) % 2 == 1 and not wall.has(Vector2i(b.cell.x - x0, b.row + 1))   # only the top row gets the gaps
 			_box(tower, Vector3(0.98, 0.5 if low else 0.98, 0.98), at - Vector3(0, 0.24 if low else 0.0, 0), "m2")
 	tower_n += 1; tower_top = maxi(tower_top, b.row)
 
@@ -1227,6 +1237,10 @@ func _run_test() -> void:
 	var w := _el_raster(el_shapes)
 	_check(w.size() == 44 and w.values().count("hole") == 2 and not w.has(Vector2i(2, 0)), "stone, brick, parapet, a door, two gun holes (%d cells)" % w.size())
 	await _shot("fortress_tower_draw")
+	var dropped := _el_raster([{"kind": "brick", "a": Vector2i(0, 2), "b": Vector2i(2, 4)}])
+	_check(dropped.has(Vector2i(0, 0)) and dropped.has(Vector2i(1, 1)) and not dropped.has(Vector2i(0, 2)), "a wall drawn in the air drops onto the foundation")
+	var arch := _el_raster([{"kind": "stone", "a": Vector2i(0, 0), "b": Vector2i(3, 4)}, {"kind": "open", "a": Vector2i(1, 0), "b": Vector2i(2, 2)}])
+	_check(arch.has(Vector2i(1, 2)) and not arch.has(Vector2i(1, 0)), "but a doorway keeps its space: the wall above rests on it")
 	await _finger(el_done)
 	_check(ko_l.text.contains("좋습니다"), "the stonemason likes it")
 	while next_b.is_visible_in_tree(): await _finger(next_b)
