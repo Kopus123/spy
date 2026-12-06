@@ -51,6 +51,7 @@ func _materials() -> void:
 	_mat("wood", Color(0.45, 0.28, 0.16)); _mat("red", Color(0.62, 0.17, 0.12)); _mat("green", Color(0.2, 0.45, 0.36))
 	_mat("roof", Color(0.2, 0.21, 0.23)); _mat("cloth", Color(0.86, 0.82, 0.72)); _mat("skin", Color(0.86, 0.68, 0.52))
 	_mat("hat", Color(0.08, 0.08, 0.09)); _mat("robe", Color(0.2, 0.32, 0.6)); _mat("pole", Color(0.6, 0.45, 0.28))
+	_mat("rag", Color(0.74, 0.68, 0.56)); _mat("rag_seam", Color(0.5, 0.44, 0.34)); _mat("lacquer", Color(0.05, 0.05, 0.07), 0.25); _mat("gold", Color(0.85, 0.66, 0.28), 0.4); _mat("cord", Color(0.62, 0.14, 0.12))
 
 
 func _box(parent: Node3D, size: Vector3, at: Vector3, mat: String, rot := 0.0) -> MeshInstance3D:
@@ -134,7 +135,7 @@ func _build_site() -> void:   # scaffolding along the unfinished stretch, the fo
 	for k in 14: _box(stone_pile, BLOCK * 0.95, Vector3((k % 4) * 1.7 - 2.5, 0.4 + (k / 8) * 0.8, ((k / 4) % 2) * 1.5), "stone_new", 0.1 * (k % 3))
 
 
-func _person(col: String, hat: bool) -> Node3D:   # a figure: body, head, a hat
+func _person(col: String, hat: bool) -> Node3D:   # a figure: body, head, a hat, and a mask that says who they are (no faces, ever)
 	var p := Node3D.new()
 	var b := MeshInstance3D.new(); var cap := CapsuleMesh.new(); cap.radius = 0.38; cap.height = 1.5; b.mesh = cap; b.material_override = mats[col]; b.position = Vector3(0, 0.75, 0); p.add_child(b)
 	var h := MeshInstance3D.new(); var sp := SphereMesh.new(); sp.radius = 0.24; sp.height = 0.48; h.mesh = sp; h.material_override = mats.skin; h.position = Vector3(0, 1.72, 0); p.add_child(h)
@@ -142,7 +143,22 @@ func _person(col: String, hat: bool) -> Node3D:   # a figure: body, head, a hat
 		_box(p, Vector3(0.9, 0.04, 0.9), Vector3(0, 1.9, 0), "hat")
 		var c := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.16; cy.bottom_radius = 0.2; cy.height = 0.3; c.mesh = cy; c.material_override = mats.hat; c.position = Vector3(0, 2.06, 0); p.add_child(c)
 	else: _box(p, Vector3(0.5, 0.08, 0.5), Vector3(0, 1.93, 0), "cloth")   # a headband
+	_mask(p, "official" if hat else "worker")
 	return p
+
+
+func _mask(p: Node3D, role: String) -> void:   # masks mark rank: you can tell who someone is from across the site
+	if role == "worker":   # a rag: a sheet of rough cloth hung from the headband over the face, seams sewn across
+		_box(p, Vector3(0.5, 0.56, 0.05), Vector3(0, 1.66, 0.25), "rag")
+		for s in [-1, 1]: _box(p, Vector3(0.05, 0.5, 0.36), Vector3(s * 0.25, 1.68, 0.08), "rag")   # (it wraps round the sides)
+		for y in [1.56, 1.76]: _box(p, Vector3(0.5, 0.025, 0.06), Vector3(0, y, 0.255), "rag_seam")
+	else:   # an official: smooth black lacquer, a gold rim, tied on with a red cord
+		var rim := MeshInstance3D.new(); var rs := SphereMesh.new(); rs.radius = 0.25; rs.height = 0.5; rim.mesh = rs; rim.material_override = mats.gold
+		rim.scale = Vector3(0.96, 1.12, 0.3); rim.position = Vector3(0, 1.7, 0.2); p.add_child(rim)
+		var m := MeshInstance3D.new(); var ms := SphereMesh.new(); ms.radius = 0.25; ms.height = 0.5; m.mesh = ms; m.material_override = mats.lacquer
+		m.scale = Vector3(0.88, 1.04, 0.3); m.position = Vector3(0, 1.7, 0.225); p.add_child(m)
+		var cord := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.255; cy.bottom_radius = 0.255; cy.height = 0.035; cord.mesh = cy; cord.material_override = mats.cord
+		cord.position = Vector3(0, 1.78, 0); p.add_child(cord)
 
 
 func _build_people() -> void:
@@ -273,5 +289,11 @@ func _run_test() -> void:
 	_check(laid > 6, "the workers carry stone over and the wall goes up (%d stones)" % laid)
 	yaw = -0.3; pitch = -0.45; dist = 30.0; player.position = Vector3(14, 0, 12); _place_camera()
 	await _shot("fortress_building")
+	var masked := workers.all(func(w): return w.node.get_child_count() >= 8) and player.get_child_count() >= 7
+	_check(masked, "everyone wears a mask that shows their rank: rags on the workers, black lacquer on you")
+	pitch = -0.15; dist = 6.0; yaw = 0.3; player.position = Vector3(-6, 0, 24); player.rotation.y = 0.3; target = player.position
+	var w0: Node3D = workers[0].node; w0.position = player.position + Vector3(1.4, 0, 0.4); w0.rotation.y = 0.3; workers[0].wait = 99.0
+	_place_camera()
+	await _shot("fortress_masks")
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
