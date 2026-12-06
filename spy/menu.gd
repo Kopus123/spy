@@ -23,7 +23,8 @@ func _ready() -> void:
 	# missions: the gala, and the ones still to come
 	var mrow := _cards(missions, "임무 · Missions")
 	mrow.add_child(_card("갈라 · The gala", "A penthouse party in Seoul. Pass as Eric Shin and get the broker's drive.", true, "res://cover.tscn"))
-	for i in 2: mrow.add_child(_card("", "", false))
+	mrow.add_child(_card("화성 · Fortress (3D test)", "Hwaseong Fortress going up: walk the site, watch the workers. Just a 3D test for now.", true, "res://fortress.tscn"))
+	mrow.add_child(_card("", "", false))
 	# endings: practice games, still to come
 	var erow := _cards(endings, "어미 · Endings")
 	erow.add_child(_card("엿보기 · Intercept", "You've lifted someone's phone. Their texts say what they did and what they'll do: only the endings tell you which.", true, "res://intercept.tscn"))
@@ -135,7 +136,7 @@ func _run_test() -> void:
 	_check(hb.size() == 2 and hb[0].text.contains("Missions") and hb[1].text.contains("Endings"), "two ways in: Missions and Endings")
 	hb[0].pressed.emit(); await get_tree().process_frame
 	var cards := _btns(missions).filter(func(b): return b.has_meta("open"))
-	_check(missions.visible and cards.size() == 3 and cards[0].get_meta("open") and not cards[1].get_meta("open") and cards[1].disabled and cards[2].disabled, "Missions: the gala, and two locked cards (coming soon)")
+	_check(missions.visible and cards.size() == 3 and cards[0].get_meta("open") and cards[1].get_meta("open") and not cards[2].get_meta("open") and cards[2].disabled, "Missions: the gala, the fortress 3D test, and a locked card (coming soon)")
 	await get_tree().process_frame
 	var dir := ProjectSettings.globalize_path("res://").path_join("../build/spy"); DirAccess.make_dir_recursive_absolute(dir)
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(dir.path_join("menu_missions.png"))
