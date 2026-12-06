@@ -325,5 +325,91 @@
   "change": "고칠게요 · Change the plan",
   "build": "이대로 할게요 · Build it"
  },
- "laid": "The foundation is laid. Next: the tower goes up on it (coming soon)."
+ "laid": "The foundation is laid. Stand on the spot and design the tower.",
+ "funds": 200,
+ "tower_intro": [
+  {
+   "who": "석수 · the master stonemason",
+   "ko": "관청에서 돈이 더 왔습니다[more money came from the office]. 이백 냥입니다.",
+   "note": "+200냥 for the walls."
+  },
+  {
+   "who": "석수 · the master stonemason",
+   "ko": "이제 망루의 벽을 그려 보십시오. 앞에서 보면 쉽습니다.",
+   "note": "Drag to draw. Walls in stone or brick; cut a door (문), gun holes (총안), and the parapet on top (여장). It goes all the way round."
+  },
+  {
+   "who": "석수 · the master stonemason",
+   "ko": "벽은 쌓는 겁니다. 돌이든 벽돌이든 '쌓아라' 하시면 됩니다.",
+   "note": "Walls are stacked: 쌓다 → 쌓아라, for stone and brick alike."
+  }
+ ],
+ "tower_tools": [
+  {
+   "key": "stone",
+   "ko": "돌벽",
+   "en": "stone wall",
+   "price": 3,
+   "mat": 3,
+   "short": "stone"
+  },
+  {
+   "key": "brick",
+   "ko": "벽돌벽",
+   "en": "brick wall",
+   "price": 2,
+   "mat": 2,
+   "short": "brick"
+  },
+  {
+   "key": "open",
+   "ko": "문",
+   "en": "doorway",
+   "price": 0,
+   "short": "door"
+  },
+  {
+   "key": "hole",
+   "ko": "총안",
+   "en": "gun hole",
+   "price": 2,
+   "short": "gun hole"
+  },
+  {
+   "key": "parapet",
+   "ko": "여장",
+   "en": "parapet",
+   "price": 2,
+   "short": "parapet"
+  }
+ ],
+ "tower_review": {
+  "empty": "나리, 아직 벽을 안 그리셨습니다.",
+  "short": "망루가 너무 낮습니다. 멀리 볼 수가 없습니다.",
+  "floating": "밑에 아무것도 없는데 어떻게 쌓습니까?",
+  "brick_low": "아래쪽은 돌로 쌓으십시오. 벽돌은 위쪽에 씁니다.",
+  "door_big": "문이 너무 큽니다. 벽이 약해집니다.",
+  "no_door": "문이 없습니다. 어떻게 들어갑니까?",
+  "no_parapet": "꼭대기에 여장이 없으면 군사들이 숨을 데가 없습니다.",
+  "no_holes": "총안이 없으면 안에서 싸울 수가 없습니다.",
+  "weak_base": "기초가 약하면 높이 올릴수록 위험합니다.",
+  "good": "좋습니다, 나리. 튼튼한 망루가 되겠습니다."
+ },
+ "tower_right": {
+  "stem": "쌓다",
+  "en": "stack",
+  "forms": [
+   "쌓아라",
+   "쌓으세요",
+   "쌓으십시오"
+  ]
+ },
+ "crack": [
+  "석수 · the master stonemason",
+  "나리! 벽에 금이 갔습니다[a crack]!",
+  "The foundation is giving way under the weight."
+ ],
+ "collapse": "망루가 무너졌다.\nThe tower collapsed: the foundation couldn't hold it. The King will hear of this, and your reputation drops.",
+ "raised": "The stone tower is up. Next: ask the state for supplies (coming soon).",
+ "raised_lean": "The tower is up, but it leans and it's cracked. Next: ask the state for supplies (coming soon)."
 }
