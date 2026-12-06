@@ -5,20 +5,56 @@
  "cost_verb": 60,
  "haul": 12,
  "king": [
-  {"who": "왕 · the King", "ko": "그대가 이번에 성[fortress]을 맡을 사람이구나."},
-  {"who": "왕 · the King", "ko": "나는 이곳 수원에 큰 성을 쌓고[build] 싶다."},
-  {"who": "왕 · the King", "ko": "하지만 먼저 그대의 솜씨[skill]를 보겠다. 망루[watchtower] 하나를 지어 보거라."},
-  {"who": "왕 · the King", "ko": "마음에 들면 더 큰 일을 맡기겠다. 돈은 넉넉하지 않으니[isn't plentiful] 아껴[sparingly] 써라."},
-  {"who": "왕 · the King", "ko": "석수[master stonemason]가 저기 돌무더기[stone pile] 옆에서 기다린다. 가 보거라."}
+  {
+   "who": "왕 · the King",
+   "ko": "그대가 이번에 성[fortress]을 맡을 사람이구나."
+  },
+  {
+   "who": "왕 · the King",
+   "ko": "나는 이곳 수원에 큰 성을 쌓고[build] 싶다."
+  },
+  {
+   "who": "왕 · the King",
+   "ko": "하지만 먼저 그대의 솜씨[skill]를 보겠다. 망루[watchtower] 하나를 지어 보거라."
+  },
+  {
+   "who": "왕 · the King",
+   "ko": "마음에 들면 더 큰 일을 맡기겠다. 돈은 넉넉하지 않으니[isn't plentiful] 아껴[sparingly] 써라."
+  },
+  {
+   "who": "왕 · the King",
+   "ko": "석수[master stonemason]가 저기 돌무더기[stone pile] 옆에서 기다린다. 가 보거라."
+  }
  ],
  "king_reply": "분부[order]대로 하겠습니다, 전하[Your Majesty].",
  "craftsman": [
-  {"who": "석수 · the master stonemason", "ko": "나리[sir], 오셨습니까. 망루를 지으신다고 들었습니다."},
-  {"who": "석수 · the master stonemason", "ko": "건물은 기초[foundation]부터 놓습니다. 그러려면 먼저 돌이 와야 합니다."},
-  {"who": "석수 · the master stonemason", "ko": "일꾼[workers]들한테는 짧게 명령하십시오. 끝에 '-아라'나 '-어라'를 붙이면 됩니다.", "note": "To workers, give plain orders: -아라 / -어라.   씻다 → 씻어라 (wash!)"},
-  {"who": "석수 · the master stonemason", "ko": "'오다'로 끝나는 말은 '-너라'가 됩니다. 가져오다는 가져오너라.", "note": "Verbs ending in 오다 take -너라:   가져오다 → 가져오너라 (bring it!)"},
-  {"who": "석수 · the master stonemason", "ko": "일꾼한테 '-세요'나 '-십시오'를 쓰시면 다들 어리둥절해합니다[get confused].", "note": "-세요 (요) is for me.   -십시오 (습니다) is for officials and the King.   Not for workers."},
-  {"who": "석수 · the master stonemason", "ko": "망루 자리[spot]는 저기 줄[rope]을 쳐 놓은 곳입니다. 거기 서서 일꾼들을 부르십시오."}
+  {
+   "who": "석수 · the master stonemason",
+   "ko": "나리[sir], 오셨습니까. 망루를 지으신다고 들었습니다."
+  },
+  {
+   "who": "석수 · the master stonemason",
+   "ko": "건물은 기초[foundation]부터 놓습니다. 그러려면 먼저 돌이 와야 합니다."
+  },
+  {
+   "who": "석수 · the master stonemason",
+   "ko": "일꾼[workers]들한테는 짧게 명령하십시오. 끝에 '-아라'나 '-어라'를 붙이면 됩니다.",
+   "note": "To workers, give plain orders: -아라 / -어라.   씻다 → 씻어라 (wash!)"
+  },
+  {
+   "who": "석수 · the master stonemason",
+   "ko": "'오다'로 끝나는 말은 '-너라'가 됩니다. 가져오다는 가져오너라.",
+   "note": "Verbs ending in 오다 take -너라:   가져오다 → 가져오너라 (bring it!)"
+  },
+  {
+   "who": "석수 · the master stonemason",
+   "ko": "일꾼한테 '-세요'나 '-십시오'를 쓰시면 다들 어리둥절해합니다[get confused].",
+   "note": "-세요 (요) is for me.   -십시오 (습니다) is for officials and the King.   Not for workers."
+  },
+  {
+   "who": "석수 · the master stonemason",
+   "ko": "망루 자리[spot]는 저기 줄[rope]을 쳐 놓은 곳입니다. 거기 서서 일꾼들을 부르십시오."
+  }
  ],
  "craftsman_reply": "네, 고마워요.",
  "order": {
@@ -26,15 +62,268 @@
   "frame_en": "the stones: ___",
   "ask_verb": "What should the workers do with the stones?",
   "ask_ending": "How do you say it to workers?",
-  "endings": ["to workers (-아라/-어라)", "polite (-세요)", "formal (-십시오)"],
-  "verbs": [
-   {"stem": "가져오다", "en": "bring", "forms": ["가져오너라", "가져오세요", "가져오십시오"], "right": true},
-   {"stem": "깨다", "en": "break", "forms": ["깨라", "깨세요", "깨십시오"], "wrong": ["석수 · the master stonemason", "나리, 돌을 깨면 어떡합니까! 돌값[the cost of the stone]이 날아갔습니다.", "They smashed good stone."]},
-   {"stem": "씻다", "en": "wash", "forms": ["씻어라", "씻으세요", "씻으십시오"], "wrong": ["석수 · the master stonemason", "나리, 돌은 씻을 필요가 없습니다. 품삯[wages]만 나갔습니다.", "They spent the morning washing stones."]}
+  "endings": [
+   "to workers (-아라/-어라)",
+   "polite (-세요)",
+   "formal (-십시오)"
   ],
-  "confused": ["일꾼 · a worker", "...네? 저희한테 하시는 말씀이세요?", "Too polite for workers: they just stood there, on your money."],
-  "yes": ["일꾼 · a worker", "예, 나리!", ""]
+  "verbs": [
+   {
+    "stem": "가져오다",
+    "en": "bring",
+    "forms": [
+     "가져오너라",
+     "가져오세요",
+     "가져오십시오"
+    ],
+    "right": true
+   },
+   {
+    "stem": "깨다",
+    "en": "break",
+    "forms": [
+     "깨라",
+     "깨세요",
+     "깨십시오"
+    ],
+    "wrong": [
+     "석수 · the master stonemason",
+     "나리, 돌을 깨면 어떡합니까! 돌값[the cost of the stone]이 날아갔습니다.",
+     "They smashed good stone."
+    ]
+   },
+   {
+    "stem": "씻다",
+    "en": "wash",
+    "forms": [
+     "씻어라",
+     "씻으세요",
+     "씻으십시오"
+    ],
+    "wrong": [
+     "석수 · the master stonemason",
+     "나리, 돌은 씻을 필요가 없습니다. 품삯[wages]만 나갔습니다.",
+     "They spent the morning washing stones."
+    ]
+   }
+  ],
+  "confused": [
+   "일꾼 · a worker",
+   "...네? 저희한테 하시는 말씀이세요?",
+   "Too polite for workers: they just stood there, on your money."
+  ],
+  "yes": [
+   "일꾼 · a worker",
+   "예, 나리!",
+   ""
+  ]
  },
  "fail": "돈이 다 떨어졌다.\nThe money ran out. The work stops, the King is not pleased, and your reputation drops.",
- "done": "The stone is at the watchtower's spot. Next: the foundation (coming soon)."
+ "done": "The stone is here. Stand on the spot and plan the foundation.",
+ "materials": [
+  {
+   "key": "earth",
+   "ko": "흙",
+   "en": "packed earth",
+   "price": 1,
+   "color": [
+    0.36,
+    0.22,
+    0.12
+   ],
+   "right": {
+    "stem": "다지다",
+    "en": "ram down",
+    "forms": [
+     "다져라",
+     "다지세요",
+     "다지십시오"
+    ]
+   },
+   "wrong": [
+    {
+     "stem": "버리다",
+     "en": "throw away",
+     "forms": [
+      "버려라",
+      "버리세요",
+      "버리십시오"
+     ],
+     "says": "나리, 흙을 버리면 기초를 못 다집니다.",
+     "what": "They carted the earth away."
+    },
+    {
+     "stem": "씻다",
+     "en": "wash",
+     "forms": [
+      "씻어라",
+      "씻으세요",
+      "씻으십시오"
+     ],
+     "says": "나리... 흙을 어떻게 씻습니까?",
+     "what": "They made mud."
+    }
+   ],
+   "short": "earth"
+  },
+  {
+   "key": "rubble",
+   "ko": "잡석",
+   "en": "rubble stone",
+   "price": 2,
+   "color": [
+    0.5,
+    0.5,
+    0.47
+   ],
+   "right": {
+    "stem": "깔다",
+    "en": "spread",
+    "forms": [
+     "깔아라",
+     "까세요",
+     "까십시오"
+    ]
+   },
+   "wrong": [
+    {
+     "stem": "깨다",
+     "en": "break",
+     "forms": [
+      "깨라",
+      "깨세요",
+      "깨십시오"
+     ],
+     "says": "나리, 잡석은 이미 깨진 돌입니다.",
+     "what": "They spent the day breaking broken stone."
+    },
+    {
+     "stem": "씻다",
+     "en": "wash",
+     "forms": [
+      "씻어라",
+      "씻으세요",
+      "씻으십시오"
+     ],
+     "says": "나리, 돌은 씻을 필요가 없습니다. 품삯만 나갔습니다.",
+     "what": "They washed rubble all morning."
+    }
+   ],
+   "short": "rubble"
+  },
+  {
+   "key": "brick",
+   "ko": "벽돌",
+   "en": "brick",
+   "price": 3,
+   "color": [
+    0.6,
+    0.3,
+    0.22
+   ],
+   "right": {
+    "stem": "쌓다",
+    "en": "stack",
+    "forms": [
+     "쌓아라",
+     "쌓으세요",
+     "쌓으십시오"
+    ]
+   },
+   "wrong": [
+    {
+     "stem": "깨다",
+     "en": "break",
+     "forms": [
+      "깨라",
+      "깨세요",
+      "깨십시오"
+     ],
+     "says": "나리, 벽돌이 다 깨졌습니다!",
+     "what": "A cartload of brick, smashed."
+    },
+    {
+     "stem": "씻다",
+     "en": "wash",
+     "forms": [
+      "씻어라",
+      "씻으세요",
+      "씻으십시오"
+     ],
+     "says": "벽돌을 씻으라고요? 품삯만 나갔습니다.",
+     "what": "They washed bricks all morning."
+    }
+   ],
+   "short": "brick"
+  },
+  {
+   "key": "cut",
+   "ko": "장대석",
+   "en": "long cut stone",
+   "price": 5,
+   "color": [
+    0.66,
+    0.7,
+    0.78
+   ],
+   "right": {
+    "stem": "놓다",
+    "en": "set in place",
+    "forms": [
+     "놓아라",
+     "놓으세요",
+     "놓으십시오"
+    ]
+   },
+   "wrong": [
+    {
+     "stem": "깨다",
+     "en": "break",
+     "forms": [
+      "깨라",
+      "깨세요",
+      "깨십시오"
+     ],
+     "says": "나리, 장대석을 깨면 어떡합니까! 비싼 돌입니다.",
+     "what": "Expensive stone, smashed."
+    },
+    {
+     "stem": "버리다",
+     "en": "throw away",
+     "forms": [
+      "버려라",
+      "버리세요",
+      "버리십시오"
+     ],
+     "says": "장대석을 버리다니요! 돈이 날아갔습니다.",
+     "what": "They dumped good cut stone."
+    }
+   ],
+   "short": "cut stone"
+  }
+ ],
+ "plan_intro": [
+  {
+   "who": "석수 · the master stonemason",
+   "ko": "이제 기초[foundation]를 그려 보십시오. 위에서 보면 쉽습니다.",
+   "note": "Drag to draw shapes. Pick a material first: draw a smaller shape on top to change the inside."
+  }
+ ],
+ "review": {
+  "who": "석수 · the master stonemason",
+  "empty": "나리, 아직 아무것도 안 그리셨습니다.",
+  "small": "기초가 망루 자리보다 작습니다. 줄 친 곳을 다 덮으십시오.",
+  "edge": "바깥쪽은 장대석으로 하셔야 합니다. 그래야 무게를 버팁니다.",
+  "earth": "흙만 깔면 나중에 내려앉습니다.",
+  "brick": "벽돌은 땅속에서 약합니다. 기초에는 안 씁니다.",
+  "dear": "안쪽까지 장대석이면 돈이 많이 듭니다. 안쪽은 잡석이면 됩니다.",
+  "big": "기초가 너무 큽니다. 돈이 아깝습니다.",
+  "good": "좋습니다, 나리. 튼튼하겠습니다[sturdy].",
+  "broke": "나리, 돈이 모자랍니다[not enough].",
+  "teach": "잡석은 깔고, 흙은 다지고, 장대석은 놓고, 벽돌은 쌓습니다.",
+  "teach_note": "Orders for each: 잡석 깔다 (spread) · 흙 다지다 (ram down) · 장대석 놓다 (set) · 벽돌 쌓다 (stack)",
+  "change": "고칠게요 · Change the plan",
+  "build": "이대로 할게요 · Build it"
+ },
+ "laid": "The foundation is laid. Next: the tower goes up on it (coming soon)."
 }

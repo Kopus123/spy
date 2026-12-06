@@ -5,6 +5,10 @@ const Lines = preload("res://lines.gd")   # the Korean comes from spy/data/fortr
 ## stonemason (석수) teaches you how to order workers (-아라/-어라, 오다 → -너라, never -세요/-십시오 to them); then you stand
 ## on the roped-off spot and order the stone brought: pick the verb, then the ending. Wrong Korean wastes money; run out
 ## and the work stops. Walk up to someone and their button pops up. Grey-box shapes; everyone masked by rank (no faces).
+## The King leaves once he's given his order. Then the foundation: the camera looks straight down on the spot and you drag
+## out rectangles and ovals in four materials (a smaller shape on top changes the inside). The stonemason looks it over and
+## warns you, in Korean, about what's wrong; change it or build it as it is. Then one order per material, and the workers
+## lay it cell by cell. A bad foundation doesn't fail now: its flaws are kept for when the tower goes up on top.
 
 static var D: Dictionary = Lines.data("fortress")
 const BLOCK := Vector3(1.6, 0.8, 1.4)     # one building stone
@@ -55,7 +59,31 @@ var order_frame: Label
 var order_ask: Label
 var order_row: HBoxContainer
 var order_verb: Dictionary = {}
+var order_frame_s := ""                  # the sentence being ordered, with its blank
 var fail_p: Panel
+var court: Array = []                     # the King and his servants (they leave once he's spoken)
+# the foundation plan: a 16 × 16 grid of 1 m cells round the spot (the rope is cells 5–10 both ways)
+const GRID := 16
+var plan_shapes: Array = []               # {kind: rect / oval, a, b: grid corners (Vector2i), mat: index into D.materials}
+var plan_drag: Variant = null             # the shape your finger is dragging out
+var plan_mat := 3
+var plan_kind := "rect"
+var plan_vis: Node3D                      # the plan, chalked on the ground
+var plan_grid: Node3D
+var plan_p: Panel
+var plan_cost_l: Label
+var mat_bs: Array = []
+var kind_bs: Array = []
+var undo_b: Button
+var done_b: Button
+var cam_top := false
+var intro_done := false
+var cells := {}                           # the plan you built: Vector2i → material
+var to_order: Array = []                  # materials still to order, in order: earth, rubble, brick, cut stone
+var build_q: Array = []                   # cells waiting for a worker
+var laid_n := 0
+var built: Node3D
+var flaws: Array = []                     # what the stonemason warned about and you built anyway (for when the tower goes up)
 
 
 func _ready() -> void:
@@ -86,7 +114,8 @@ func _materials() -> void:
 	_mat("king_robe", Color(0.72, 0.1, 0.1)); _mat("servant", Color(0.24, 0.4, 0.3)); _mat("craft_robe", Color(0.55, 0.5, 0.42))
 	_mat("mask_white", Color(0.93, 0.91, 0.86), 0.5); _mat("mask_wood", Color(0.55, 0.37, 0.2), 0.6)
 	_mat("navy", Color(0.1, 0.16, 0.36)); _mat("peak", Color(0.2, 0.5, 0.32)); _mat("moon", Color(0.95, 0.95, 0.92)); _mat("sun", Color(0.85, 0.18, 0.12))
-	_mat("rope", Color(0.85, 0.75, 0.5)); _mat("flag_y", Color(0.9, 0.75, 0.2)); _mat("rubble", Color(0.6, 0.58, 0.55))
+	_mat("rope", Color(0.85, 0.75, 0.5)); _mat("flag_y", Color(0.9, 0.75, 0.2)); _mat("rubble", Color(0.6, 0.58, 0.55)); _mat("chalk", Color(0.95, 0.95, 0.9), 1.0)
+	for k in D.materials.size(): var c: Array = D.materials[k].color; _mat("m%d" % k, Color(c[0], c[1], c[2]))
 
 
 func _box(parent: Node3D, size: Vector3, at: Vector3, mat: String, rot := 0.0) -> MeshInstance3D:
@@ -140,9 +169,9 @@ func _build_court() -> void:   # the King's dais: two stone steps, the throne, t
 	pole.position = Vector3(1.4, 3.5, -0.4); c.add_child(pole)
 	var can := MeshInstance3D.new(); var cc := CylinderMesh.new(); cc.top_radius = 0.3; cc.bottom_radius = 2.0; cc.height = 0.6; can.mesh = cc; can.material_override = mats.red
 	can.position = Vector3(0.4, 5.6, -1.2); c.add_child(can); _ball(c, 0.25, Vector3(0.4, 6.0, -1.2), "gold")
-	king = _person("king_robe", "crown", "king"); king.position = KING_AT + Vector3(0, 1.35, -1.5); add_child(king)   # sat on the throne
+	king = _person("king_robe", "crown", "king"); king.position = KING_AT + Vector3(0, 1.35, -1.5); add_child(king); court.append(king)   # sat on the throne
 	for at in [Vector3(-4.3, 0.6, 2.2), Vector3(4.3, 0.6, 2.2), Vector3(-4.3, 0.6, -1.2), Vector3(4.3, 0.6, -1.2)]:
-		var s := _person("servant", "band", "servant"); s.position = KING_AT + at; add_child(s)
+		var s := _person("servant", "band", "servant"); s.position = KING_AT + at; add_child(s); court.append(s)
 		if at.z > 0:   # the front two hold banners
 			_box(s, Vector3(0.08, 3.6, 0.08), Vector3(0.45, 1.8, 0.2), "wood")
 			_box(s, Vector3(0.05, 1.0, 0.8), Vector3(0.45, 3.1, 0.6), "flag_y" if at.x < 0 else "red")
@@ -155,7 +184,12 @@ func _build_site() -> void:   # the watchtower's spot roped off on bare earth, a
 	for k in 2:
 		_box(self, Vector3(half * 2, 0.06, 0.06), SITE + Vector3(0, 0.85, (k * 2 - 1) * half), "rope")
 		_box(self, Vector3(0.06, 0.06, half * 2), SITE + Vector3((k * 2 - 1) * half, 0.85, 0), "rope")
-	site_pile = Node3D.new(); site_pile.position = SITE + Vector3(-5.0, 0, -2.2); add_child(site_pile)
+	site_pile = Node3D.new(); site_pile.position = SITE + Vector3(-10.0, 0, -2.2); add_child(site_pile)
+	plan_vis = Node3D.new(); add_child(plan_vis); built = Node3D.new(); add_child(built)
+	plan_grid = Node3D.new(); plan_grid.visible = false; add_child(plan_grid)   # chalk lines every metre, while you plan
+	for g in GRID + 1:
+		_box(plan_grid, Vector3(GRID, 0.02, 0.05), SITE + Vector3(0, 0.03, g - GRID / 2.0), "chalk")
+		_box(plan_grid, Vector3(0.05, 0.02, GRID), SITE + Vector3(g - GRID / 2.0, 0.03, 0), "chalk")
 	stone_pile = Node3D.new(); stone_pile.position = QUARRY; add_child(stone_pile)
 	for k in 20: _box(stone_pile, BLOCK * 0.95, Vector3((k % 4) * 1.7 - 2.5, 0.4 + (k / 8) * 0.8, ((k / 4) % 2) * 1.5), "stone_new", 0.1 * (k % 3))
 
@@ -252,18 +286,45 @@ func _build_hud() -> void:
 	fail_p = _panel(cl, Vector2(0, 0), Vector2(1280, 720), 0.85); fail_p.visible = false
 	var fl := _label(fail_p, D.fail, 34, Color(1, 0.8, 0.7), Vector2(120, 220)); fl.size = Vector2(1040, 200); fl.autowrap_mode = TextServer.AUTOWRAP_WORD; fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var again := _button(fail_p, "다시 하기 · Try again", 32, Vector2(440, 470), Vector2(400, 100)); again.pressed.connect(func(): get_tree().reload_current_scene())
+	# planning the foundation from above: the materials, rectangle or oval, undo, done
+	plan_cost_l = _label(cl, "", 28, Color(1, 1, 1), Vector2(24, 134)); plan_cost_l.visible = false
+	plan_p = _panel(cl, Vector2(0, 604), Vector2(1280, 116)); plan_p.visible = false
+	for k in D.materials.size():
+		var m: Dictionary = D.materials[k]
+		var b := _button(plan_p, "%s · %d냥\n%s" % [m.ko, m.price, m.short], 24, Vector2(14 + k * 178, 10), Vector2(170, 96))
+		var sw := ColorRect.new(); sw.color = mats["m%d" % k].albedo_color; sw.position = Vector2(8, 8); sw.size = Vector2(14, 80); sw.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(sw)
+		b.pressed.connect(func(): plan_mat = k; _plan_marks()); mat_bs.append(b)
+	for k in 2:
+		var b := _button(plan_p, ["▭", "◯"][k], 40, Vector2(734 + k * 92, 10), Vector2(84, 96))
+		b.pressed.connect(func(): plan_kind = ["rect", "oval"][k]; _plan_marks()); kind_bs.append(b)
+	undo_b = _button(plan_p, "되돌리기\nUndo", 22, Vector2(926, 10), Vector2(130, 96))
+	undo_b.pressed.connect(func(): if not plan_shapes.is_empty(): plan_shapes.pop_back(); _redraw_plan())
+	done_b = _button(plan_p, "다 됐어요 ✓\nDone", 24, Vector2(1066, 10), Vector2(200, 96)); done_b.pressed.connect(_plan_done)
+	_plan_marks()
 	cam = Camera3D.new(); cam.fov = 55; add_child(cam)
 
 
 func _busy() -> bool:
-	return talk_p.visible or order_p.visible or fail_p.visible
+	return talk_p.visible or order_p.visible or fail_p.visible or stage == "drawing"
+
+
+func _mark(b: Button, on: bool) -> void:   # the chosen one gets a thick white edge
+	var st: StyleBoxFlat = b.get_theme_stylebox("normal").duplicate()
+	st.border_color = Color(1, 1, 1) if on else Color(0.85, 0.66, 0.28); st.set_border_width_all(6 if on else 3)
+	for k in ["normal", "hover", "pressed", "focus"]: b.add_theme_stylebox_override(k, st)
+
+
+func _plan_marks() -> void:
+	for k in mat_bs.size(): _mark(mat_bs[k], k == plan_mat)
+	for k in kind_bs.size(): _mark(kind_bs[k], ["rect", "oval"][k] == plan_kind)
 
 
 func _set_goal() -> void:
 	money_l.text = "돈 %d냥" % money
 	goal_l.text = {"king": "The King has come to the site. Walk up to him.", "craftsman": "Find the master stonemason (석수) by the stone pile.",
 		"order": "Stand on the roped-off spot and order the stone brought.", "hauling": "The workers are bringing the stone: %d of %d." % [delivered, D.haul],
-		"done": D.done, "failed": ""}[stage]
+		"plan": D.done, "drawing": "Drag to draw the foundation. Tap Done when it's ready.",
+		"build": _build_goal(), "laid": D.laid, "failed": ""}[stage]
 
 
 func _gloss(s: String) -> String:   # 성[fortress] → 성 (fortress), small and blue
@@ -274,9 +335,10 @@ func _gloss(s: String) -> String:   # 성[fortress] → 성 (fortress), small an
 
 func _on_near() -> void:
 	match near:
-		"king": _talk(D.king, D.king_reply, func(): stage = "craftsman"; _set_goal())
+		"king": _talk(D.king, D.king_reply, func(): stage = "craftsman"; _set_goal(); _court_leaves())
 		"craftsman": _talk(D.craftsman, D.craftsman_reply, func(): stage = "order"; _set_goal())
 		"order": _open_order()
+		"plan": _start_plan()
 
 
 func _near_now() -> String:   # who (or what) you're close enough to, for the stage you're at
@@ -285,6 +347,10 @@ func _near_now() -> String:   # who (or what) you're close enough to, for the st
 		"king": return "king" if at.distance_to(KING_AT + Vector3(0, 0, 5.5)) < REACH else ""
 		"craftsman": return "craftsman" if at.distance_to(craftsman.position) < REACH else ""
 		"order": return "order" if at.distance_to(SITE) < REACH else ""
+		"plan": return "plan" if at.distance_to(SITE) < REACH else ""
+		"build":
+			var ready := build_q.is_empty() and not to_order.is_empty() and workers.all(func(w): return w.state == "idle")
+			return "order" if ready and at.distance_to(SITE) < REACH + 1.5 else ""
 	return ""
 
 
@@ -318,8 +384,15 @@ func _talk_end() -> void:
 
 func _open_order() -> void:
 	order_p.visible = true; near_b.visible = false; order_verb = {}
-	order_frame.text = D.order.frame; order_ask.text = D.order.ask_verb
-	var verbs: Array = D.order.verbs.duplicate(); verbs.shuffle()
+	var verbs: Array
+	if stage == "build":   # the next material: its right verb, and two that do the wrong thing
+		var m: Dictionary = D.materials[to_order[0]]
+		order_frame_s = m.ko + "을 ___"; order_ask.text = "What should the workers do with the %s?" % m.en
+		var r: Dictionary = m.right.duplicate(); r.right = true; verbs = [r]
+		for w in m.wrong: verbs.append({"stem": w.stem, "en": w.en, "forms": w.forms, "wrong": [D.review.who, w.says, w.what]})
+	else:
+		order_frame_s = D.order.frame; order_ask.text = D.order.ask_verb; verbs = D.order.verbs.duplicate()
+	order_frame.text = order_frame_s; verbs.shuffle()
 	_choices(verbs.map(func(v): return [v.stem + "\n" + v.en, v]), _pick_verb)
 
 
@@ -332,14 +405,14 @@ func _choices(opts: Array, then: Callable) -> void:   # three big buttons: [text
 
 func _pick_verb(v: Dictionary) -> void:
 	order_verb = v
-	order_frame.text = D.order.frame.replace("___", "___  (" + v.en + ")"); order_ask.text = D.order.ask_ending
+	order_frame.text = order_frame_s.replace("___", "___  (" + v.en + ")"); order_ask.text = D.order.ask_ending
 	var forms := [0, 1, 2]; forms.shuffle()
 	_choices(forms.map(func(i): return [v.forms[i], i]), _give)
 
 
 func _give(ending: int) -> void:   # you call it out; how it lands
 	order_p.visible = false
-	var v := order_verb; var said: String = D.order.frame.replace("___", v.forms[ending]) + "!"
+	var v := order_verb; var said: String = order_frame_s.replace("___", v.forms[ending]) + "!"
 	var lines: Array = [{"who": "나 · you", "ko": said}]
 	if ending != 0:   # -세요 / -십시오 to workers: they just stand there
 		money -= D.cost_ending
@@ -347,12 +420,12 @@ func _give(ending: int) -> void:   # you call it out; how it lands
 		_talk(lines, "", Callable())
 	elif v.get("right", false):
 		lines.append({"who": D.order.yes[0], "ko": D.order.yes[1]})
-		_talk(lines, "", _start_hauling)
+		_talk(lines, "", _lay_next if stage == "build" else _start_hauling)
 	else:   # the right way to say the wrong thing: they do it
 		money -= D.cost_verb
 		lines.append({"who": D.order.yes[0], "ko": D.order.yes[1]})
 		lines.append({"who": v.wrong[0], "ko": v.wrong[1], "note": "−%d냥   %s" % [D.cost_verb, v.wrong[2]]})
-		if v.stem == "깨다": _smash()
+		if v.stem == "깨다" and stage == "order": _smash()
 		_talk(lines, "", Callable())
 	_set_goal()
 
@@ -369,16 +442,200 @@ func _start_hauling() -> void:
 	for w in workers: w.state = "to_pile"; w.wait = randf() * 1.5
 
 
+func _court_leaves() -> void:   # the King's done here: he and his servants walk off behind the dais and away
+	for p in court:
+		var n: Node3D = p
+		var side := -1.0 if n.position.x < KING_AT.x - 0.1 else 1.0
+		var t := create_tween()
+		t.tween_property(n, "position", Vector3(KING_AT.x + side * 7.5, 0, n.position.z), 2.5)
+		t.tween_property(n, "position", Vector3(KING_AT.x + side * 9.0, 0, KING_AT.z - 45), 9.0)
+		t.tween_callback(n.queue_free)
+		n.rotation.y = side * PI / 2
+		get_tree().create_timer(2.5).timeout.connect(func(): if is_instance_valid(n): n.rotation.y = PI)
+
+
+# ---------------------------------------------------------------- the foundation: plan it from above, hear the stonemason, build it
+
+func _cell_at(c: Vector2i) -> Vector3:   # the middle of a grid cell, on the ground
+	return SITE + Vector3(c.x - GRID / 2.0 + 0.5, 0, c.y - GRID / 2.0 + 0.5)
+
+
+func _to_grid(p: Vector3) -> Vector2i:   # the nearest grid corner
+	return Vector2i(clampi(roundi(p.x - SITE.x + GRID / 2.0), 0, GRID), clampi(roundi(p.z - SITE.z + GRID / 2.0), 0, GRID))
+
+
+func _ground(at: Vector2) -> Variant:   # where a point on the screen lands on the ground (or null)
+	var from := cam.project_ray_origin(at); var dir := cam.project_ray_normal(at)
+	if absf(dir.y) < 0.001: return null
+	var t := -from.y / dir.y
+	return from + dir * t if t > 0 else null
+
+
+func _raster(shapes: Array) -> Dictionary:   # shapes → cells; a later shape covers an earlier one
+	var out := {}
+	for sh in shapes:
+		var a: Vector2i = sh.a; var b: Vector2i = sh.b
+		var x0 := mini(a.x, b.x); var x1 := maxi(a.x, b.x); var z0 := mini(a.y, b.y); var z1 := maxi(a.y, b.y)
+		if x1 == x0 or z1 == z0: continue
+		var cx := (x0 + x1) / 2.0; var cz := (z0 + z1) / 2.0; var rx := (x1 - x0) / 2.0; var rz := (z1 - z0) / 2.0
+		for i in range(x0, x1):
+			for j in range(z0, z1):
+				if sh.kind == "oval":
+					var dx := (i + 0.5 - cx) / rx; var dz := (j + 0.5 - cz) / rz
+					if dx * dx + dz * dz > 1.0: continue
+				out[Vector2i(i, j)] = sh.mat
+	return out
+
+
+func _cost(c: Dictionary) -> int:
+	var n := 0
+	for k in c: n += int(D.materials[c[k]].price)
+	return n
+
+
+func _redraw_plan() -> void:
+	for ch in plan_vis.get_children(): ch.free()
+	var shapes := plan_shapes.duplicate()
+	if plan_drag != null: shapes.append(plan_drag)
+	var c := _raster(shapes)
+	for k in c: _box(plan_vis, Vector3(0.94, 0.06, 0.94), _cell_at(k) + Vector3(0, 0.05, 0), "m%d" % c[k])
+	plan_cost_l.text = "기초 비용 · cost: %d냥   (돈 %d냥)" % [_cost(c), money]
+	plan_cost_l.add_theme_color_override("font_color", Color(1, 0.55, 0.5) if _cost(c) > money else Color(1, 1, 1))
+
+
+func _top_view() -> Transform3D:   # straight down on the spot (the grid sits above the buttons)
+	var t := Transform3D(Basis(), SITE + Vector3(0, 23, 2.4))
+	return t.looking_at(SITE + Vector3(0, 0, 2.4), Vector3(0, 0, -1))
+
+
+func _orbit_view() -> Transform3D:
+	var focus := player.position + Vector3(0, 1.5, 0)
+	var off := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch)) * dist
+	return Transform3D(Basis(), focus + off).looking_at(focus, Vector3.UP)
+
+
+func _swing_camera(top: bool) -> void:   # glide between walking about and looking down on the plan
+	cam_top = top
+	var from := cam.global_transform; var to := _top_view() if top else _orbit_view()
+	create_tween().tween_method(func(t: float): cam.global_transform = from.interpolate_with(to, t), 0.0, 1.0, 0.9)
+
+
+func _start_plan() -> void:
+	stage = "drawing"; target = player.position; plan_grid.visible = true
+	_swing_camera(true); _redraw_plan(); _set_goal()
+	if not intro_done: intro_done = true; _talk(D.plan_intro, "", Callable())
+
+
+func _plan_done() -> void:   # the stonemason looks it over
+	var c := _raster(plan_shapes)
+	var r: Dictionary = D.review
+	if c.is_empty(): _talk([{"who": r.who, "ko": r.empty}], "", Callable()); return
+	var found := _flaws(c)
+	var lines: Array = []
+	for f in found: lines.append({"who": r.who, "ko": r[f]})
+	if found.is_empty(): lines.append({"who": r.who, "ko": r.good})
+	var cost := _cost(c)
+	if cost > money: lines.append({"who": r.who, "ko": r.broke})
+	lines.append({"who": r.who, "ko": r.teach, "note": r.teach_note})
+	_talk(lines, "", func(): _review_choice(c, found, cost))
+
+
+func _flaws(c: Dictionary) -> Array:   # what's wrong with a plan, in the order he'd say it
+	var out: Array = []
+	var cut := 3; var earth := 0; var brick := 2
+	var small := false; var edge_bad := false; var dear := 0; var big := false
+	for i in range(5, 11):
+		for j in range(5, 11):
+			if not c.has(Vector2i(i, j)): small = true
+	for k in c:
+		var edge := false
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if not c.has(k + d): edge = true
+		if edge and c[k] != cut: edge_bad = true
+		if not edge and c[k] == cut: dear += 1
+		if k.x < 4 or k.x >= 12 or k.y < 4 or k.y >= 12: big = true
+	if small: out.append("small")
+	if edge_bad: out.append("edge")
+	if c.values().has(earth): out.append("earth")
+	if c.values().has(brick): out.append("brick")
+	if dear >= 4: out.append("dear")
+	if big: out.append("big")
+	return out
+
+
+func _review_choice(c: Dictionary, found: Array, cost: int) -> void:   # change it, or build it as it is
+	order_p.visible = true; order_frame.text = "어떻게 할까요?"; order_ask.text = "Cost: %d냥 of your %d냥" % [cost, money]
+	var opts: Array = [[D.review.change, false]]
+	if cost <= money: opts.append([D.review.build, true])
+	_choices(opts, func(go: bool):
+		order_p.visible = false
+		if go: _start_build(c, found, cost))
+
+
+func _start_build(c: Dictionary, found: Array, cost: int) -> void:
+	cells = c; money -= cost
+	flaws = found.filter(func(f): return f in ["small", "edge", "earth", "brick"])   # the ones that bring the tower down later
+	to_order = []
+	for k in D.materials.size():
+		if c.values().has(k): to_order.append(k)
+	stage = "build"; plan_grid.visible = false
+	_swing_camera(false); _set_goal()
+
+
+func _lay_next() -> void:   # the order for this material is given: queue its cells
+	var m: int = to_order.pop_front()
+	build_q = []
+	for k in cells:
+		if cells[k] == m: build_q.append(k)
+	build_q.sort_custom(func(a, b): return _cell_at(a).distance_to(site_pile.position) < _cell_at(b).distance_to(site_pile.position))
+	for w in workers: w.state = "to_pile"; w.wait = randf() * 1.0
+
+
+func _work_cell(w: Dictionary) -> void:   # a worker has reached the pile (pick up) or their cell (lay it)
+	var n: Node3D = w.node
+	if w.state == "to_pile":
+		if build_q.is_empty(): w.state = "idle"; return
+		w.cell = build_q.pop_front()
+		w.carry = _box(n, Vector3(0.7, 0.35, 0.7), Vector3(0, 2.0, 0), "m%d" % cells[w.cell]); w.state = "to_cell"; w.wait = 0.4
+	else:
+		if w.carry: w.carry.free(); w.carry = null
+		_box(built, Vector3(0.98, 0.5, 0.98), _cell_at(w.cell) + Vector3(0, 0.25, 0), "m%d" % cells[w.cell])
+		laid_n += 1; w.state = "to_pile"; w.wait = 0.4
+		if laid_n >= cells.size(): stage = "laid"; _set_goal()
+
+
+func _build_goal() -> String:
+	if stage != "build": return ""
+	var busy := workers.filter(func(w): return w.state != "idle").size() > 0
+	if busy or not build_q.is_empty(): return "The workers are laying the foundation: %d of %d." % [laid_n, cells.size()]
+	if to_order.is_empty(): return ""
+	return "Stand on the spot and order the %s (%s)." % [D.materials[to_order[0]].ko, D.materials[to_order[0]].en]
+
+
 # ---------------------------------------------------------------- the camera, walking, the workers
 
 func _place_camera() -> void:   # orbit round you
-	if cam == null or player == null: return
+	if cam == null or player == null or cam_top: return
 	var focus := player.position + Vector3(0, 1.5, 0)
 	var off := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch)) * dist
 	cam.position = focus + off; cam.look_at(focus, Vector3.UP)
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if stage == "drawing":   # planning: drag out a shape in the chosen material
+		if talk_p.visible or order_p.visible: return
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			var g: Variant = _ground(e.position)
+			if e.pressed and g != null: plan_drag = {"kind": plan_kind, "a": _to_grid(g), "b": _to_grid(g), "mat": plan_mat}
+			elif not e.pressed and plan_drag != null:
+				if g != null: plan_drag.b = _to_grid(g)
+				if not _raster([plan_drag]).is_empty(): plan_shapes.append(plan_drag)
+				plan_drag = null
+			_redraw_plan()
+		elif e is InputEventMouseMotion and plan_drag != null:
+			var g: Variant = _ground(e.position)
+			if g != null: plan_drag.b = _to_grid(g); _redraw_plan()
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed: touches[e.index] = e.position
 		else: touches.erase(e.index)
@@ -420,8 +677,10 @@ func _process(dt: float) -> void:
 	near = _near_now()
 	near_b.visible = near != "" and not _busy()
 	tip_l.visible = not _busy()
-	near_b.text = {"king": "전하께 가기 · Speak with the King", "craftsman": "석수와 이야기 · Talk", "order": "명령하기 · Give an order", "": ""}[near]
-	if stage == "hauling": _set_goal()
+	near_b.text = {"king": "전하께 가기 · Speak with the King", "craftsman": "석수와 이야기 · Talk", "order": "명령하기 · Give an order", "plan": "기초 설계 · Plan the foundation", "": ""}[near]
+	plan_p.visible = stage == "drawing" and not talk_p.visible and not order_p.visible
+	plan_cost_l.visible = plan_p.visible
+	if stage in ["hauling", "build"]: _set_goal()
 
 
 func _site_stone(i: int) -> Vector3:   # where the i-th delivered stone sits: rows of four, stacked three high
@@ -433,11 +692,15 @@ func _work(w: Dictionary, dt: float) -> void:   # fetch a stone from the pile, c
 	var n: Node3D = w.node
 	if w.wait > 0.0: w.wait -= dt; return
 	var goal: Vector3 = QUARRY + Vector3(0, 0, -2.2) if w.state == "to_pile" else site_pile.position + Vector3(-1.5, 0, 2.2)
+	if stage == "build" or stage == "laid":   # laying the foundation: fetch from the pile by the spot, carry it to a cell
+		goal = site_pile.position + Vector3(1.5, 0, 2.2) if w.state == "to_pile" else _cell_at(w.get("cell", Vector2i.ZERO)) + Vector3(0, 0, 0.6)
 	var to := goal - n.position; to.y = 0
 	if to.length() > 0.4:
 		n.position += to.normalized() * minf(to.length(), (3.2 if w.carry else 4.0) * dt); n.rotation.y = atan2(to.x, to.z)
 		n.position.y = absf(sin(Time.get_ticks_msec() * 0.01 + n.get_instance_id())) * 0.07
 		return
+	if stage == "build" or stage == "laid":
+		_work_cell(w); return
 	if w.state == "to_pile":
 		if picked_up >= D.haul: w.state = "idle"; return   # enough's on its way
 		picked_up += 1
@@ -446,7 +709,7 @@ func _work(w: Dictionary, dt: float) -> void:   # fetch a stone from the pile, c
 		if w.carry: w.carry.free(); w.carry = null
 		_box(site_pile, BLOCK * 0.95, _site_stone(delivered), "stone_new", 0.05 * (delivered % 3)); delivered += 1
 		w.state = "to_pile"; w.wait = 0.6
-		if delivered >= D.haul: stage = "done"; _set_goal()
+		if delivered >= D.haul: stage = "plan"; _set_goal()
 
 
 # ---------------------------------------------------------------- tester (python tools/spy.py test fortress)
@@ -482,6 +745,17 @@ func _walk_to(at: Vector3) -> void:   # (tester) put you there and let a frame s
 	await get_tree().process_frame; await get_tree().process_frame
 
 
+func _drag(a: Vector2i, b: Vector2i) -> void:   # (tester) drag a finger from one grid corner to another, on the screen
+	var pa := cam.unproject_position(SITE + Vector3(a.x - GRID / 2.0, 0, a.y - GRID / 2.0))
+	var pb := cam.unproject_position(SITE + Vector3(b.x - GRID / 2.0, 0, b.y - GRID / 2.0))
+	var d := InputEventMouseButton.new(); d.button_index = MOUSE_BUTTON_LEFT; d.pressed = true; d.position = pa; Input.parse_input_event(d)
+	await get_tree().process_frame
+	var m := InputEventMouseMotion.new(); m.position = pb; m.relative = pb - pa; m.button_mask = MOUSE_BUTTON_MASK_LEFT; Input.parse_input_event(m)
+	await get_tree().process_frame
+	var u := InputEventMouseButton.new(); u.button_index = MOUSE_BUTTON_LEFT; u.pressed = false; u.position = pb; Input.parse_input_event(u)
+	await get_tree().process_frame
+
+
 func _say(verb: String, form: String) -> void:   # (tester) open the order, pick the verb, then the form, and read through what happens
 	await _finger(near_b)
 	await _finger(_choice(verb)); await get_tree().process_frame
@@ -514,7 +788,7 @@ func _run_test() -> void:
 	await _finger(near_b); await _finger(next_b); await _finger(next_b)
 	_check(note_l.text.contains("-아라"), "he teaches the order ending, with a note")
 	await _shot("fortress_craftsman")
-	while next_b.visible: await _finger(next_b)
+	while next_b.is_visible_in_tree(): await _finger(next_b)
 	await _finger(reply_b)
 	_check(stage == "order", "you thank him (요); next, the order")
 	await _walk_to(SITE + Vector3(-1, 0, 1)); yaw = -0.6; pitch = -0.4; dist = 16.0; _place_camera()
@@ -538,12 +812,62 @@ func _run_test() -> void:
 	for k in 1500:
 		_process(1.0 / 30.0)
 		if stage == "done": break
-	_check(stage == "done" and delivered == D.haul and site_pile.get_child_count() == D.haul, "the stone is carried over and stacked by the spot (%d)" % delivered)
+	_check(stage == "plan" and delivered == D.haul and site_pile.get_child_count() == D.haul, "the stone is carried over and stacked by the spot (%d)" % delivered)
 	for k in 200: _process(1.0 / 30.0)
 	_check(workers.all(func(w): return w.state == "idle" and w.carry == null), "then the workers stop")
 	yaw = -0.9; pitch = -0.45; dist = 22.0; _place_camera()
 	await _shot("fortress_done")
+	_check(not is_instance_valid(king) or king.position.distance_to(KING_AT) > 3.0, "the King has left the site")
+	# the foundation: plan it from above
+	await _walk_to(SITE + Vector3(-1, 0, 1))
+	_check(near == "plan", "back on the spot: Plan the foundation")
+	await _finger(near_b)
+	_check(stage == "drawing" and talk_p.visible, "the camera goes up; the stonemason says draw it")
+	await _finger(next_b)
+	await get_tree().create_timer(1.1).timeout
+	_check(plan_p.visible and cam.global_position.y > 20.0, "looking straight down, with the materials and shapes")
+	await _finger(mat_bs[0]); await _drag(Vector2i(6, 6), Vector2i(10, 10))
+	_check(plan_shapes.size() == 1 and plan_vis.get_child_count() == 16, "drag out a rectangle of packed earth (4 × 4)")
+	await _shot("fortress_plan_bad")
+	await _finger(done_b)
+	var heard := ""
+	while next_b.is_visible_in_tree():
+		heard += ko_l.text; await _finger(next_b)
+	_check(heard.contains("작습니다") and heard.contains("흙만") and heard.contains("바깥쪽"), "the stonemason warns: too small, earth sinks, cut stone outside")
+	_check(order_p.visible and order_row.get_child_count() == 2, "change it or build it")
+	await _finger(_choice("고칠게요"))
+	await _finger(undo_b)
+	_check(plan_shapes.is_empty(), "undo")
+	await _finger(mat_bs[3]); await _drag(Vector2i(5, 5), Vector2i(11, 11))
+	await _finger(mat_bs[1]); await _drag(Vector2i(6, 6), Vector2i(10, 10))
+	_check(_raster(plan_shapes).size() == 36 and _cost(_raster(plan_shapes)) == 20 * 5 + 16 * 2, "cut stone round the edge, rubble inside: 132냥")
+	await _shot("fortress_plan")
+	await _finger(kind_bs[1]); await _drag(Vector2i(1, 1), Vector2i(4, 4)); await _finger(undo_b); await _finger(kind_bs[0])
+	await _finger(done_b)
+	_check(ko_l.text.contains("좋습니다"), "a good plan: 좋습니다")
+	while next_b.is_visible_in_tree(): await _finger(next_b)
+	await _finger(_choice("이대로"))
+	_check(stage == "build" and money == 220 - 132 and to_order == [1, 3] and flaws.is_empty(), "build it: 132냥 paid, rubble then cut stone to order")
+	await get_tree().create_timer(1.1).timeout
+	await _walk_to(SITE + Vector3(-1, 0, 1))
+	_check(near == "order" and goal_l.text.contains("잡석"), "order the rubble")
+	await _say("깔다", "까세요")
+	_check(money == 68 and to_order == [1, 3], "-세요 to workers again: −20냥")
+	await _say("깔다", "깔아라")
+	for k in 3000:
+		_process(1.0 / 30.0)
+		if build_q.is_empty() and workers.all(func(w): return w.state == "idle"): break
+	_check(laid_n == 16, "the rubble goes down inside (%d)" % laid_n)
+	await get_tree().process_frame
+	await _say("놓다", "놓아라")
+	for k in 3000:
+		_process(1.0 / 30.0)
+		if stage == "laid": break
+	_check(stage == "laid" and built.get_child_count() == 36, "then the cut stone round the edge: the foundation is laid")
+	yaw = -0.7; pitch = -0.7; dist = 20.0; player.position = SITE + Vector3(0, 0, 8); _place_camera()
+	await _shot("fortress_laid")
 	# running out of money
+	await _walk_to(SITE + Vector3(-1, 0, 1))
 	stage = "order"; money = 50; _set_goal()
 	await get_tree().process_frame
 	await _say("씻다", "씻어라")
