@@ -47,7 +47,6 @@ var near_b: Button
 var near := ""
 var talk_p: Panel
 var who_l: Label
-var ko_l: RichTextLabel
 var note_l: Label
 var next_b: Button
 var reply_b: Button
@@ -109,11 +108,22 @@ var severity := 0                         # how badly it'll go: the foundation's
 var cracked := false
 var tower_notes: Array = []               # what's missing that the King might mind (no door, no parapet…)
 var fail_l: Label
+var ko_text := ""                         # the line on screen, plain (for the tester)
+var words_box: HFlowContainer             # the line, word by word, each new word with its meaning under it
+var seen := {}                            # word → times you've been shown its meaning (kept between plays)
+const SEEN_PATH := "user://fortress_seen.json"
+var skip_b: Button
+var def_l: Label                          # what the chosen material or tool is
+var dot: MeshInstance3D                   # where you tapped to walk
+var review_go: Callable                   # (skip) what "build it" does at a review
 
 
 func _ready() -> void:
 	test = "--fortresstest" in OS.get_cmdline_user_args()
 	money = D.money
+	if FileAccess.file_exists(SEEN_PATH) and not test:
+		var got: Variant = JSON.parse_string(FileAccess.get_file_as_string(SEEN_PATH))
+		if got is Dictionary: seen = got
 	_materials()
 	_world()
 	_build_court()
@@ -291,16 +301,18 @@ func _build_hud() -> void:
 	for k in 2:
 		var z := _button(cl, ["+", "−"][k], 34, Vector2(1190, 250 + k * 84), Vector2(76, 76))
 		z.pressed.connect(func(): dist = clampf(dist * (0.8 if k == 0 else 1.25), 8.0, 70.0); _place_camera())
+	skip_b = _button(cl, "SKIP ▶▶", 20, Vector2(1150, 70), Vector2(116, 52)); skip_b.pressed.connect(_skip)   # (while developing) jump past whatever's happening
+	def_l = _label(cl, "", 22, Color(1, 0.95, 0.7), Vector2(16, 566)); def_l.visible = false
 	near_b = _button(cl, "", 30, Vector2(400, 560), Vector2(480, 100)); near_b.visible = false
 	near_b.pressed.connect(_on_near)
 	# talking: who, their line (hard words glossed), a teaching note, then next (or your reply)
-	talk_p = _panel(cl, Vector2(0, 430), Vector2(1280, 290)); talk_p.visible = false
-	who_l = _label(talk_p, "", 24, Color(1, 0.8, 0.4), Vector2(40, 14))
-	ko_l = RichTextLabel.new(); ko_l.bbcode_enabled = true; ko_l.position = Vector2(40, 52); ko_l.size = Vector2(1200, 110); ko_l.add_theme_font_size_override("normal_font_size", 34)
-	ko_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; talk_p.add_child(ko_l)
-	note_l = _label(talk_p, "", 23, Color(1, 0.95, 0.65), Vector2(40, 162))
-	next_b = _button(talk_p, "다음 ▶", 30, Vector2(1060, 196), Vector2(190, 84)); next_b.pressed.connect(_talk_next)
-	reply_b = _button(talk_p, "", 30, Vector2(40, 196), Vector2(980, 84)); reply_b.visible = false; reply_b.pressed.connect(_talk_end)
+	talk_p = _panel(cl, Vector2(0, 360), Vector2(1280, 360)); talk_p.visible = false
+	who_l = _label(talk_p, "", 24, Color(1, 0.8, 0.4), Vector2(40, 12))
+	words_box = HFlowContainer.new(); words_box.position = Vector2(34, 48); words_box.size = Vector2(1210, 170)
+	words_box.add_theme_constant_override("h_separation", 14); words_box.add_theme_constant_override("v_separation", 4); talk_p.add_child(words_box)
+	note_l = _label(talk_p, "", 23, Color(1, 0.95, 0.65), Vector2(40, 224))
+	next_b = _button(talk_p, "다음 ▶", 30, Vector2(1060, 266), Vector2(190, 84)); next_b.pressed.connect(_talk_next)
+	reply_b = _button(talk_p, "", 26, Vector2(40, 266), Vector2(1000, 84)); reply_b.visible = false; reply_b.pressed.connect(_talk_end)
 	# ordering: the sentence with its blank, the question, three big choices
 	order_p = _panel(cl, Vector2(0, 400), Vector2(1280, 320)); order_p.visible = false
 	order_frame = _label(order_p, "", 44, Color(1, 1, 1), Vector2(40, 14))
@@ -338,6 +350,9 @@ func _build_hud() -> void:
 	el_done = _button(el_p, "다 됐어요 ✓\nDone", 24, Vector2(1066, 10), Vector2(200, 96)); el_done.pressed.connect(_el_done)
 	_el_marks()
 	cam = Camera3D.new(); cam.fov = 55; add_child(cam)
+	dot = MeshInstance3D.new(); var dm := CylinderMesh.new(); dm.top_radius = 0.35; dm.bottom_radius = 0.35; dm.height = 0.04; dot.mesh = dm
+	var dmat := StandardMaterial3D.new(); dmat.albedo_color = Color(1, 0.85, 0.3); dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; dot.material_override = dmat
+	dot.visible = false; add_child(dot)
 
 
 func _busy() -> bool:
@@ -364,8 +379,40 @@ func _set_goal() -> void:
 		"raise": _raise_goal(), "raised": D.raised_lean if cracked else D.raised, "collapsed": ""}[stage]
 
 
-func _gloss(s: String) -> String:   # 성[fortress] → 성 (fortress), small and blue
-	return RegEx.create_from_string("\\[([^\\]]+)\\]").sub(s, "[color=#8fc7ff][font_size=22] ($1)[/font_size][/color]", true)
+func _plain(s: String) -> String:   # drop the old [bracket] glosses
+	return RegEx.create_from_string("\\[[^\\]]*\\]").sub(s, "", true)
+
+
+func _key(word: String) -> String:   # a word as the glossary knows it: no punctuation
+	return RegEx.create_from_string("[.,!?'…\"]").sub(word, "", true)
+
+
+func _meanings(s: String) -> Array:
+	var out: Array = []
+	for w in s.split(" ", false):
+		var g: String = D.gloss.get(_key(w), "")
+		if g != "": out.append(g)
+	return out
+
+
+func _show_words(ko: String) -> void:   # each word, with its meaning under it if you haven't seen it twice yet; tap any word for its meaning
+	ko_text = _plain(ko)
+	for c in words_box.get_children(): c.free()
+	for w in ko_text.split(" ", false):
+		var k := _key(w); var g: String = D.gloss.get(k, "")
+		var col := VBoxContainer.new(); col.add_theme_constant_override("separation", -2); words_box.add_child(col)
+		var b := Button.new(); b.text = w; b.flat = true; b.add_theme_font_size_override("font_size", 34)
+		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(st, Color(1, 1, 1))
+		col.add_child(b)
+		var gl := Label.new(); gl.text = g; gl.add_theme_font_size_override("font_size", 19); gl.add_theme_color_override("font_color", Color(0.56, 0.8, 1.0))
+		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; col.add_child(gl)
+		var new_word: bool = g != "" and int(seen.get(k, 0)) < 2
+		gl.modulate.a = 1.0 if new_word else 0.0
+		if new_word: seen[k] = int(seen.get(k, 0)) + 1
+		if g != "": b.pressed.connect(func(): gl.modulate.a = 1.0 - gl.modulate.a)
+	if not test:
+		var f := FileAccess.open(SEEN_PATH, FileAccess.WRITE)
+		if f: f.store_string(JSON.stringify(seen))
 
 
 # ---------------------------------------------------------------- walking up to people
@@ -404,9 +451,12 @@ func _talk(lines: Array, reply: String, then: Callable) -> void:
 
 func _talk_show() -> void:
 	var l: Dictionary = talk_q[0]
-	who_l.text = l.who; ko_l.text = _gloss(l.ko); note_l.text = l.get("note", "")
+	who_l.text = l.who; note_l.text = l.get("note", "")
+	_show_words(l.ko)
 	var last := talk_q.size() == 1
-	reply_b.visible = last and talk_reply != ""; reply_b.text = "▶  " + talk_reply.replace("[", " (").replace("]", ")")
+	reply_b.visible = last and talk_reply != ""
+	var r := _plain(talk_reply)
+	reply_b.text = "▶  " + r + ("\n" + "  ·  ".join(_meanings(r)) if r != "" else "")
 	next_b.visible = not reply_b.visible; next_b.text = "다음 ▶" if not last else "OK ▶"
 
 
@@ -492,6 +542,7 @@ func _start_hauling() -> void:
 
 func _court_leaves() -> void:   # the King's done here: he and his servants walk off behind the dais and away
 	for p in court:
+		if not is_instance_valid(p): continue   # (already gone)
 		var n: Node3D = p
 		var side := -1.0 if n.position.x < KING_AT.x - 0.1 else 1.0
 		var t := create_tween()
@@ -585,6 +636,7 @@ func _plan_done() -> void:   # the stonemason looks it over
 	var cost := _cost(c)
 	if cost > money: lines.append({"who": r.who, "ko": r.broke})
 	lines.append({"who": r.who, "ko": r.teach, "note": r.teach_note})
+	review_go = func(): _start_build(c, found, cost)
 	_talk(lines, "", func(): _review_choice(c, found, cost))
 
 
@@ -812,6 +864,7 @@ func _el_done() -> void:
 			if go:
 				money -= cost; tower_notes = f.notes
 				_begin_raise(w, flaws.size() + f.bad)))
+	review_go = func(): money -= cost; tower_notes = f.notes; _begin_raise(w, flaws.size() + f.bad)
 
 
 func _begin_raise(w: Dictionary, sev: int) -> void:   # the drawing becomes blocks round the foundation's edge, waiting to be ordered
@@ -935,6 +988,64 @@ func _raise_goal() -> String:
 	return "Stand by the tower and order the %s." % ("stone (돌)" if tower_order[0] == "stone" else "brick (벽돌)")
 
 
+# ---------------------------------------------------------------- (while developing) skip whatever's happening
+
+func _skip() -> void:
+	if talk_p.visible:   # the whole conversation, with your reply
+		talk_q = [talk_q.back()]; _talk_end(); return
+	if order_p.visible:
+		if order_frame.text == "어떻게 할까요?":   # a review: build it as it is
+			order_p.visible = false
+			if review_go.is_valid(): review_go.call()
+			return
+		_skip_order(); return
+	match stage:
+		"king": stage = "craftsman"; _court_leaves()
+		"craftsman": stage = "order"
+		"order": _skip_order()
+		"hauling":
+			for w in workers: _drop_carry(w)
+			while delivered < D.haul: _box(site_pile, BLOCK * 0.95, _site_stone(delivered), "stone_new"); delivered += 1
+			picked_up = D.haul; stage = "plan"
+		"plan", "drawing":   # a sound foundation: cut stone round the rope, rubble inside
+			plan_grid.visible = true; plan_shapes = [{"kind": "rect", "a": Vector2i(5, 5), "b": Vector2i(11, 11), "mat": 3}, {"kind": "rect", "a": Vector2i(6, 6), "b": Vector2i(10, 10), "mat": 1}]
+			var c := _raster(plan_shapes); _redraw_plan()
+			_start_build(c, [], 0)
+		"build":
+			for w in workers: _drop_carry(w)
+			build_q = []; to_order = []
+			for ch in built.get_children(): ch.free()
+			for k in cells: _box(built, Vector3(0.98, 0.5, 0.98), _cell_at(k) + Vector3(0, 0.25, 0), "m%d" % cells[k])
+			laid_n = cells.size(); stage = "laid"
+		"laid", "elev":   # a sound tower: stone low, brick above, a door, two gun holes, a parapet
+			if stage == "laid": _start_elev(); talk_p.visible = false
+			var top := ncols
+			el_shapes = [{"kind": "stone", "a": Vector2i(0, 0), "b": Vector2i(top, 3)}, {"kind": "brick", "a": Vector2i(0, 3), "b": Vector2i(top, 7)},
+				{"kind": "parapet", "a": Vector2i(0, 7), "b": Vector2i(top, 8)}, {"kind": "open", "a": Vector2i(top / 2 - 1, 0), "b": Vector2i(top / 2 + 1, 2)},
+				{"kind": "hole", "a": Vector2i(1, 5), "b": Vector2i(2, 6)}, {"kind": "hole", "a": Vector2i(top - 2, 5), "b": Vector2i(top - 1, 6)}]
+			_begin_raise(_el_raster(el_shapes), flaws.size())
+		"raise":
+			for w in workers: _drop_carry(w)
+			tower_order = []
+			for ch in tower.get_children(): ch.free()
+			tower_n = 0; tower_top = -1; tower_q = []
+			for b in get_meta("blocks"): _place_block(b)
+			stage = "raised"
+	_set_goal()
+
+
+func _drop_carry(w: Dictionary) -> void:
+	if w.carry: w.carry.free(); w.carry = null
+	w.state = "idle"
+
+
+func _skip_order() -> void:   # give the right order, said right
+	order_p.visible = false
+	if stage == "build": _lay_next()
+	elif stage == "raise": _raise_next()
+	else: _start_hauling()
+
+
 # ---------------------------------------------------------------- the camera, walking, the workers
 
 func _place_camera() -> void:   # orbit round you
@@ -948,30 +1059,30 @@ func _unhandled_input(e: InputEvent) -> void:
 	if stage == "elev":   # drawing the tower: drag out a block of the chosen tool
 		if talk_p.visible or order_p.visible: return
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-			var g: Variant = _el_corner(e.position)
-			if e.pressed and g != null: el_drag = {"kind": D.tower_tools[el_tool].key, "a": g, "b": g}
+			var g: Variant = _el_cell_under(e.position)
+			if e.pressed and g != null: el_drag = {"kind": D.tower_tools[el_tool].key, "s": g}; _span(el_drag, g)
 			elif not e.pressed and el_drag != null:
-				if g != null: el_drag.b = g
-				if el_drag.a.x != el_drag.b.x and el_drag.a.y != el_drag.b.y: el_shapes.append(el_drag)
+				if g != null: _span(el_drag, g)
+				el_shapes.append(el_drag)
 				el_drag = null
 			_redraw_el()
 		elif e is InputEventMouseMotion and el_drag != null:
-			var g: Variant = _el_corner(e.position)
-			if g != null: el_drag.b = g; _redraw_el()
+			var g: Variant = _el_cell_under(e.position)
+			if g != null: _span(el_drag, g); _redraw_el()
 		return
 	if stage == "drawing":   # planning: drag out a shape in the chosen material
 		if talk_p.visible or order_p.visible: return
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-			var g: Variant = _ground(e.position)
-			if e.pressed and g != null: plan_drag = {"kind": plan_kind, "a": _to_grid(g), "b": _to_grid(g), "mat": plan_mat}
+			var g: Variant = _plan_cell_under(e.position)
+			if e.pressed and g != null: plan_drag = {"kind": plan_kind, "s": g, "mat": plan_mat}; _span(plan_drag, g)
 			elif not e.pressed and plan_drag != null:
-				if g != null: plan_drag.b = _to_grid(g)
-				if not _raster([plan_drag]).is_empty(): plan_shapes.append(plan_drag)
+				if g != null: _span(plan_drag, g)
+				plan_shapes.append(plan_drag)
 				plan_drag = null
 			_redraw_plan()
 		elif e is InputEventMouseMotion and plan_drag != null:
-			var g: Variant = _ground(e.position)
-			if g != null: plan_drag.b = _to_grid(g); _redraw_plan()
+			var g: Variant = _plan_cell_under(e.position)
+			if g != null: _span(plan_drag, g); _redraw_plan()
 		return
 	if e is InputEventScreenTouch:
 		if e.pressed: touches[e.index] = e.position
@@ -996,11 +1107,31 @@ func _unhandled_input(e: InputEvent) -> void:
 			yaw -= e.relative.x * 0.006; pitch = clampf(pitch - e.relative.y * 0.004, -1.35, -0.12); _place_camera()
 
 
-func _tap(at: Vector2) -> void:   # walk where you tapped on the ground
+func _tap(at: Vector2) -> void:   # walk where you tapped on the ground; a dot marks the spot
 	var from := cam.project_ray_origin(at); var dir := cam.project_ray_normal(at)
 	if absf(dir.y) < 0.001: return
 	var t := -from.y / dir.y
-	if t > 0: target = from + dir * t; target.y = 0
+	if t > 0: target = from + dir * t; target.y = 0; dot.position = target + Vector3(0, 0.03, 0); dot.visible = true
+
+
+func _span(sh: Dictionary, e: Vector2i) -> void:   # from the cell you pressed to the cell you're on, both included
+	var st: Vector2i = sh.s
+	sh.a = Vector2i(mini(st.x, e.x), mini(st.y, e.y)); sh.b = Vector2i(maxi(st.x, e.x), maxi(st.y, e.y)) + Vector2i(1, 1)
+
+
+func _plan_cell_under(at: Vector2) -> Variant:   # the foundation cell under a point on the screen
+	var g: Variant = _ground(at)
+	if g == null: return null
+	return Vector2i(clampi(floori(g.x - SITE.x + GRID / 2.0), 0, GRID - 1), clampi(floori(g.z - SITE.z + GRID / 2.0), 0, GRID - 1))
+
+
+func _el_cell_under(at: Vector2) -> Variant:   # the tower-drawing cell under a point on the screen
+	var from := cam.project_ray_origin(at); var dir := cam.project_ray_normal(at)
+	if absf(dir.z) < 0.001: return null
+	var t := (z_face - from.z) / dir.z
+	if t <= 0: return null
+	var p := from + dir * t
+	return Vector2i(clampi(floori(p.x - (SITE.x - GRID / 2.0) - x0), 0, ncols - 1), clampi(floori(p.y - 0.5), 0, ROWS - 1))
 
 
 func _process(dt: float) -> void:
@@ -1008,6 +1139,7 @@ func _process(dt: float) -> void:
 	if to.length() > 0.15:
 		var step := minf(to.length(), 6.0 * dt)
 		player.position += to.normalized() * step; player.rotation.y = atan2(to.x, to.z)
+		if to.length() <= step + 0.15: dot.visible = false
 		player.position.y = absf(sin(Time.get_ticks_msec() * 0.012)) * 0.08
 		_place_camera()
 	for w in workers: _work(w, dt)
@@ -1017,6 +1149,11 @@ func _process(dt: float) -> void:
 	near_b.text = {"king": "전하께 가기 · Speak with the King", "craftsman": "석수와 이야기 · Talk", "order": "명령하기 · Give an order", "plan": "기초 설계 · Plan the foundation", "tower": "망루 설계 · Design the tower", "": ""}[near]
 	plan_p.visible = stage == "drawing" and not talk_p.visible and not order_p.visible
 	el_p.visible = stage == "elev" and not talk_p.visible and not order_p.visible
+	def_l.visible = plan_p.visible or el_p.visible
+	if stage in ["drawing", "elev"]: dot.visible = false
+	if plan_p.visible: def_l.text = D.defs[D.materials[plan_mat].key]
+	elif el_p.visible: def_l.text = D.defs[{"brick": "brickw"}.get(D.tower_tools[el_tool].key, D.tower_tools[el_tool].key)]
+	skip_b.visible = stage not in ["laid_wait", "raised", "collapsed", "failed"] and not fail_p.visible
 	player.visible = stage not in ["drawing", "elev"]   # out of the way of the drawing
 	plan_cost_l.visible = plan_p.visible or el_p.visible
 	if stage in ["hauling", "build", "raise"]: _set_goal()
@@ -1089,8 +1226,8 @@ func _walk_to(at: Vector3) -> void:   # (tester) put you there and let a frame s
 
 
 func _drag(a: Vector2i, b: Vector2i) -> void:   # (tester) drag a finger from one grid corner to another, on the screen
-	var pa := cam.unproject_position(SITE + Vector3(a.x - GRID / 2.0, 0, a.y - GRID / 2.0))
-	var pb := cam.unproject_position(SITE + Vector3(b.x - GRID / 2.0, 0, b.y - GRID / 2.0))
+	var pa := cam.unproject_position(_cell_at(a))
+	var pb := cam.unproject_position(_cell_at(b - Vector2i(1, 1)))
 	var d := InputEventMouseButton.new(); d.button_index = MOUSE_BUTTON_LEFT; d.pressed = true; d.position = pa; Input.parse_input_event(d)
 	await get_tree().process_frame
 	var m := InputEventMouseMotion.new(); m.position = pb; m.relative = pb - pa; m.button_mask = MOUSE_BUTTON_MASK_LEFT; Input.parse_input_event(m)
@@ -1101,8 +1238,8 @@ func _drag(a: Vector2i, b: Vector2i) -> void:   # (tester) drag a finger from on
 
 func _el_drag(tool: int, _unused: int, a: Vector2i, b: Vector2i) -> void:   # (tester) pick a tool and drag out a block on the tower drawing
 	await _finger(el_bs[tool])
-	var pa := cam.unproject_position(Vector3(SITE.x - GRID / 2.0 + x0 + a.x, 0.5 + a.y, z_face))
-	var pb := cam.unproject_position(Vector3(SITE.x - GRID / 2.0 + x0 + b.x, 0.5 + b.y, z_face))
+	var pa := cam.unproject_position(_el_cell(a.x, a.y))
+	var pb := cam.unproject_position(_el_cell(b.x - 1, b.y - 1))
 	var d := InputEventMouseButton.new(); d.button_index = MOUSE_BUTTON_LEFT; d.pressed = true; d.position = pa; Input.parse_input_event(d)
 	await get_tree().process_frame
 	var m := InputEventMouseMotion.new(); m.position = pb; m.relative = pb - pa; m.button_mask = MOUSE_BUTTON_MASK_LEFT; Input.parse_input_event(m)
@@ -1122,9 +1259,11 @@ func _run_test() -> void:
 	get_window().position = Vector2i(-3000, 60)
 	await get_tree().process_frame
 	print("== fortress")
-	_check(stage == "king" and money == 300 and workers.size() == 6 and workers.all(func(w): return w.state == "idle"), "the empty site at Suwon: the King on his throne, 300냥, workers waiting by the stone")
+	_check(stage == "king" and money == D.money and workers.size() == 6 and workers.all(func(w): return w.state == "idle"), "the empty site at Suwon: the King on his throne, %d냥, workers waiting" % D.money + " by the stone")
 	await _shot("fortress_start")
 	_check(not near_b.visible, "far from everyone: no button")
+	_tap(get_viewport().get_visible_rect().size * Vector2(0.5, 0.75))
+	_check(dot.visible and dot.position.distance_to(target) < 0.1, "tap the ground: a dot marks where you'll walk")
 	await _walk_to(KING_AT + Vector3(0, 0, 6)); player.rotation.y = PI
 	yaw = 0.25; pitch = -0.3; dist = 12.0; _place_camera()
 	await get_tree().process_frame
@@ -1132,6 +1271,8 @@ func _run_test() -> void:
 	await _shot("fortress_king")
 	await _finger(near_b)
 	_check(talk_p.visible and who_l.text.begins_with("왕") and not near_b.visible, "the King speaks")
+	var col0: VBoxContainer = words_box.get_child(0)
+	_check(words_box.get_child_count() >= 4 and (col0.get_child(1) as Label).text == "you (said to a subject)" and col0.get_child(1).modulate.a > 0.5, "every new word has its meaning under it")
 	await _shot("fortress_king_talk")
 	for k in D.king.size() - 1: await _finger(next_b)
 	_check(reply_b.visible and not next_b.visible, "after his last line: your reply, 습니다 to the King")
@@ -1156,12 +1297,12 @@ func _run_test() -> void:
 	_check(_choice("가져오너라") != null and _choice("가져오세요") != null and _choice("가져오십시오") != null, "then three endings for 'bring'")
 	await _shot("fortress_order_ending")
 	await _finger(_choice("가져오세요"))
-	_check(money == 280 and stage == "order", "-세요 to workers: they stand there confused, −20냥")
+	_check(money == D.money - 20 and stage == "order", "-세요 to workers: they stand there confused, −20냥")
 	await _shot("fortress_confused")
 	while talk_p.visible: await _finger(next_b)
 	var pile0 := stone_pile.get_child_count()
 	await _say("깨다", "깨라")
-	_check(money == 220 and stage == "order" and stone_pile.get_child_count() > pile0, "right ending, wrong verb: they smash stone, −60냥")
+	_check(money == D.money - 80 and stage == "order" and stone_pile.get_child_count() > pile0, "right ending, wrong verb: they smash stone, −60냥")
 	await _say("가져오다", "가져오너라")
 	_check(stage == "hauling" and workers.all(func(w): return w.state != "idle"), "가져오너라: 예, 나리! The workers go for the stone")
 	for k in 1500:
@@ -1181,13 +1322,16 @@ func _run_test() -> void:
 	await _finger(next_b)
 	await get_tree().create_timer(1.1).timeout
 	_check(plan_p.visible and cam.global_position.y > 20.0, "looking straight down, with the materials and shapes")
+	await _finger(mat_bs[2]); await _drag(Vector2i(1, 1), Vector2i(2, 2))
+	_check(plan_shapes.size() == 1 and _raster(plan_shapes).size() == 1 and def_l.text.begins_with("벽돌"), "tap one cell: one block; the material's meaning shows")
+	await _finger(undo_b)
 	await _finger(mat_bs[0]); await _drag(Vector2i(6, 6), Vector2i(10, 10))
 	_check(plan_shapes.size() == 1 and plan_vis.get_child_count() == 16, "drag out a rectangle of packed earth (4 × 4)")
 	await _shot("fortress_plan_bad")
 	await _finger(done_b)
 	var heard := ""
 	while next_b.is_visible_in_tree():
-		heard += ko_l.text; await _finger(next_b)
+		heard += ko_text; await _finger(next_b)
 	_check(heard.contains("작습니다") and heard.contains("흙만") and heard.contains("바깥쪽"), "the stonemason warns: too small, earth sinks, cut stone outside")
 	_check(order_p.visible and order_row.get_child_count() == 2, "change it or build it")
 	await _finger(_choice("고칠게요"))
@@ -1199,15 +1343,15 @@ func _run_test() -> void:
 	await _shot("fortress_plan")
 	await _finger(kind_bs[1]); await _drag(Vector2i(1, 1), Vector2i(4, 4)); await _finger(undo_b); await _finger(kind_bs[0])
 	await _finger(done_b)
-	_check(ko_l.text.contains("좋습니다"), "a good plan: 좋습니다")
+	_check(ko_text.contains("좋습니다"), "a good plan: 좋습니다")
 	while next_b.is_visible_in_tree(): await _finger(next_b)
 	await _finger(_choice("이대로"))
-	_check(stage == "build" and money == 220 - 132 and to_order == [1, 3] and flaws.is_empty(), "build it: 132냥 paid, rubble then cut stone to order")
+	_check(stage == "build" and money == D.money - 80 - 132 and to_order == [1, 3] and flaws.is_empty(), "build it: 132냥 paid, rubble then cut stone to order")
 	await get_tree().create_timer(1.1).timeout
 	await _walk_to(SITE + Vector3(-1, 0, 1))
 	_check(near == "order" and goal_l.text.contains("잡석"), "order the rubble")
 	await _say("깔다", "까세요")
-	_check(money == 68 and to_order == [1, 3], "-세요 to workers again: −20냥")
+	_check(money == D.money - 232 and to_order == [1, 3], "-세요 to workers again: −20냥")
 	await _say("깔다", "깔아라")
 	for k in 3000:
 		_process(1.0 / 30.0)
@@ -1225,7 +1369,7 @@ func _run_test() -> void:
 	await _walk_to(SITE + Vector3(-1, 0, 4.5))
 	_check(near == "tower", "by the foundation: Design the tower")
 	await _finger(near_b)
-	_check(stage == "elev" and money == 68 + 200, "the office sends 200냥; the camera faces the front")
+	_check(stage == "elev" and money == D.money - 232 + D.funds, "the office sends more money; the camera faces the front")
 	while next_b.is_visible_in_tree(): await _finger(next_b)
 	await get_tree().create_timer(1.1).timeout
 	_check(el_p.visible and ncols == 6, "six columns over the foundation, tools along the bottom")
@@ -1242,11 +1386,11 @@ func _run_test() -> void:
 	var arch := _el_raster([{"kind": "stone", "a": Vector2i(0, 0), "b": Vector2i(3, 4)}, {"kind": "open", "a": Vector2i(1, 0), "b": Vector2i(2, 2)}])
 	_check(arch.has(Vector2i(1, 2)) and not arch.has(Vector2i(1, 0)), "but a doorway keeps its space: the wall above rests on it")
 	await _finger(el_done)
-	_check(ko_l.text.contains("좋습니다"), "the stonemason likes it")
+	_check(ko_text.contains("좋습니다"), "the stonemason likes it")
 	while next_b.is_visible_in_tree(): await _finger(next_b)
 	var cost := _el_cost(w)
 	await _finger(_choice("이대로"))
-	_check(stage == "raise" and money == 268 - cost and tower_order == ["stone", "brick"] and severity == 0, "build it: %d냥, stone then brick to order" % cost)
+	_check(stage == "raise" and money == D.money - 232 + D.funds - cost and tower_order == ["stone", "brick"] and severity == 0, "build it: %d냥, stone then brick to order" % cost)
 	await get_tree().create_timer(1.1).timeout
 	await _walk_to(SITE + Vector3(-1, 0, 6))
 	for k in 600:
@@ -1282,6 +1426,13 @@ func _run_test() -> void:
 	await _shot("fortress_collapsed")
 	fail_p.visible = false; fail_l.text = D.fail
 	# running out of money
+	# skipping, while developing: a fresh run, skipped all the way to a standing tower
+	for k in workers: _drop_carry(k)
+	stage = "king"; money = 5000; cells = {}; laid_n = 0; delivered = 0; picked_up = 0
+	var steps := 0
+	while stage != "raised" and steps < 30:
+		await _finger(skip_b); steps += 1
+	_check(stage == "raised" and tower_n == tower_total and tower_total > 50, "SKIP gets through every scene (%d taps)" % steps)
 	await _walk_to(SITE + Vector3(-1, 0, 1))
 	stage = "order"; money = 50; _set_goal()
 	await get_tree().process_frame
