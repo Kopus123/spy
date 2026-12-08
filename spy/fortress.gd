@@ -115,6 +115,22 @@ const SEEN_PATH := "user://fortress_seen.json"
 var skip_b: Button
 var def_l: Label                          # what the chosen material or tool is
 var dot: MeshInstance3D                   # where you tapped to walk
+var note_row: HBoxContainer
+var word_card: PanelContainer             # the meaning of the word you tapped
+var card_l: Label
+var open_word: Variant = null
+var zoom_bs: Array = []
+var F_SONG: Font = load("res://fonts/SongMyung-Regular.ttf")
+var F_GOWUN: Font = load("res://fonts/GowunBatang-Regular.ttf")
+var F_GOWUN_B: Font = load("res://fonts/GowunBatang-Bold.ttf")
+var F_SANS: SystemFont = _sans()
+
+
+static func _sans() -> SystemFont:
+	var f := SystemFont.new(); f.font_names = PackedStringArray(["Noto Sans KR", "Noto Sans CJK KR", "sans-serif"]); f.font_weight = 500; return f
+var who_en: Label
+var card_tip: Panel
+var note_hair: ColorRect
 var review_go: Callable                   # (skip) what "build it" does at a review
 
 
@@ -271,61 +287,139 @@ func _build_people() -> void:
 
 # ---------------------------------------------------------------- the screen
 
-func _label(parent: Node, s: String, size: int, col: Color, at: Vector2) -> Label:
+func _label(parent: Node, s: String, size: int, col: Color, at: Vector2, outline := 6) -> Label:
 	var l := Label.new(); l.text = s; l.position = at; l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", col)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); l.add_theme_constant_override("outline_size", 6); parent.add_child(l); return l
+	if outline > 0: l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); l.add_theme_constant_override("outline_size", outline)
+	parent.add_child(l); return l
+
+
+func _ui(name: String) -> Texture2D:
+	return load("res://ui/" + name)
+
+
+func _sb(name: String, margin: int, pad := Vector4(10, 6, 10, 6)) -> StyleBoxTexture:   # a 9-sliced texture: the edges keep their detail, the middle tiles
+	var st := StyleBoxTexture.new(); st.texture = _ui(name)
+	st.texture_margin_left = margin; st.texture_margin_right = margin; st.texture_margin_top = margin; st.texture_margin_bottom = margin
+	st.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT; st.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	st.content_margin_left = pad.x; st.content_margin_top = pad.y; st.content_margin_right = pad.z; st.content_margin_bottom = pad.w
+	return st
+
+
+func _style_button(b: Button, sel := false) -> void:   # carved fret wood, brass inlay and studs: the design's own button art
+	var name := "btn_%dx%d%s.png" % [int(b.custom_minimum_size.x), int(b.custom_minimum_size.y), "_sel" if sel else ""]
+	var st: StyleBox
+	if ResourceLoader.exists("res://ui/" + name):
+		var t := StyleBoxTexture.new(); t.texture = _ui(name); t.content_margin_left = 14; t.content_margin_right = 14; t.content_margin_top = 8; t.content_margin_bottom = 8; st = t
+	else: st = _sb("btn_sel.png" if sel else "btn.png", 16, Vector4(14, 8, 14, 8))
+	for k in ["normal", "hover", "pressed", "focus"]: b.add_theme_stylebox_override(k, st)
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(k, Color(0.953, 0.89, 0.753))
+	b.add_theme_color_override("font_outline_color", Color(0.1, 0.06, 0.03)); b.add_theme_constant_override("outline_size", 3)
+	b.add_theme_font_override("font", F_SONG); b.add_theme_constant_override("icon_max_width", 18); b.add_theme_constant_override("h_separation", 8)
 
 
 func _button(parent: Node, s: String, size: int, at: Vector2, sz: Vector2) -> Button:
 	var b := Button.new(); b.text = s; b.add_theme_font_size_override("font_size", size); b.position = at; b.size = sz; b.custom_minimum_size = sz
-	var st := StyleBoxFlat.new(); st.bg_color = Color(0.16, 0.12, 0.08, 0.95); st.border_color = Color(0.85, 0.66, 0.28); st.set_border_width_all(3); st.set_corner_radius_all(10)
-	for k in ["normal", "hover", "pressed", "focus"]: b.add_theme_stylebox_override(k, st)
-	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(k, Color(1, 0.95, 0.82))
-	parent.add_child(b); return b
+	_style_button(b); parent.add_child(b); return b
 
 
-func _panel(parent: Node, at: Vector2, sz: Vector2, a := 0.9) -> Panel:
+func _panel(parent: Node, at: Vector2, sz: Vector2, a := 0.9) -> Panel:   # the fret-wood frame (or, with a < 0.9, a plain dark cover)
 	var p := Panel.new(); p.position = at; p.size = sz
-	var st := StyleBoxFlat.new(); st.bg_color = Color(0.05, 0.05, 0.07, a); st.border_color = Color(0.85, 0.66, 0.28); st.border_width_top = 3; p.add_theme_stylebox_override("panel", st)
+	if a < 0.9:
+		var st := StyleBoxFlat.new(); st.bg_color = Color(0.05, 0.04, 0.03, a); p.add_theme_stylebox_override("panel", st)
+	else:
+		var st := StyleBoxTexture.new(); st.texture = _ui("dlg_frame.jpg"); p.add_theme_stylebox_override("panel", st)
 	parent.add_child(p); return p
 
 
+func _paper(frame: Panel) -> TextureRect:   # the aged paper with its ink drawing, set into a frame
+	var t := TextureRect.new(); t.texture = _ui("dlg_paper.jpg"); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.position = Vector2(14, 14); t.size = frame.size - Vector2(28, 28); frame.add_child(t)
+	var edge := Panel.new(); edge.size = t.size; edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := StyleBoxFlat.new(); st.draw_center = false; st.border_color = Color(0.165, 0.1, 0.055); st.set_border_width_all(2); edge.add_theme_stylebox_override("panel", st); t.add_child(edge)
+	return t
+
+
+func _chevron(b: Button, tex: String, sz: Vector2) -> void:   # a brass chevron right after the label; the pair is centred together
+	var c := TextureRect.new(); c.texture = _ui(tex); c.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; c.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	c.size = sz; c.mouse_filter = Control.MOUSE_FILTER_IGNORE; c.name = "chev"; b.add_child(c)
+	b.set_meta("chev_w", sz.x); b.text = b.text
+	var place := func():
+		var fs: int = b.get_theme_font_size("font_size"); var tw: float = F_SONG.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var gap := 8.0; var total := tw + gap + sz.x; var x0 := (b.custom_minimum_size.x - total) / 2.0
+		b.add_theme_constant_override("h_separation", 0)
+		var st: StyleBox = b.get_theme_stylebox("normal").duplicate(); st.content_margin_left = x0; st.content_margin_right = b.custom_minimum_size.x - x0 - tw
+		for k in ["normal", "hover", "pressed", "focus"]: b.add_theme_stylebox_override(k, st)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		c.position = Vector2(x0 + tw + gap, (b.custom_minimum_size.y - sz.y) / 2.0 + 1)
+	place.call(); b.set_meta("place_chev", place)
+
+
+func _tag(parent: Node, at: Vector2, size: int, col: Color) -> Label:   # a scrap of paper with a line of text on it
+	var pc := PanelContainer.new(); pc.position = at; pc.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(14, 2, 14, 2))); parent.add_child(pc)
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE   # (taps go through to the game)
+	var l := Label.new(); l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", col); pc.add_child(l)
+	return l
+
+
 func _build_hud() -> void:
-	var cl := CanvasLayer.new(); add_child(cl)
-	_label(cl, "화성 · Hwaseong  ·  수원 · Suwon", 22, Color(0.95, 0.9, 0.8), Vector2(24, 12))
-	money_l = _label(cl, "", 34, Color(1, 0.85, 0.4), Vector2(24, 44))
-	goal_l = _label(cl, "", 24, Color(1, 1, 1), Vector2(24, 92))
+	var layer := CanvasLayer.new(); add_child(layer)
+	var cl := Control.new(); cl.size = Vector2(1280, 720); cl.set_anchors_preset(Control.PRESET_FULL_RECT); cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var th := Theme.new(); th.default_font = F_GOWUN; cl.theme = th; layer.add_child(cl)
+	money_l = _tag(cl, Vector2(20, 14), 32, Color(0.56, 0.16, 0.12)); money_l.add_theme_font_override("font", F_SONG)
+	goal_l = _tag(cl, Vector2(20, 66), 20, Color(0.137, 0.09, 0.063)); goal_l.add_theme_font_override("font", F_SANS)
 	tip_l = _label(cl, "Drag to look around  ·  tap the ground to walk  ·  pinch or + / − to zoom", 18, Color(1, 1, 1), Vector2(24, 680))
-	var menu := _button(cl, "MENU", 20, Vector2(1150, 10), Vector2(116, 52))
+	var menu := _button(cl, "MENU", 22, Vector2(1150, 10), Vector2(116, 52))
 	menu.pressed.connect(func(): get_tree().change_scene_to_file("res://menu.tscn"))
 	for k in 2:
-		var z := _button(cl, ["+", "−"][k], 34, Vector2(1190, 250 + k * 84), Vector2(76, 76))
+		var z := _button(cl, ["+", "−"][k], 34, Vector2(1190, 250 + k * 84), Vector2(76, 76)); zoom_bs.append(z)
 		z.pressed.connect(func(): dist = clampf(dist * (0.8 if k == 0 else 1.25), 8.0, 70.0); _place_camera())
-	skip_b = _button(cl, "SKIP ▶▶", 20, Vector2(1150, 70), Vector2(116, 52)); skip_b.pressed.connect(_skip)   # (while developing) jump past whatever's happening
+	skip_b = _button(cl, "SKIP", 22, Vector2(1150, 72), Vector2(116, 52)); skip_b.pressed.connect(_skip)
+	_chevron(skip_b, "chev2.png", Vector2(22, 16))   # (while developing) jump past whatever's happening
 	def_l = _label(cl, "", 22, Color(1, 0.95, 0.7), Vector2(16, 566)); def_l.visible = false
 	near_b = _button(cl, "", 30, Vector2(400, 560), Vector2(480, 100)); near_b.visible = false
 	near_b.pressed.connect(_on_near)
 	# talking: who, their line (hard words glossed), a teaching note, then next (or your reply)
-	talk_p = _panel(cl, Vector2(0, 360), Vector2(1280, 360)); talk_p.visible = false
-	who_l = _label(talk_p, "", 24, Color(1, 0.8, 0.4), Vector2(40, 12))
-	words_box = HFlowContainer.new(); words_box.position = Vector2(34, 48); words_box.size = Vector2(1210, 170)
-	words_box.add_theme_constant_override("h_separation", 14); words_box.add_theme_constant_override("v_separation", 4); talk_p.add_child(words_box)
-	note_l = _label(talk_p, "", 23, Color(1, 0.95, 0.65), Vector2(40, 224))
-	next_b = _button(talk_p, "다음 ▶", 30, Vector2(1060, 266), Vector2(190, 84)); next_b.pressed.connect(_talk_next)
-	reply_b = _button(talk_p, "", 26, Vector2(40, 266), Vector2(1000, 84)); reply_b.visible = false; reply_b.pressed.connect(_talk_end)
+	talk_p = _panel(cl, Vector2(10, 362), Vector2(1260, 350)); talk_p.visible = false
+	var pp := _paper(talk_p)
+	words_box = HFlowContainer.new(); words_box.position = Vector2(48, 43); words_box.size = Vector2(1100, 160)
+	words_box.add_theme_constant_override("h_separation", 22); words_box.add_theme_constant_override("v_separation", 22); pp.add_child(words_box)
+	var hair := ColorRect.new(); hair.color = Color(0.788, 0.678, 0.502); hair.position = Vector2(48, 212); hair.size = Vector2(860, 1); pp.add_child(hair); note_hair = hair
+	var nrow := HBoxContainer.new(); nrow.position = Vector2(48, 225); nrow.add_theme_constant_override("separation", 12); pp.add_child(nrow); note_row = nrow
+	var seal := Panel.new(); seal.custom_minimum_size = Vector2(34, 34); var sst := StyleBoxFlat.new(); sst.bg_color = Color(0.56, 0.16, 0.12); sst.set_corner_radius_all(3)
+	sst.border_color = Color(0.95, 0.86, 0.68); sst.set_border_width_all(1); seal.add_theme_stylebox_override("panel", sst); seal.rotation = -0.09; nrow.add_child(seal)
+	var sl := _label(seal, "訓", 19, Color(0.96, 0.92, 0.82), Vector2(7, 3), 0); sl.add_theme_font_override("font", F_SONG)
+	note_l = _label(nrow, "", 21, Color(0.31, 0.2, 0.09), Vector2.ZERO, 0); note_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER; note_l.add_theme_font_override("font", F_GOWUN_B)
+	next_b = _button(pp, "다음", 36, Vector2(1010, 206), Vector2(190, 84)); next_b.pressed.connect(_talk_next)
+	_chevron(next_b, "chev.png", Vector2(16, 22))
+	reply_b = _button(pp, "", 28, Vector2(48, 232), Vector2(900, 76)); reply_b.visible = false; reply_b.pressed.connect(_talk_end)
+	var plq := PanelContainer.new(); plq.position = Vector2(36, -26); var pst := StyleBoxTexture.new(); pst.texture = _ui("plaque.jpg")
+	pst.content_margin_left = 18; pst.content_margin_right = 18; pst.content_margin_top = 4; pst.content_margin_bottom = 4; plq.add_theme_stylebox_override("panel", pst); talk_p.add_child(plq)
+	var prow := HBoxContainer.new(); prow.add_theme_constant_override("separation", 10); plq.add_child(prow)
+	who_l = _label(prow, "", 27, Color(0.96, 0.92, 0.82), Vector2.ZERO, 2); who_l.add_theme_font_override("font", F_SONG)
+	who_en = _label(prow, "", 17, Color(0.96, 0.92, 0.82), Vector2.ZERO, 0); who_en.add_theme_font_override("font", F_SANS); who_en.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	word_card = PanelContainer.new(); var cst := StyleBoxFlat.new(); cst.bg_color = Color(0.973, 0.925, 0.808); cst.border_color = Color(0.42, 0.29, 0.165)
+	cst.set_border_width_all(2); cst.set_corner_radius_all(6); cst.content_margin_left = 18; cst.content_margin_right = 18; cst.content_margin_top = 6; cst.content_margin_bottom = 8
+	cst.shadow_color = Color(0.16, 0.1, 0.04, 0.35); cst.shadow_size = 6; cst.shadow_offset = Vector2(0, 3)
+	word_card.add_theme_stylebox_override("panel", cst); word_card.visible = false; word_card.z_index = 5
+	card_tip = Panel.new(); var tst := StyleBoxFlat.new(); tst.bg_color = cst.bg_color; tst.border_color = cst.border_color; tst.border_width_left = 2; tst.border_width_top = 2
+	card_tip.add_theme_stylebox_override("panel", tst); card_tip.size = Vector2(14, 14); card_tip.rotation = PI / 4; card_tip.z_index = 6; card_tip.visible = false
+	card_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE; talk_p.add_child(card_tip)
+	word_card.mouse_filter = Control.MOUSE_FILTER_IGNORE; talk_p.add_child(word_card)
+	card_l = _label(word_card, "", 22, Color(0.137, 0.09, 0.063), Vector2.ZERO, 0); card_l.add_theme_font_override("font", F_GOWUN_B)
 	# ordering: the sentence with its blank, the question, three big choices
-	order_p = _panel(cl, Vector2(0, 400), Vector2(1280, 320)); order_p.visible = false
-	order_frame = _label(order_p, "", 44, Color(1, 1, 1), Vector2(40, 14))
-	order_ask = _label(order_p, "", 24, Color(1, 0.95, 0.65), Vector2(40, 82))
-	order_row = HBoxContainer.new(); order_row.position = Vector2(40, 140); order_row.add_theme_constant_override("separation", 24); order_p.add_child(order_row)
-	var x := _button(order_p, "✕", 30, Vector2(1170, 14), Vector2(84, 76)); x.pressed.connect(func(): order_p.visible = false)
+	order_p = _panel(cl, Vector2(10, 392), Vector2(1260, 320)); order_p.visible = false
+	var op := _paper(order_p)
+	order_frame = _label(op, "", 44, Color(0.137, 0.09, 0.063), Vector2(36, 14), 0); order_frame.add_theme_font_override("font", F_SONG)
+	order_ask = _label(op, "", 24, Color(0.31, 0.2, 0.09), Vector2(36, 80), 0)
+	order_row = HBoxContainer.new(); order_row.position = Vector2(30, 128); order_row.add_theme_constant_override("separation", 24); op.add_child(order_row)
+	var x := _button(op, "✕", 30, Vector2(1126, 12), Vector2(84, 76)); x.pressed.connect(func(): order_p.visible = false)
 	# out of money
 	fail_p = _panel(cl, Vector2(0, 0), Vector2(1280, 720), 0.85); fail_p.visible = false
 	var fl := _label(fail_p, D.fail, 34, Color(1, 0.8, 0.7), Vector2(120, 220)); fl.size = Vector2(1040, 200); fl.autowrap_mode = TextServer.AUTOWRAP_WORD; fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; fail_l = fl
 	var again := _button(fail_p, "다시 하기 · Try again", 32, Vector2(440, 470), Vector2(400, 100)); again.pressed.connect(func(): get_tree().reload_current_scene())
 	# planning the foundation from above: the materials, rectangle or oval, undo, done
 	plan_cost_l = _label(cl, "", 28, Color(1, 1, 1), Vector2(24, 134)); plan_cost_l.visible = false
-	plan_p = _panel(cl, Vector2(0, 604), Vector2(1280, 116)); plan_p.visible = false
+	plan_p = _panel(cl, Vector2(0, 600), Vector2(1280, 120)); plan_p.visible = false
 	for k in D.materials.size():
 		var m: Dictionary = D.materials[k]
 		var b := _button(plan_p, "%s · %d냥\n%s" % [m.ko, m.price, m.short], 24, Vector2(14 + k * 178, 10), Vector2(170, 96))
@@ -339,7 +433,7 @@ func _build_hud() -> void:
 	done_b = _button(plan_p, "다 됐어요 ✓\nDone", 24, Vector2(1066, 10), Vector2(200, 96)); done_b.pressed.connect(_plan_done)
 	_plan_marks()
 	# drawing the tower from the front: walls, door, gun holes, parapet; undo, done
-	el_p = _panel(cl, Vector2(0, 604), Vector2(1280, 116)); el_p.visible = false
+	el_p = _panel(cl, Vector2(0, 600), Vector2(1280, 120)); el_p.visible = false
 	for k in D.tower_tools.size():
 		var t: Dictionary = D.tower_tools[k]
 		var b := _button(el_p, "%s\n%s" % [t.ko, t.short if t.price == 0 else "%s · %d냥" % [t.short, t.price]], 20, Vector2(14 + k * 176, 10), Vector2(172, 96))
@@ -359,10 +453,8 @@ func _busy() -> bool:
 	return talk_p.visible or order_p.visible or fail_p.visible or stage in ["drawing", "elev"]
 
 
-func _mark(b: Button, on: bool) -> void:   # the chosen one gets a thick white edge
-	var st: StyleBoxFlat = b.get_theme_stylebox("normal").duplicate()
-	st.border_color = Color(1, 1, 1) if on else Color(0.85, 0.66, 0.28); st.set_border_width_all(6 if on else 3)
-	for k in ["normal", "hover", "pressed", "focus"]: b.add_theme_stylebox_override(k, st)
+func _mark(b: Button, on: bool) -> void:   # the chosen one gets a bright, thick brass inlay
+	_style_button(b, on)
 
 
 func _plan_marks() -> void:
@@ -372,6 +464,7 @@ func _plan_marks() -> void:
 
 func _set_goal() -> void:
 	money_l.text = "돈 %d냥" % money
+	goal_l.get_parent().visible = true
 	goal_l.text = {"king": "The King has come to the site. Walk up to him.", "craftsman": "Find the master stonemason (석수) by the stone pile.",
 		"order": "Stand on the roped-off spot and order the stone brought.", "hauling": "The workers are bringing the stone: %d of %d." % [delivered, D.haul],
 		"plan": D.done, "drawing": "Drag to draw the foundation. Tap Done when it's ready.",
@@ -395,24 +488,28 @@ func _meanings(s: String) -> Array:
 	return out
 
 
-func _show_words(ko: String) -> void:   # each word, with its meaning under it if you haven't seen it twice yet; tap any word for its meaning
-	ko_text = _plain(ko)
+func _show_words(ko: String) -> void:   # each word in ink with a dashed underline; tap it and its meaning shows on a card under it
+	ko_text = _plain(ko); word_card.visible = false; card_tip.visible = false; open_word = null
 	for c in words_box.get_children(): c.free()
 	for w in ko_text.split(" ", false):
-		var k := _key(w); var g: String = D.gloss.get(k, "")
-		var col := VBoxContainer.new(); col.add_theme_constant_override("separation", -2); words_box.add_child(col)
-		var b := Button.new(); b.text = w; b.flat = true; b.add_theme_font_size_override("font_size", 34)
-		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(st, Color(1, 1, 1))
+		var g: String = D.gloss.get(_key(w), "")
+		var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 0); words_box.add_child(col)
+		var b := Button.new(); b.text = w; b.flat = true; b.add_theme_font_size_override("font_size", 40); b.add_theme_font_override("font", F_SONG)
+		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(st, Color(0.137, 0.09, 0.063))
+		for k in ["normal", "hover", "pressed", "focus"]: b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
 		col.add_child(b)
-		var gl := Label.new(); gl.text = g; gl.add_theme_font_size_override("font_size", 19); gl.add_theme_color_override("font_color", Color(0.56, 0.8, 1.0))
-		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; col.add_child(gl)
-		var new_word: bool = g != "" and int(seen.get(k, 0)) < 2
-		gl.modulate.a = 1.0 if new_word else 0.0
-		if new_word: seen[k] = int(seen.get(k, 0)) + 1
-		if g != "": b.pressed.connect(func(): gl.modulate.a = 1.0 - gl.modulate.a)
-	if not test:
-		var f := FileAccess.open(SEEN_PATH, FileAccess.WRITE)
-		if f: f.store_string(JSON.stringify(seen))
+		if g != "":
+			var u := TextureRect.new(); u.texture = _ui("dash.png"); u.stretch_mode = TextureRect.STRETCH_TILE; u.custom_minimum_size = Vector2(0, 4); u.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			u.mouse_filter = Control.MOUSE_FILTER_IGNORE; col.add_child(u)
+			b.pressed.connect(func(): _tap_word(b, g))
+
+
+func _tap_word(b: Button, g: String) -> void:
+	if open_word == b: word_card.visible = false; card_tip.visible = false; open_word = null; return
+	open_word = b; card_l.text = g; word_card.visible = true; card_tip.visible = true; word_card.reset_size()
+	var at := b.get_global_rect(); var base := talk_p.get_global_rect().position
+	word_card.position = Vector2(at.get_center().x - base.x - word_card.size.x / 2, at.end.y - base.y + 14)
+	card_tip.position = Vector2(at.get_center().x - base.x, word_card.position.y - 8)
 
 
 # ---------------------------------------------------------------- walking up to people
@@ -451,13 +548,14 @@ func _talk(lines: Array, reply: String, then: Callable) -> void:
 
 func _talk_show() -> void:
 	var l: Dictionary = talk_q[0]
-	who_l.text = l.who; note_l.text = l.get("note", "")
+	var wp: PackedStringArray = l.who.split(" · ")
+	who_l.text = wp[0]; who_en.text = wp[1] if wp.size() > 1 else ""; note_l.text = l.get("note", ""); note_row.visible = note_l.text != ""; note_hair.visible = note_row.visible
 	_show_words(l.ko)
 	var last := talk_q.size() == 1
 	reply_b.visible = last and talk_reply != ""
 	var r := _plain(talk_reply)
-	reply_b.text = "▶  " + r + ("\n" + "  ·  ".join(_meanings(r)) if r != "" else "")
-	next_b.visible = not reply_b.visible; next_b.text = "다음 ▶" if not last else "OK ▶"
+	reply_b.text = "▶  " + r
+	next_b.visible = not reply_b.visible; next_b.text = "다음" if not last else "OK"; next_b.get_meta("place_chev").call()
 
 
 func _talk_next() -> void:
@@ -1146,6 +1244,7 @@ func _process(dt: float) -> void:
 	near = _near_now()
 	near_b.visible = near != "" and not _busy()
 	tip_l.visible = not _busy()
+	for z in zoom_bs: z.visible = not (talk_p.visible or order_p.visible)
 	near_b.text = {"king": "전하께 가기 · Speak with the King", "craftsman": "석수와 이야기 · Talk", "order": "명령하기 · Give an order", "plan": "기초 설계 · Plan the foundation", "tower": "망루 설계 · Design the tower", "": ""}[near]
 	plan_p.visible = stage == "drawing" and not talk_p.visible and not order_p.visible
 	el_p.visible = stage == "elev" and not talk_p.visible and not order_p.visible
@@ -1271,8 +1370,13 @@ func _run_test() -> void:
 	await _shot("fortress_king")
 	await _finger(near_b)
 	_check(talk_p.visible and who_l.text.begins_with("왕") and not near_b.visible, "the King speaks")
-	var col0: VBoxContainer = words_box.get_child(0)
-	_check(words_box.get_child_count() >= 4 and (col0.get_child(1) as Label).text == "you (said to a subject)" and col0.get_child(1).modulate.a > 0.5, "every new word has its meaning under it")
+	var w0: Button = words_box.get_child(0).get_child(0)
+	_check(words_box.get_child_count() >= 4 and not word_card.visible, "the King's words, meanings hidden")
+	await _finger(w0)
+	_check(word_card.visible and card_l.text == "you (said to a subject)", "tap a word: its meaning shows on a card under it")
+	await _shot("fortress_word_card")
+	await _finger(w0)
+	_check(not word_card.visible, "tap it again: the card closes")
 	await _shot("fortress_king_talk")
 	for k in D.king.size() - 1: await _finger(next_b)
 	_check(reply_b.visible and not next_b.visible, "after his last line: your reply, 습니다 to the King")
@@ -1283,7 +1387,9 @@ func _run_test() -> void:
 	_check(near == "craftsman", "walk up to the stonemason")
 	await _finger(near_b); await _finger(next_b); await _finger(next_b)
 	_check(note_l.text.contains("-아라"), "he teaches the order ending, with a note")
+	await _finger(words_box.get_child(1).get_child(0))   # (the canvas shows 짧게's card open)
 	await _shot("fortress_craftsman")
+	await _finger(words_box.get_child(1).get_child(0))
 	while next_b.is_visible_in_tree(): await _finger(next_b)
 	await _finger(reply_b)
 	_check(stage == "order", "you thank him (요); next, the order")
