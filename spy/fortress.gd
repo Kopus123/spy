@@ -131,6 +131,13 @@ static func _sans() -> SystemFont:
 var who_en: Label
 var card_tip: Panel
 var note_hair: ColorRect
+var ui_root: Control
+var talk_pp: Control
+var order_pp: Control
+var menu_b: Button
+var again_b: Button
+const TALK_H := 250.0                     # the dialog box: about a third of the screen
+const ORDER_H := 290.0
 var review_go: Callable                   # (skip) what "build it" does at a review
 
 
@@ -327,16 +334,25 @@ func _panel(parent: Node, at: Vector2, sz: Vector2, a := 0.9) -> Panel:   # the 
 	if a < 0.9:
 		var st := StyleBoxFlat.new(); st.bg_color = Color(0.05, 0.04, 0.03, a); p.add_theme_stylebox_override("panel", st)
 	else:
-		var st := StyleBoxTexture.new(); st.texture = _ui("dlg_frame.jpg"); p.add_theme_stylebox_override("panel", st)
+		var st := StyleBoxTexture.new(); st.texture = _ui("dlg_frame.jpg")
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]: st.set_texture_margin(side, 40)
+		p.add_theme_stylebox_override("panel", st)
 	parent.add_child(p); return p
 
 
-func _paper(frame: Panel) -> TextureRect:   # the aged paper with its ink drawing, set into a frame
+func _paper(frame: Panel) -> Control:   # the aged paper with its ink drawing, set into a frame; cropped from the bottom, never squashed
+	var c := Control.new(); c.clip_contents = true; c.position = Vector2(14, 14); frame.add_child(c)
 	var t := TextureRect.new(); t.texture = _ui("dlg_paper.jpg"); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_SCALE
-	t.position = Vector2(14, 14); t.size = frame.size - Vector2(28, 28); frame.add_child(t)
-	var edge := Panel.new(); edge.size = t.size; edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var st := StyleBoxFlat.new(); st.draw_center = false; st.border_color = Color(0.165, 0.1, 0.055); st.set_border_width_all(2); edge.add_theme_stylebox_override("panel", st); t.add_child(edge)
-	return t
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE; t.name = "art"; c.add_child(t)
+	var edge := Panel.new(); edge.mouse_filter = Control.MOUSE_FILTER_IGNORE; edge.name = "edge"; edge.z_index = 1
+	var st := StyleBoxFlat.new(); st.draw_center = false; st.border_color = Color(0.165, 0.1, 0.055); st.set_border_width_all(2); edge.add_theme_stylebox_override("panel", st); c.add_child(edge)
+	return c
+
+
+func _fit_paper(frame: Panel, c: Control) -> void:
+	c.size = frame.size - Vector2(28, 28)
+	var t: TextureRect = c.get_node("art"); t.position = Vector2.ZERO; t.size = Vector2(c.size.x, c.size.x * 632.0 / 2464.0)
+	var e: Panel = c.get_node("edge"); e.size = c.size
 
 
 func _chevron(b: Button, tex: String, sz: Vector2) -> void:   # a brass chevron right after the label; the pair is centred together
@@ -364,11 +380,11 @@ func _tag(parent: Node, at: Vector2, size: int, col: Color) -> Label:   # a scra
 func _build_hud() -> void:
 	var layer := CanvasLayer.new(); add_child(layer)
 	var cl := Control.new(); cl.size = Vector2(1280, 720); cl.set_anchors_preset(Control.PRESET_FULL_RECT); cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var th := Theme.new(); th.default_font = F_GOWUN; cl.theme = th; layer.add_child(cl)
+	var th := Theme.new(); th.default_font = F_GOWUN; cl.theme = th; layer.add_child(cl); ui_root = cl
 	money_l = _tag(cl, Vector2(20, 14), 32, Color(0.56, 0.16, 0.12)); money_l.add_theme_font_override("font", F_SONG)
 	goal_l = _tag(cl, Vector2(20, 66), 20, Color(0.137, 0.09, 0.063)); goal_l.add_theme_font_override("font", F_SANS)
 	tip_l = _label(cl, "Drag to look around  ·  tap the ground to walk  ·  pinch or + / − to zoom", 18, Color(1, 1, 1), Vector2(24, 680))
-	var menu := _button(cl, "MENU", 22, Vector2(1150, 10), Vector2(116, 52))
+	var menu := _button(cl, "MENU", 22, Vector2(1150, 10), Vector2(116, 52)); menu_b = menu
 	menu.pressed.connect(func(): get_tree().change_scene_to_file("res://menu.tscn"))
 	for k in 2:
 		var z := _button(cl, ["+", "−"][k], 34, Vector2(1190, 250 + k * 84), Vector2(76, 76)); zoom_bs.append(z)
@@ -379,19 +395,19 @@ func _build_hud() -> void:
 	near_b = _button(cl, "", 30, Vector2(400, 560), Vector2(480, 100)); near_b.visible = false
 	near_b.pressed.connect(_on_near)
 	# talking: who, their line (hard words glossed), a teaching note, then next (or your reply)
-	talk_p = _panel(cl, Vector2(10, 362), Vector2(1260, 350)); talk_p.visible = false
-	var pp := _paper(talk_p)
-	words_box = HFlowContainer.new(); words_box.position = Vector2(48, 43); words_box.size = Vector2(1100, 160)
-	words_box.add_theme_constant_override("h_separation", 22); words_box.add_theme_constant_override("v_separation", 22); pp.add_child(words_box)
-	var hair := ColorRect.new(); hair.color = Color(0.788, 0.678, 0.502); hair.position = Vector2(48, 212); hair.size = Vector2(860, 1); pp.add_child(hair); note_hair = hair
-	var nrow := HBoxContainer.new(); nrow.position = Vector2(48, 225); nrow.add_theme_constant_override("separation", 12); pp.add_child(nrow); note_row = nrow
+	talk_p = _panel(cl, Vector2(10, 720 - TALK_H - 8), Vector2(1260, TALK_H)); talk_p.visible = false
+	var pp := _paper(talk_p); talk_pp = pp
+	words_box = HFlowContainer.new(); words_box.position = Vector2(44, 16); words_box.size = Vector2(1100, 120)
+	words_box.add_theme_constant_override("h_separation", 22); words_box.add_theme_constant_override("v_separation", 14); pp.add_child(words_box)
+	var hair := ColorRect.new(); hair.color = Color(0.788, 0.678, 0.502); hair.position = Vector2(44, 150); hair.size = Vector2(860, 1); pp.add_child(hair); note_hair = hair
+	var nrow := HBoxContainer.new(); nrow.position = Vector2(44, 162); nrow.add_theme_constant_override("separation", 12); pp.add_child(nrow); note_row = nrow
 	var seal := Panel.new(); seal.custom_minimum_size = Vector2(34, 34); var sst := StyleBoxFlat.new(); sst.bg_color = Color(0.56, 0.16, 0.12); sst.set_corner_radius_all(3)
 	sst.border_color = Color(0.95, 0.86, 0.68); sst.set_border_width_all(1); seal.add_theme_stylebox_override("panel", sst); seal.rotation = -0.09; nrow.add_child(seal)
 	var sl := _label(seal, "訓", 19, Color(0.96, 0.92, 0.82), Vector2(7, 3), 0); sl.add_theme_font_override("font", F_SONG)
 	note_l = _label(nrow, "", 21, Color(0.31, 0.2, 0.09), Vector2.ZERO, 0); note_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER; note_l.add_theme_font_override("font", F_GOWUN_B)
-	next_b = _button(pp, "다음", 36, Vector2(1010, 206), Vector2(190, 84)); next_b.pressed.connect(_talk_next)
+	next_b = _button(pp, "다음", 36, Vector2(1010, 122), Vector2(190, 84)); next_b.pressed.connect(_talk_next)
 	_chevron(next_b, "chev.png", Vector2(16, 22))
-	reply_b = _button(pp, "", 28, Vector2(48, 232), Vector2(900, 76)); reply_b.visible = false; reply_b.pressed.connect(_talk_end)
+	reply_b = _button(pp, "", 28, Vector2(44, 136), Vector2(900, 76)); reply_b.visible = false; reply_b.pressed.connect(_talk_end)
 	var plq := PanelContainer.new(); plq.position = Vector2(36, -26); var pst := StyleBoxTexture.new(); pst.texture = _ui("plaque.jpg")
 	pst.content_margin_left = 18; pst.content_margin_right = 18; pst.content_margin_top = 4; pst.content_margin_bottom = 4; plq.add_theme_stylebox_override("panel", pst); talk_p.add_child(plq)
 	var prow := HBoxContainer.new(); prow.add_theme_constant_override("separation", 10); plq.add_child(prow)
@@ -407,16 +423,16 @@ func _build_hud() -> void:
 	word_card.mouse_filter = Control.MOUSE_FILTER_IGNORE; talk_p.add_child(word_card)
 	card_l = _label(word_card, "", 22, Color(0.137, 0.09, 0.063), Vector2.ZERO, 0); card_l.add_theme_font_override("font", F_GOWUN_B)
 	# ordering: the sentence with its blank, the question, three big choices
-	order_p = _panel(cl, Vector2(10, 392), Vector2(1260, 320)); order_p.visible = false
-	var op := _paper(order_p)
-	order_frame = _label(op, "", 44, Color(0.137, 0.09, 0.063), Vector2(36, 14), 0); order_frame.add_theme_font_override("font", F_SONG)
-	order_ask = _label(op, "", 24, Color(0.31, 0.2, 0.09), Vector2(36, 80), 0)
-	order_row = HBoxContainer.new(); order_row.position = Vector2(30, 128); order_row.add_theme_constant_override("separation", 24); op.add_child(order_row)
+	order_p = _panel(cl, Vector2(10, 720 - ORDER_H - 8), Vector2(1260, ORDER_H)); order_p.visible = false
+	var op := _paper(order_p); order_pp = op
+	order_frame = _label(op, "", 40, Color(0.137, 0.09, 0.063), Vector2(36, 8), 0); order_frame.add_theme_font_override("font", F_SONG)
+	order_ask = _label(op, "", 22, Color(0.31, 0.2, 0.09), Vector2(36, 64), 0)
+	order_row = HBoxContainer.new(); order_row.position = Vector2(30, 106); order_row.add_theme_constant_override("separation", 24); op.add_child(order_row)
 	var x := _button(op, "✕", 30, Vector2(1126, 12), Vector2(84, 76)); x.pressed.connect(func(): order_p.visible = false)
 	# out of money
 	fail_p = _panel(cl, Vector2(0, 0), Vector2(1280, 720), 0.85); fail_p.visible = false
 	var fl := _label(fail_p, D.fail, 34, Color(1, 0.8, 0.7), Vector2(120, 220)); fl.size = Vector2(1040, 200); fl.autowrap_mode = TextServer.AUTOWRAP_WORD; fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; fail_l = fl
-	var again := _button(fail_p, "다시 하기 · Try again", 32, Vector2(440, 470), Vector2(400, 100)); again.pressed.connect(func(): get_tree().reload_current_scene())
+	var again := _button(fail_p, "다시 하기 · Try again", 32, Vector2(440, 470), Vector2(400, 100)); again_b = again; again.pressed.connect(func(): get_tree().reload_current_scene())
 	# planning the foundation from above: the materials, rectangle or oval, undo, done
 	plan_cost_l = _label(cl, "", 28, Color(1, 1, 1), Vector2(24, 134)); plan_cost_l.visible = false
 	plan_p = _panel(cl, Vector2(0, 600), Vector2(1280, 120)); plan_p.visible = false
@@ -444,9 +460,37 @@ func _build_hud() -> void:
 	el_done = _button(el_p, "다 됐어요 ✓\nDone", 24, Vector2(1066, 10), Vector2(200, 96)); el_done.pressed.connect(_el_done)
 	_el_marks()
 	cam = Camera3D.new(); cam.fov = 55; add_child(cam)
+	get_viewport().size_changed.connect(_layout); _layout()
 	dot = MeshInstance3D.new(); var dm := CylinderMesh.new(); dm.top_radius = 0.35; dm.bottom_radius = 0.35; dm.height = 0.04; dot.mesh = dm
 	var dmat := StandardMaterial3D.new(); dmat.albedo_color = Color(1, 0.85, 0.3); dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; dot.material_override = dmat
 	dot.visible = false; add_child(dot)
+
+
+func _layout() -> void:   # everything pinned to the real screen's edges: full-width panels at the bottom, buttons at the right
+	var r := get_viewport().get_visible_rect().size; var W := r.x; var H := r.y
+	ui_root.size = r
+	talk_p.position = Vector2(10, H - TALK_H - 8); talk_p.size = Vector2(W - 20, TALK_H); _fit_paper(talk_p, talk_pp)
+	var pw := talk_pp.size.x; var ph := talk_pp.size.y
+	words_box.size = Vector2(pw - 88, 120)
+	next_b.position = Vector2(pw - 30 - 190, ph - 26 - 84)
+	reply_b.size = Vector2(minf(900, pw - 100), 76); reply_b.position = Vector2(44, ph - 26 - 76)
+	note_hair.position.y = ph - 74; note_row.position.y = ph - 62
+	order_p.position = Vector2(10, H - ORDER_H - 8); order_p.size = Vector2(W - 20, ORDER_H); _fit_paper(order_p, order_pp)
+	order_row.position.x = (order_pp.size.x - 3 * 376 - 2 * 24) / 2.0
+	for c in order_pp.get_children():
+		if c is Button and c.text == "✕": c.position = Vector2(order_pp.size.x - 100, 10)
+	fail_p.size = r; fail_l.position = Vector2((W - 1040) / 2.0, H * 0.3); again_b.position = Vector2((W - 400) / 2.0, H * 0.65)
+	for bar in [plan_p, el_p]:
+		bar.position = Vector2(0, H - 120); bar.size = Vector2(W, 120)
+		var kids: Array = bar.get_children()
+		if not bar.has_meta("x0"): bar.set_meta("x0", true); bar.set_meta("dx", 0.0)
+		var shift: float = (W - 1280) / 2.0 - float(bar.get_meta("dx"))
+		for k in kids: k.position.x += shift
+		bar.set_meta("dx", (W - 1280) / 2.0)
+	menu_b.position = Vector2(W - 130, 10); skip_b.position = Vector2(W - 130, 72)
+	for k in zoom_bs.size(): zoom_bs[k].position = Vector2(W - 90, H * 0.35 + k * 84)
+	near_b.position = Vector2((W - 480) / 2.0, H - 160)
+	tip_l.position = Vector2(24, H - 40); def_l.position = Vector2(16, H - 154); plan_cost_l.position.y = 134
 
 
 func _busy() -> bool:
@@ -494,7 +538,7 @@ func _show_words(ko: String) -> void:   # each word in ink with a dashed underli
 	for w in ko_text.split(" ", false):
 		var g: String = D.gloss.get(_key(w), "")
 		var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 0); words_box.add_child(col)
-		var b := Button.new(); b.text = w; b.flat = true; b.add_theme_font_size_override("font_size", 40); b.add_theme_font_override("font", F_SONG)
+		var b := Button.new(); b.text = w; b.flat = true; b.add_theme_font_size_override("font_size", 36); b.add_theme_font_override("font", F_SONG)
 		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(st, Color(0.137, 0.09, 0.063))
 		for k in ["normal", "hover", "pressed", "focus"]: b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
 		col.add_child(b)
@@ -1378,6 +1422,12 @@ func _run_test() -> void:
 	await _finger(w0)
 	_check(not word_card.visible, "tap it again: the card closes")
 	await _shot("fortress_king_talk")
+	for sz in [Vector2i(2000, 932), Vector2i(1024, 768)]:   # other screens: the phone's (wide) and a tablet's (4:3)
+		get_window().size = sz; await get_tree().process_frame; await get_tree().process_frame
+		var r := get_viewport().get_visible_rect().size
+		_check(absf(talk_p.position.x + talk_p.size.x - (r.x - 10)) < 1 and absf(talk_p.position.y + talk_p.size.y - (r.y - 8)) < 1 and menu_b.position.x + menu_b.size.x <= r.x, "on a %dx%d screen the box spans the width and the buttons hug the right edge" % [sz.x, sz.y])
+		await _shot("fortress_king_talk_%dx%d" % [sz.x, sz.y])
+	get_window().size = Vector2i(1280, 720); await get_tree().process_frame; await get_tree().process_frame
 	for k in D.king.size() - 1: await _finger(next_b)
 	_check(reply_b.visible and not next_b.visible, "after his last line: your reply, 습니다 to the King")
 	await _finger(reply_b)
