@@ -45,8 +45,10 @@ var save_path := "user://hwaseong_save.json"
 var reloaded := false                      # (tester) a second copy, made only to check the save loads
 var dirty_save := false
 var reset_b: Button
+var speed_b: Button
 var save_t := 0.0
 var yard: Node3D                           # the timber yard: logs stack up here as they're carried in
+var piles: Array = []                      # {pos, logs, reserved, node}: logs stacked near the cutting, carried to the yard once it's done
 var logs_shown := 0
 var fps_l: Label
 var dirty_tex := false
@@ -391,6 +393,9 @@ func _hud() -> void:
 	menu_b = _button(cl, "MENU", 22, Vector2(116, 52)); menu_b.pressed.connect(func(): get_tree().change_scene_to_file("res://menu.tscn"))
 	map_b = _button(cl, "지도", 22, Vector2(116, 52)); map_b.pressed.connect(_toggle_map)
 	ride_b = _button(cl, "말 타기", 22, Vector2(116, 52)); ride_b.pressed.connect(_ride)
+	speed_b = _button(cl, "1×", 22, Vector2(116, 52))   # (while developing: run the site 1×, 10× or 20× as fast)
+	speed_b.pressed.connect(func():
+		Engine.time_scale = {1.0: 10.0, 10.0: 20.0}.get(Engine.time_scale, 1.0); speed_b.text = "%d×" % int(Engine.time_scale))
 	reset_b = _button(cl, "RESET", 20, Vector2(116, 52))   # (while developing: start the site over; tap twice)
 	reset_b.pressed.connect(func():
 		if reset_b.text == "RESET": reset_b.text = "SURE?"; get_tree().create_timer(3.0).timeout.connect(func(): if is_instance_valid(reset_b): reset_b.text = "RESET")
@@ -408,7 +413,7 @@ func _hud() -> void:
 func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
 	fps_l.position = Vector2(r.x - 250, 22)
-	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196)
+	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258)
 	bar.position = Vector2(0, r.y - 120); bar.size = Vector2(r.x, 120)
 	var x := (r.x - (4 * 150 + 3 * 12 + 24 + 220)) / 2.0
 	for k in ["cut", "dig", "erase"]: tool_bs[k].position = Vector2(x, 12); x += 162
@@ -418,7 +423,7 @@ func _layout() -> void:
 
 func _toggle_map() -> void:   # the whole site from above, and back; on the map you can mark ground to clear
 	map_view = not map_view; map_b.text = "돌아가기" if map_view else "지도"
-	if map_view: map_h = maxf(W, H) * STEP * 1.05; map_at = Vector2(W, H) * STEP / 2
+	if map_view: map_h = _map_top(); map_at = Vector2(W, H) * STEP / 2
 	for p in plant_mis: p[0].visibility_range_end = 0.0 if map_view else p[1]   # every tree shows on the map
 	sun.shadow_enabled = not map_view
 	map_b.add_theme_font_size_override("font_size", 18 if map_view else 22)
@@ -431,18 +436,25 @@ func _toggle_map() -> void:   # the whole site from above, and back; on the map 
 func _place_camera() -> void:
 	if cam == null or player == null: return
 	($Env as WorldEnvironment).environment.fog_enabled = not map_view   # (no haze over the map)
-	if map_view:   # straight down over map_at, map_h up
-		var top := maxf(W, H) * STEP * 1.05
+	if map_view:   # straight down over map_at, map_h up; the map sits in the space above the tool bar
+		var top := _map_top()
 		map_h = clampf(map_h, 40.0, top)
 		var half := (top - map_h) / top * Vector2(W, H) * STEP / 2   # (zoomed in, you can slide to the edges, not past them)
 		var mid := Vector2(W, H) * STEP / 2
 		map_at = Vector2(clampf(map_at.x, mid.x - half.x, mid.x + half.x), clampf(map_at.y, mid.y - half.y, mid.y + half.y))
-		cam.position = Vector3(map_at.x, map_h, map_at.y + 0.01); cam.look_at(Vector3(map_at.x, 0, map_at.y), Vector3(0, 0, -1)); return
+		var down := 60.0 * _m_per_px()   # (half the bar's height: what's at map_at shows in the middle of the open space, not behind the bar)
+		cam.position = Vector3(map_at.x, map_h, map_at.y + down + 0.01); cam.look_at(Vector3(map_at.x, 0, map_at.y + down), Vector3(0, 0, -1)); return
 	var focus := player.position + Vector3(0, 1.5, 0)
 	var off := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch)) * dist
 	cam.position = focus + off
 	cam.position.y = maxf(cam.position.y, height_at(cam.position.x, cam.position.z) + 1.0)   # never under the hill
 	cam.look_at(focus, Vector3.UP)
+
+
+func _map_top() -> float:   # zoomed all the way out: the whole site fits between the top of the screen and the bar
+	var vp := get_viewport().get_visible_rect().size
+	var mpp := maxf(H * STEP * 1.04 / (vp.y - 120.0), W * STEP * 1.04 / vp.x)
+	return mpp * vp.y / (2.0 * tan(deg_to_rad(cam.fov / 2.0)))
 
 
 func _m_per_px() -> float:   # on the map: how many metres one screen pixel covers
@@ -543,7 +555,10 @@ func _process(dt: float) -> void:
 	if save_t > 5.0:   # every few seconds, if anything changed
 		save_t = 0.0
 		if dirty_save: save_game()
-	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d" % [_n(money), _n(rice), timber]
+	var waiting := 0
+	for p in piles: waiting += int(p.logs)
+	for w in workers: waiting += int(w.get("logs", 0))
+	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d" % [_n(money), _n(rice), timber] + ("  (+%d to haul)" % (waiting * int(S.timber_per_pine)) if waiting > 0 else "")
 	ground_l.text = "%s · %s" % [GROUND[k][0], GROUND[k][1]]
 
 
@@ -675,8 +690,10 @@ func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you 
 	elif v.get("right", false) or v.get("kind", "") == "burn":
 		money -= cost
 		lines.append({"who": F, "ko": S.yes})
-		for i in painted.keys():
-			if painted[i] == kind: queued[i] = {"kind": kind, "burn": v.get("kind", "") == "burn"}; painted.erase(i)
+		var ordered: Array = painted.keys().filter(func(i): return painted[i] == kind)
+		if kind == "cut" and v.get("kind", "") != "burn" and ordered.any(func(i): return pine_at.has(i)):
+			_new_pile(_pile_spot(ordered.filter(func(i): return pine_at.has(i))))
+		for i in ordered: queued[i] = {"kind": kind, "burn": v.get("kind", "") == "burn"}; painted.erase(i)
 		for w in workers:
 			if w.state == "idle": w.state = "pick"
 		if v.get("kind", "") == "burn": told["burn_pending"] = true
@@ -739,11 +756,23 @@ func _crew() -> void:   # eight workers and their foreman at the camp, east of t
 		workers.append({"node": n, "state": "idle", "cells": [], "t": 0.0, "home": n.position})
 
 
-func _work(w: Dictionary, dt: float) -> void:   # pick the nearest ordered ground, go there, work a patch (up to 3 × 3 cells), next
+func _walk(w: Dictionary, goal: Vector3, dt: float) -> bool:   # a step towards goal; true once there
+	var n: Node3D = w.node
+	var to := goal - n.position; to.y = 0
+	if to.length() < 0.5: return true
+	n.position += to.normalized() * minf(to.length(), 12.0 * dt); n.rotation.y = atan2(to.x, to.z)
+	n.position.y = height_at(n.position.x, n.position.z) + absf(sin(Time.get_ticks_msec() * 0.012 + n.get_instance_id())) * 0.06
+	return false
+
+
+func _work(w: Dictionary, dt: float) -> void:   # the crew: work the nearest ordered patch; logs go on the pile at the foot of the work, and to the yard once the cutting's done
 	var n: Node3D = w.node
 	match w.state:
 		"pick":
-			if queued.is_empty(): w.state = "home"; return
+			if queued.is_empty():   # nothing left to cut or dig: carry what's piled up to the yard, then home
+				var p := _pile_to_fetch(n.position)
+				if p.is_empty(): w.state = "home"; return
+				var take := mini(3, int(p.logs) - int(p.reserved)); p.reserved += take; w.fetch = take; w.pile = p; w.state = "fetch"; return
 			var best := -1; var bd := INF
 			for i in queued:
 				if queued[i].get("taken", false): continue
@@ -757,22 +786,11 @@ func _work(w: Dictionary, dt: float) -> void:   # pick the nearest ordered groun
 					if queued.has(i) and not queued[i].get("taken", false) and queued[i].kind == queued[best].kind and absi((i % W) - (best % W)) <= 1:
 						queued[i].taken = true; w.cells.append(i)
 			w.state = "go"
-		"go", "home":
-			var goal: Vector3 = w.home if w.state == "home" else Vector3((w.cells[0] % W) * STEP + STEP / 2, 0, (w.cells[0] / W) * STEP + STEP / 2)
-			if w.state == "go" and w.get("logs", 0) > 0: goal = yard.position + Vector3(randf_range(-2, 2), 0, 2.6)   # (carrying logs: to the yard)
-			var to := goal - n.position; to.y = 0
-			if to.length() < 0.5 and w.state == "go" and w.get("logs", 0) > 0:   # logs set down in the yard: now they're timber
-				_deliver(int(w.logs)); w.logs = 0; n.get_node("jige").visible = false; w.state = "pick"; return
-			if to.length() < 0.5:
-				if w.state == "home": w.state = "idle"
-				else:
-					w.state = "work"; w.t = 0.9 if queued[w.cells[0]].kind == "cut" else 1.3
-					var cut: bool = queued[w.cells[0]].kind == "cut"
-					n.get_node("tool/axe").visible = cut; n.get_node("tool/spade").visible = not cut
-				return
-			n.position += to.normalized() * minf(to.length(), 12.0 * dt); n.rotation.y = atan2(to.x, to.z)
-			n.position.y = height_at(n.position.x, n.position.z) + absf(sin(Time.get_ticks_msec() * 0.012 + n.get_instance_id())) * 0.06
-			if w.state == "home" and not queued.is_empty(): w.state = "pick"
+		"go":
+			if _walk(w, Vector3((w.cells[0] % W) * STEP + STEP / 2, 0, (w.cells[0] / W) * STEP + STEP / 2), dt):
+				w.state = "work"; w.t = 0.9 if queued[w.cells[0]].kind == "cut" else 1.3
+				var cut_job: bool = queued[w.cells[0]].kind == "cut"
+				n.get_node("tool/axe").visible = cut_job; n.get_node("tool/spade").visible = not cut_job
 		"work":
 			w.t -= dt
 			var tl: Node3D = n.get_node("tool"); tl.rotation.x = sin(w.t * 14.0) * 0.8   # chopping / digging
@@ -783,8 +801,82 @@ func _work(w: Dictionary, dt: float) -> void:   # pick the nearest ordered groun
 					if pine_at.has(i) and queued.has(i) and not queued[i].burn: logs += 1
 					_apply(i)
 				w.cells = []; w.state = "pick"
-				if logs > 0:   # the trunks go on the 지게 and off to the yard
-					w.logs = logs; n.get_node("jige").visible = true; w.state = "go"; w.cells = [0]
+				if logs > 0:   # the trunks go on the 지게, a short walk down to this job's pile
+					w.logs = logs; n.get_node("jige").visible = true; w.pile = _nearest_pile(n.position); w.state = "stack"
+		"stack":
+			var p: Dictionary = w.pile
+			if _walk(w, p.pos + Vector3(randf_range(-1, 1), 0, 1.6), dt):
+				p.logs += int(w.logs); w.logs = 0; n.get_node("jige").visible = false; _show_pile(p); dirty_save = true; w.state = "pick"
+		"fetch":   # to a pile, load up
+			var p: Dictionary = w.pile
+			if _walk(w, p.pos + Vector3(randf_range(-1, 1), 0, 1.6), dt):
+				p.logs -= int(w.fetch); p.reserved -= int(w.fetch); w.logs = w.fetch; w.fetch = 0; n.get_node("jige").visible = true; _show_pile(p); w.state = "haul"
+		"haul":   # loaded: to the yard
+			if _walk(w, yard.position + Vector3(randf_range(-2, 2), 0, 2.6), dt):
+				_deliver(int(w.logs)); w.logs = 0; n.get_node("jige").visible = false; w.state = "pick"
+				_drop_empty_piles()
+		"home":
+			if not queued.is_empty() or not _pile_to_fetch(n.position).is_empty(): w.state = "pick"; return
+			if _walk(w, w.home, dt): w.state = "idle"
+
+
+func _pile_spot(cells: Array) -> Vector3:   # where this job's logs get stacked: from the ordered tree nearest the yard, walk towards the yard until off the rock and clear of the work (the foot of the hill)
+	var best: int = cells[0]; var bd := INF
+	for i in cells:
+		var d := Vector2((i % W) * STEP, (i / W) * STEP).distance_to(Vector2(yard.position.x, yard.position.z))
+		if d < bd: bd = d; best = i
+	var p := Vector3((best % W) * STEP + 1, 0, (best / W) * STEP + 1)
+	var dir := (yard.position - p); dir.y = 0; dir = dir.normalized()
+	var at := p
+	for k in 40:   # up to 80 m
+		at = p + dir * (k * 2.0)
+		var i := int(at.z / STEP) * W + int(at.x / STEP)
+		var flat := absf(height_at(at.x + 2, at.z) - height_at(at.x - 2, at.z)) + absf(height_at(at.x, at.z + 2) - height_at(at.x, at.z - 2)) < 1.2
+		if k > 2 and kind_of(i) in ["f", "b"] and not has_plants(i) and not painted.has(i) and not queued.has(i) and flat: break
+	at.y = height_at(at.x, at.z)
+	return at
+
+
+func _nearest_pile(at: Vector3) -> Dictionary:
+	var best: Dictionary = {}; var bd := INF
+	for p in piles:
+		var d: float = at.distance_to(p.pos)
+		if d < bd: bd = d; best = p
+	return best
+
+
+func _pile_to_fetch(at: Vector3) -> Dictionary:   # the nearest pile with logs nobody's come for yet
+	var best: Dictionary = {}; var bd := INF
+	for p in piles:
+		if int(p.logs) - int(p.reserved) <= 0: continue
+		var d: float = at.distance_to(p.pos)
+		if d < bd: bd = d; best = p
+	return best
+
+
+func _new_pile(at: Vector3) -> Dictionary:
+	for p in piles:   # (a job right next to an old pile adds to it)
+		if p.pos.distance_to(at) < 12.0: return p
+	var node := Node3D.new(); node.position = at; add_child(node)
+	var p := {"pos": at, "logs": 0, "reserved": 0, "node": node}
+	piles.append(p); return p
+
+
+func _show_pile(p: Dictionary) -> void:   # a log for each load, in a little stack
+	var node: Node3D = p.node
+	for c in node.get_children(): c.queue_free()
+	var logm: Material = mats.log
+	for k in mini(int(p.logs), 40):
+		var lg := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.14; cy.bottom_radius = 0.14; cy.height = 2.2; cy.radial_segments = 6
+		lg.mesh = cy; lg.material_override = logm; lg.rotation.z = PI / 2
+		var layer := k / 5
+		lg.position = Vector3(0, 0.14 + layer * 0.26, -0.6 + (k % 5) * 0.3 + (layer % 2) * 0.15); node.add_child(lg)
+
+
+func _drop_empty_piles() -> void:
+	for p in piles.duplicate():
+		if int(p.logs) <= 0 and int(p.reserved) <= 0 and not workers.any(func(w): return w.get("pile", {}) == p and w.state in ["stack", "fetch"]):
+			p.node.queue_free(); piles.erase(p)
 
 
 func _sink(i: int) -> void:   # a dug cell: its four corners go down (a trench wall slopes into the cell next to it)
@@ -858,10 +950,15 @@ func save_game() -> void:
 	for i in changed: ch[str(i)] = changed[i]
 	var pt := {}
 	for i in painted: pt[str(i)] = painted[i]
-	var carrying := 0   # (logs still on someone's back count as delivered)
-	for w in workers: carrying += int(w.get("logs", 0))
+	var carrying := 0   # (logs on someone's back go back on the pile they were nearest)
+	var ps: Array = []
+	for p in piles: ps.append({"x": p.pos.x, "z": p.pos.z, "logs": int(p.logs)})
+	for w in workers:
+		if int(w.get("logs", 0)) > 0:
+			if ps.is_empty(): carrying += int(w.logs)
+			else: ps[0].logs += int(w.logs)
 	var d := {"money": money, "rice": rice, "timber": timber + carrying * int(S.timber_per_pine), "changed": ch, "cut": cut.keys(), "queued": q, "painted": pt,
-		"told": told.keys().filter(func(k): return k != "burn_pending"), "player": [player.position.x, player.position.z], "horse": [horse.position.x, horse.position.z], "riding": riding}
+		"piles": ps, "told": told.keys().filter(func(k): return k != "burn_pending"), "player": [player.position.x, player.position.z], "horse": [horse.position.x, horse.position.z], "riding": riding}
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(d))
 
@@ -882,9 +979,11 @@ func _restore(sv: Dictionary) -> void:   # after the land and plants are built: 
 		var p := Vector3(sv.player[0], 0, sv.player[1]); p.y = height_at(p.x, p.z); player.position = p; target = p
 		var h := Vector3(sv.horse[0], 0, sv.horse[1]); h.y = height_at(h.x, h.z); horse.position = h
 		if sv.get("riding", false): _mount()
+	for pd in sv.get("piles", []):
+		var p := _new_pile(Vector3(pd.x, height_at(pd.x, pd.z), pd.z)); p.logs += int(pd.logs); _show_pile(p)
 	_stack_logs(); _redraw_paint()
 	for w in workers:
-		if not queued.is_empty(): w.state = "pick"
+		if not queued.is_empty() or not piles.is_empty(): w.state = "pick"
 
 
 func _notification(what: int) -> void:   # leaving: to the menu, the app sent to the background, or closed
@@ -893,6 +992,7 @@ func _notification(what: int) -> void:   # leaving: to the menu, the app sent to
 
 
 func _exit_tree() -> void:   # off to the menu
+	Engine.time_scale = 1.0   # (the speed-up is only for the site)
 	if player != null and not reloaded: save_game()
 
 
@@ -966,9 +1066,11 @@ func _run_test() -> void:
 	_toggle_map(); box.skip(); await get_tree().process_frame
 	await _shot("hwaseong_map")
 	_check(map_view and cam.position.y > 400, "지도: the whole site from above")
-	var mid := get_viewport().get_visible_rect().size / 2
-	var g: Variant = ground_hit(mid)
+	var vp := get_viewport().get_visible_rect().size
+	var g: Variant = ground_hit(Vector2(vp.x / 2, (vp.y - 120) / 2))
 	_check(g != null and absf(g.x - W * STEP / 2) < 30 and absf(g.z - H * STEP / 2) < 30, "tap the map: it finds the ground under your finger")
+	var lo := cam.unproject_position(Vector3(W * STEP / 2, 0, (H - 1) * STEP)); var hi := cam.unproject_position(Vector3(W * STEP / 2, 0, 0))
+	_check(lo.y < vp.y - 120 and hi.y > 0, "the whole map shows above the tool bar (bottom edge at %d px, bar at %d)" % [lo.y, vp.y - 120])
 	_toggle_map()
 	# mud slows you
 	var m := _find("m", player.position); var f := _find("f", player.position)
@@ -1085,21 +1187,36 @@ func _run_test() -> void:
 	var pp := Vector3((pi % W) * STEP + 1, 0, (pi / W) * STEP + 1); pp.y = height_at(pp.x, pp.z)
 	await _finger(tool_bs.cut)
 	_paint_at(cam.unproject_position(pp)); _paint_at(cam.unproject_position(pp + Vector3(4, 0, 0)))
-	var pines := painted.keys().filter(func(i): return pine_at.has(i)).size()
+	var pine_cells: Array = painted.keys().filter(func(i): return pine_at.has(i))
+	var pines := pine_cells.size()
 	await _finger(order_b)
 	_check(box.ko_text.begins_with("나무를"), "on the hill it's 나무를 ___ (the trees)")
 	await _finger(box.choice("베다")); await get_tree().process_frame; await _finger(box.choice("베어라"))
 	while box.visible: await _finger(box.next_b)
-	var saw_jige := false
-	for k in 9000:
-		if queued.is_empty() and workers.all(func(w): return w.get("logs", 0) == 0): break
+	var near_cut := INF
+	if not piles.is_empty():
+		for i in pine_cells: near_cut = minf(near_cut, piles[0].pos.distance_to(Vector3((i % W) * STEP, piles[0].pos.y, (i / W) * STEP)))
+	_check(piles.size() == 1 and near_cut < piles[0].pos.distance_to(yard.position) and kind_of(int(piles[0].pos.z / STEP) * W + int(piles[0].pos.x / STEP)) != "r",
+		"the logs will be stacked at the foot of the hill (%.0f m from the nearest felled tree, %.0f m from the yard)" % [near_cut, piles[0].pos.distance_to(yard.position)] if not piles.is_empty() else "a pile near the cutting")
+	var saw_jige := false; var most := 0; var hauled_during := false
+	for k in 12000:
+		if queued.is_empty() and piles.is_empty() and workers.all(func(w): return w.get("logs", 0) == 0): break
+		if not piles.is_empty(): most = maxi(most, int(piles[0].logs))
+		if not queued.is_empty() and workers.any(func(w): return w.state == "haul"): hauled_during = true
 		_process(1.0 / 30.0)
 		if workers.any(func(w): return w.node.get_node("jige").visible): saw_jige = true
-		if k == 150:
-			player.position = yard.position + Vector3(8, 0, 8); target = player.position; yaw = 0.8; pitch = -0.35; dist = 16.0
+		if not piles.is_empty() and int(piles[0].logs) >= 12 and not told.has("_shot"):
+			told["_shot"] = true
+			player.position = piles[0].pos + Vector3(6, 0, 9); target = player.position; yaw = 0.8; pitch = -0.35; dist = 16.0
 			_toggle_map(); await get_tree().process_frame; await _shot("hwaseong_haul"); _toggle_map()
-	_check(saw_jige and logs_shown > 0, "the logs go on 지게 (A-frames) to the timber yard and stack up (%d logs)" % logs_shown)
+	_check(saw_jige and most > 0 and not hauled_during, "logs go on 지게 to the pile while they chop (%d at most); nobody crosses the map until the cutting's done" % most)
+	told.erase("_shot")
+	_check(logs_shown > 0 and piles.is_empty(), "then they carry the pile to the timber yard (%d logs there)" % logs_shown)
 	_check(pines > 0 and timber == pines * int(S.timber_per_pine) and not pine_at.has(pi), "the pines come down: %d timber" % timber)
+	await _finger(speed_b)
+	_check(Engine.time_scale == 10.0 and speed_b.text == "10×", "the speed button: 10×")
+	await _finger(speed_b); await _finger(speed_b)
+	_check(Engine.time_scale == 1.0 and speed_b.text == "1×", "then 20×, then back to 1×")
 	# saving: leave and come back, it's all still there
 	save_game()
 	var copy: Node3D = load("res://hwaseong.tscn").instantiate(); copy.reloaded = true; get_tree().root.add_child(copy)
