@@ -13,8 +13,8 @@ var changed := {}                          # cell index → its ground now (clea
 var ground_img: Image                      # the land's colours, a pixel a cell: updated as the ground changes
 var ground_tex: ImageTexture
 var gnoise := FastNoiseLite.new()
-var bush_at := {}                          # cell index → [instance] in the bush multimesh
-var pine_at := {}                          # cell index → [instance] in the pine (cone + trunk) multimeshes
+var bush_at := {}                          # cell index → [patch, instance] in that patch's bush multimesh
+var pine_at := {}                          # cell index → [patch, instance] in its pine (cone + trunk) multimeshes
 var mm := {}                               # "bush", "cone", "trunk" → MultiMesh
 var painted := {}                          # cell index → "cut" / "dig": marked on the map, not yet ordered
 var paint_mm: MultiMesh
@@ -35,7 +35,9 @@ var box: TalkBox
 const CAMP := Vector2(0.62, 0.52)          # the work camp, as a fraction of the site (east of the stream)
 var painting := false
 var dirty_tex := false
-const CH := 16                              # cells per side of a land piece
+var paint_dirty := false
+const CH := 32                              # cells per side of a land piece
+const VC := 32                              # cells per side of a patch of plants
 const TRENCH := 1.0                         # how deep the foundation trench goes (game metres; 4 m real)
 var chunks := {}                            # Vector2i → MeshInstance3D
 var dirty_chunks := {}
@@ -105,7 +107,7 @@ func _sky() -> void:
 	e.fog_enabled = true; e.fog_light_color = Color(0.75, 0.8, 0.85); e.fog_density = 0.0005
 	env.environment = e; add_child(env); env.name = "Env"
 	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-48, -35, 0); sun.light_energy = 1.2; sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 120.0; add_child(sun)
+	sun.directional_shadow_max_distance = 70.0; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; add_child(sun)   # (shadows only near you: the phone)
 
 
 func kind_at(x: float, z: float) -> String:   # the ground at a point (f, m, r, b, d)
@@ -172,7 +174,7 @@ func _chunk(cx: int, cz: int) -> void:   # one piece: its vertices, normals from
 			st.add_index(i + 1); st.add_index(i + nc + 1); st.add_index(i + nc)
 	var key := Vector2i(cx, cz)
 	if not chunks.has(key):
-		var mi := MeshInstance3D.new(); mi.material_override = land_mat; mi.name = "Land"; add_child(mi); chunks[key] = mi
+		var mi := MeshInstance3D.new(); mi.material_override = land_mat; mi.name = "Land"; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); chunks[key] = mi
 	chunks[key].mesh = st.commit()
 
 
@@ -197,48 +199,57 @@ func _stream() -> void:   # 수원천: a ribbon of water down its bed
 		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = wm; mi.name = "Stream"; add_child(mi)
 
 
-func _multi(mesh: Mesh, mat: Material, xf: Array) -> MultiMesh:
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = xf.size()
-	for i in xf.size(): mm.set_instance_transform(i, xf[i])
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; add_child(mi)
-	return mm
+func _multi(mesh: Mesh, mat: Material, xf: Array, far: float, shadow: bool) -> MultiMesh:   # one patch of one kind of plant; not drawn past far
+	var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.mesh = mesh; m.instance_count = xf.size()
+	for i in xf.size(): m.set_instance_transform(i, xf[i])
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = m; mi.material_override = mat; mi.visibility_range_end = far; mi.visibility_range_end_margin = 10.0
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return m
 
 
-func _plants() -> void:   # bushes on the brush, pines on the hill, boulders on the rock, puddles in the mud
+func _plants() -> void:   # bushes on the brush, pines on the hill, boulders on the rock, puddles in the mud; in 32-cell patches, so far ones aren't drawn
 	var rng := RandomNumberGenerator.new(); rng.seed = 1794
-	var bush: Array = []; var pine: Array = []; var rock: Array = []; var pud: Array = []
+	var groups := {}   # patch → {bush, pine, rock, pud: [transforms]}
 	for r in H:
 		for c in W:
 			var k: String = D.ground[r][c]
 			var x := c * STEP + rng.randf_range(-0.8, 0.8); var z := r * STEP + rng.randf_range(-0.8, 0.8); var y := height_at(x, z)
 			var roll := rng.randf()
+			var g := Vector2i(c / VC, r / VC)
+			if not groups.has(g): groups[g] = {"bush": [], "pine": [], "rock": [], "pud": []}
+			var G: Dictionary = groups[g]
 			if k == "b" and roll < 0.35:
 				var s := rng.randf_range(0.7, 1.4)
-				bush_at[r * W + c] = bush.size()
-				bush.append(Transform3D(Basis.from_scale(Vector3(s, s * 0.7, s)), Vector3(x, y + 0.3 * s, z)))
+				bush_at[r * W + c] = [g, G.bush.size()]
+				G.bush.append(Transform3D(Basis.from_scale(Vector3(s, s * 0.7, s)), Vector3(x, y + 0.3 * s, z)))
 			elif k == "r" and roll < 0.06:
 				var s := rng.randf_range(0.5, 1.3)
-				rock.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.3, s * 0.7, s)), Vector3(x, y + 0.2 * s, z)))
+				G.rock.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.3, s * 0.7, s)), Vector3(x, y + 0.2 * s, z)))
 			elif k == "r" and roll < 0.14 and y > 8.0:
 				var s := rng.randf_range(0.8, 1.3)
-				pine_at[r * W + c] = pine.size()
-				pine.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(x, y, z)))
+				pine_at[r * W + c] = [g, G.pine.size()]
+				G.pine.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(x, y, z)))
 			elif k == "m" and roll < 0.025:
 				var s := rng.randf_range(0.4, 0.9)
-				pud.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.5, 1, s)), Vector3(x, y + 0.04, z)))
-	var sph := SphereMesh.new(); sph.radius = 0.6; sph.height = 1.2; sph.radial_segments = 8; sph.rings = 4
-	mm.bush = _multi(sph, _mat("bush", Color(0.2, 0.32, 0.14)), bush)
-	var bx := SphereMesh.new(); bx.radius = 0.5; bx.height = 0.8; bx.radial_segments = 6; bx.rings = 3
-	_multi(bx, _mat("boulder", Color(0.55, 0.54, 0.5)), rock)
-	var cone := CylinderMesh.new(); cone.top_radius = 0.0; cone.bottom_radius = 1.1; cone.height = 3.6; cone.radial_segments = 7
-	var tr: Array = []; var trunk: Array = []
-	for t in pine: tr.append(Transform3D(t.basis, t.origin + Vector3(0, 2.6, 0))); trunk.append(Transform3D(t.basis, t.origin + Vector3(0, 0.5, 0)))
-	mm.cone = _multi(cone, _mat("pine", Color(0.13, 0.27, 0.16)), tr)
-	var tk := CylinderMesh.new(); tk.top_radius = 0.12; tk.bottom_radius = 0.16; tk.height = 1.0; tk.radial_segments = 5
-	mm.trunk = _multi(tk, _mat("trunk", Color(0.4, 0.26, 0.16)), trunk)
-	var disc := CylinderMesh.new(); disc.top_radius = 0.7; disc.bottom_radius = 0.7; disc.height = 0.02; disc.radial_segments = 10
-	var pm := _mat("puddle", Color(0.3, 0.36, 0.38), 0.1); pm.metallic = 0.2
-	_multi(disc, pm, pud)
+				G.pud.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.5, 1, s)), Vector3(x, y + 0.04, z)))
+	var sph := SphereMesh.new(); sph.radius = 0.6; sph.height = 1.2; sph.radial_segments = 6; sph.rings = 3
+	var bx := SphereMesh.new(); bx.radius = 0.5; bx.height = 0.8; bx.radial_segments = 5; bx.rings = 2
+	var cone := CylinderMesh.new(); cone.top_radius = 0.0; cone.bottom_radius = 1.1; cone.height = 3.6; cone.radial_segments = 6; cone.cap_top = false
+	var tk := CylinderMesh.new(); tk.top_radius = 0.12; tk.bottom_radius = 0.16; tk.height = 1.0; tk.radial_segments = 4; tk.cap_top = false; tk.cap_bottom = false
+	var disc := CylinderMesh.new(); disc.top_radius = 0.7; disc.bottom_radius = 0.7; disc.height = 0.02; disc.radial_segments = 8
+	var bm := _mat("bush", Color(0.2, 0.32, 0.14)); var rm := _mat("boulder", Color(0.55, 0.54, 0.5)); var pmat := _mat("pine", Color(0.13, 0.27, 0.16))
+	var tm := _mat("trunk", Color(0.4, 0.26, 0.16)); var pm := _mat("puddle", Color(0.3, 0.36, 0.38), 0.1); pm.metallic = 0.2
+	for g in groups:
+		var G: Dictionary = groups[g]
+		if not G.bush.is_empty(): mm["bush%s" % g] = _multi(sph, bm, G.bush, 140.0, true)
+		if not G.rock.is_empty(): _multi(bx, rm, G.rock, 90.0, false)
+		if not G.pine.is_empty():
+			var tr: Array = []; var trunk: Array = []
+			for t in G.pine: tr.append(Transform3D(t.basis, t.origin + Vector3(0, 2.6, 0))); trunk.append(Transform3D(t.basis, t.origin + Vector3(0, 0.5, 0)))
+			mm["cone%s" % g] = _multi(cone, pmat, tr, 400.0, true)   # (the hill's pines show from anywhere)
+			mm["trunk%s" % g] = _multi(tk, tm, trunk, 90.0, false)
+		if not G.pud.is_empty(): _multi(disc, pm, G.pud, 70.0, false)
 
 
 # ---------------------------------------------------------------- you (the official: black gat, lacquer mask; no faces)
@@ -456,6 +467,7 @@ func _process(dt: float) -> void:
 	rider.position.y = (1.3 + absf(sin(gait)) * 0.08) if riding else 0.0
 	for w in workers: _work(w, dt)
 	if dirty_tex: ground_tex.update(ground_img); dirty_tex = false
+	if paint_dirty: paint_dirty = false; _redraw_paint()
 	for ck in dirty_chunks: _chunk(ck.x, ck.y)
 	dirty_chunks.clear()
 	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d" % [_n(money), _n(rice), timber]
@@ -539,7 +551,7 @@ func _paint_at(at: Vector2) -> void:   # a round brush about 20 m across (cut: o
 	if refused and not told.has("need_cut"):
 		told.need_cut = true; painting = false
 		box.say([{"who": "십장 · the foreman", "ko": S.need_cut}], "", S.gloss, Callable())
-	_redraw_paint()
+	paint_dirty = true   # (redrawn once a frame, not on every finger move)
 
 
 func _redraw_paint() -> void:   # marked cells tinted on the ground: amber to cut, blue to dig, faint once ordered
@@ -654,9 +666,10 @@ func _apply(i: int) -> void:   # one cell done
 	var j: Dictionary = queued[i]; queued.erase(i)
 	if j.kind == "cut":
 		var gone := Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0))
-		if bush_at.has(i): mm.bush.set_instance_transform(bush_at[i], gone); bush_at.erase(i)
+		if bush_at.has(i): mm["bush%s" % bush_at[i][0]].set_instance_transform(bush_at[i][1], gone); bush_at.erase(i)
 		if pine_at.has(i):
-			mm.cone.set_instance_transform(pine_at[i], gone); mm.trunk.set_instance_transform(pine_at[i], gone); pine_at.erase(i)
+			var p: Array = pine_at[i]
+			mm["cone%s" % p[0]].set_instance_transform(p[1], gone); mm["trunk%s" % p[0]].set_instance_transform(p[1], gone); pine_at.erase(i)
 			if not j.burn: timber += int(S.timber_per_pine)
 		if kind_of(i) == "b": changed[i] = "f"
 	else:
@@ -714,6 +727,12 @@ func _run_test() -> void:
 	get_window().position = Vector2i(-3000, 60)
 	await get_tree().process_frame
 	print("== hwaseong")
+	for v in ["start", "map"]:
+		if v == "map": _toggle_map()
+		for k in 5: await get_tree().process_frame
+		print("  perf %s: draw calls %d, objects %d, primitives %d, fps %d" % [v, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Engine.get_frames_per_second()])
+		if v == "map": _toggle_map(); told.erase("intro")
+	box.skip()   # (the foreman's hello: heard properly later)
 	_check(W * H == D.heights.size() and W * STEP > 400 and H * STEP > 400, "the site: %d × %d m, a quarter of real size" % [W * STEP, H * STEP])
 	var hill := Vector2(D.hill[0], D.hill[1])
 	var inside: Array = []   # the stream's points on the site
@@ -733,7 +752,7 @@ func _run_test() -> void:
 		for ch in row: counts[ch] += 1
 	_check(counts.values().all(func(v): return v > 500), "four kinds of ground: %s" % str(counts))
 	await _shot("hwaseong_start")
-	_toggle_map(); await get_tree().process_frame
+	_toggle_map(); box.skip(); await get_tree().process_frame
 	await _shot("hwaseong_map")
 	_check(map_view and cam.position.y > 400, "지도: the whole site from above")
 	var mid := get_viewport().get_visible_rect().size / 2
@@ -781,6 +800,7 @@ func _run_test() -> void:
 	_ride()
 	_check(not riding and rider.position.y == 0.0 and player.position.distance_to(horse.position) > 0.8 and ride_b.text == "말 타기", "내리기: you get off beside him; he stays")
 	# site prep: paint on the map, order the crew in Korean
+	told.erase("intro")   # (the earlier map looks skipped his hello)
 	_check(workers.size() == 8 and foreman != null and money == S.money and res_l.text.contains("870,000"), "the crew waits at the camp; 870,000냥, 1,500 sacks of rice, no timber")
 	await _finger(map_b)
 	_check(map_view and bar.visible and box.visible and box.ko_text.begins_with("나리"), "지도: the foreman says paint where to clear; the cut / dig / erase bar")
@@ -838,7 +858,7 @@ func _run_test() -> void:
 		_process(1.0 / 30.0)
 	_check(queued.is_empty() and kind_of(bi) == "d" and GROUND["d"][0] == "파낸 땅", "파라: they dig the trench")
 	var cx := (bi % W) * STEP + STEP / 2; var cz := (bi / W) * STEP + STEP / 2
-	_check(float(D.heights[bi]) / 10.0 - hts[bi] > TRENCH - 0.01 and chunks.size() > 100, "and the ground really goes down: a %.1f m trench" % TRENCH)
+	_check(float(D.heights[bi]) / 10.0 - hts[bi] > TRENCH - 0.01 and chunks.size() > 30, "and the ground really goes down: a %.1f m trench" % TRENCH)
 	if box.visible: box.skip()
 	_toggle_map(); player.position = Vector3(cx + 14, 0, cz + 12); player.position.y = height_at(player.position.x, player.position.z); target = player.position
 	yaw = 0.85; pitch = -0.28; dist = 18.0; _place_camera(); _process(0.01)
