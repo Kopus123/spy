@@ -6,7 +6,35 @@ extends Node3D
 
 const Lines = preload("res://lines.gd")
 var D: Dictionary = Lines.data("hwaseong")
-const GROUND := {"f": ["단단한 땅", "firm ground", 1.0], "m": ["진흙", "mud: soft, it sinks walls", 0.45], "r": ["바위", "rock: the hill", 0.7], "b": ["덤불", "brush: needs clearing", 0.6]}
+var S: Dictionary = Lines.data("site")          # site prep: the foreman, orders, costs
+const TalkBox = preload("res://talk_box.gd")
+const GROUND := {"f": ["단단한 땅", "firm ground", 1.0], "m": ["진흙", "mud: soft, it sinks walls", 0.45], "r": ["바위", "rock: the hill", 0.7], "b": ["덤불", "brush: needs clearing", 0.6], "d": ["파낸 땅", "dug: the foundation trench", 0.5]}
+var changed := {}                          # cell index → its ground now (cleared brush is firm; dug is d)
+var ground_img: Image                      # the land's colours, a pixel a cell: updated as the ground changes
+var ground_tex: ImageTexture
+var gnoise := FastNoiseLite.new()
+var bush_at := {}                          # cell index → [instance] in the bush multimesh
+var pine_at := {}                          # cell index → [instance] in the pine (cone + trunk) multimeshes
+var mm := {}                               # "bush", "cone", "trunk" → MultiMesh
+var painted := {}                          # cell index → "cut" / "dig": marked on the map, not yet ordered
+var paint_mm: MultiMesh
+var queued := {}                           # cell index → {kind, burn}: ordered, waiting for a worker
+var tool := ""                             # "", "cut", "dig", "erase"
+var tool_bs := {}
+var order_b: Button
+var cost_l: Label
+var bar: Control
+var res_l: Label
+var money := 0
+var rice := 0
+var timber := 0
+var told := {}
+var workers: Array = []                    # {node, state: idle / go / work / home, cells, at, t}
+var foreman: Node3D
+var box: TalkBox
+const CAMP := Vector2(0.62, 0.52)          # the work camp, as a fraction of the site (east of the stream)
+var painting := false
+var dirty_tex := false
 var test := false
 var W := 0
 var H := 0
@@ -52,6 +80,8 @@ func _ready() -> void:
 	_plants()
 	_player()
 	_hud()
+	money = S.money; rice = S.rice
+	_crew()
 	_place_camera()
 	if test: _run_test()
 
@@ -73,9 +103,24 @@ func _sky() -> void:
 	sun.directional_shadow_max_distance = 120.0; add_child(sun)
 
 
-func kind_at(x: float, z: float) -> String:   # the ground at a point (f, m, r, b)
+func kind_at(x: float, z: float) -> String:   # the ground at a point (f, m, r, b, d)
 	var c := clampi(int(x / STEP), 0, W - 1); var r := clampi(int(z / STEP), 0, H - 1)
-	return D.ground[r][c]
+	return kind_of(r * W + c)
+
+
+func kind_of(i: int) -> String:
+	return changed[i] if changed.has(i) else String(D.ground[i / W][i % W])
+
+
+func _cell_color(i: int) -> Color:
+	var n := gnoise.get_noise_2d(i % W, i / W) * 0.5 + 0.5
+	if kind_of(i) == "d": return Color(0.2, 0.14, 0.09).lerp(Color(0.26, 0.18, 0.11), n)
+	if D.ground[i / W][i % W] == "b" and kind_of(i) == "f": return Color(0.5, 0.44, 0.28).lerp(Color(0.44, 0.4, 0.26), n)   # (cleared: bare, a little darker)
+	return _ground_color(kind_of(i), n)
+
+
+func _recolor(i: int) -> void:
+	ground_img.set_pixel(i % W, i / W, _cell_color(i))
 
 
 func height_at(x: float, z: float) -> float:   # bilinear between the four samples round the point
@@ -93,14 +138,14 @@ func _ground_color(k: String, n: float) -> Color:
 	return Color(0.55, 0.5, 0.33).lerp(Color(0.47, 0.5, 0.3), n)
 
 
-func _land() -> void:   # one mesh: a vertex per sample, coloured by its ground, a little noise so it isn't flat paint
+func _land() -> void:   # one mesh: a vertex per sample; its colour comes from a pixel-a-cell picture of the ground, so a cell can change
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var noise := FastNoiseLite.new(); noise.seed = 1796; noise.frequency = 0.08
+	gnoise.seed = 1796; gnoise.frequency = 0.08
+	ground_img = Image.create(W, H, false, Image.FORMAT_RGB8)
 	for r in H:
 		for c in W:
-			var n := noise.get_noise_2d(c, r) * 0.5 + 0.5
-			st.set_color(_ground_color(D.ground[r][c], n))
-			st.set_uv(Vector2(c, r))
+			ground_img.set_pixel(c, r, _cell_color(r * W + c))
+			st.set_uv(Vector2((c + 0.5) / W, (r + 0.5) / H))
 			st.add_vertex(Vector3(c * STEP, hts[r * W + c], r * STEP))
 	for r in H - 1:
 		for c in W - 1:
@@ -109,7 +154,8 @@ func _land() -> void:   # one mesh: a vertex per sample, coloured by its ground,
 			st.add_index(i + 1); st.add_index(i + W + 1); st.add_index(i + W)
 	st.generate_normals()
 	var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.name = "Land"
-	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.roughness = 0.95; mi.material_override = m
+	ground_tex = ImageTexture.create_from_image(ground_img)
+	var m := StandardMaterial3D.new(); m.albedo_texture = ground_tex; m.roughness = 0.95; mi.material_override = m
 	add_child(mi)
 	# the land's edge: drop it down to a skirt so it doesn't float
 	var sk := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(W * STEP + 400, 1, H * STEP + 400); sk.mesh = bm
@@ -132,10 +178,11 @@ func _stream() -> void:   # 수원천: a ribbon of water down its bed
 		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = wm; mi.name = "Stream"; add_child(mi)
 
 
-func _multi(mesh: Mesh, mat: Material, xf: Array) -> void:
+func _multi(mesh: Mesh, mat: Material, xf: Array) -> MultiMesh:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = xf.size()
 	for i in xf.size(): mm.set_instance_transform(i, xf[i])
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; add_child(mi)
+	return mm
 
 
 func _plants() -> void:   # bushes on the brush, pines on the hill, boulders on the rock, puddles in the mud
@@ -148,26 +195,28 @@ func _plants() -> void:   # bushes on the brush, pines on the hill, boulders on 
 			var roll := rng.randf()
 			if k == "b" and roll < 0.35:
 				var s := rng.randf_range(0.7, 1.4)
+				bush_at[r * W + c] = bush.size()
 				bush.append(Transform3D(Basis.from_scale(Vector3(s, s * 0.7, s)), Vector3(x, y + 0.3 * s, z)))
 			elif k == "r" and roll < 0.06:
 				var s := rng.randf_range(0.5, 1.3)
 				rock.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.3, s * 0.7, s)), Vector3(x, y + 0.2 * s, z)))
 			elif k == "r" and roll < 0.14 and y > 8.0:
 				var s := rng.randf_range(0.8, 1.3)
+				pine_at[r * W + c] = pine.size()
 				pine.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(x, y, z)))
 			elif k == "m" and roll < 0.025:
 				var s := rng.randf_range(0.4, 0.9)
 				pud.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.5, 1, s)), Vector3(x, y + 0.04, z)))
 	var sph := SphereMesh.new(); sph.radius = 0.6; sph.height = 1.2; sph.radial_segments = 8; sph.rings = 4
-	_multi(sph, _mat("bush", Color(0.2, 0.32, 0.14)), bush)
+	mm.bush = _multi(sph, _mat("bush", Color(0.2, 0.32, 0.14)), bush)
 	var bx := SphereMesh.new(); bx.radius = 0.5; bx.height = 0.8; bx.radial_segments = 6; bx.rings = 3
 	_multi(bx, _mat("boulder", Color(0.55, 0.54, 0.5)), rock)
 	var cone := CylinderMesh.new(); cone.top_radius = 0.0; cone.bottom_radius = 1.1; cone.height = 3.6; cone.radial_segments = 7
 	var tr: Array = []; var trunk: Array = []
 	for t in pine: tr.append(Transform3D(t.basis, t.origin + Vector3(0, 2.6, 0))); trunk.append(Transform3D(t.basis, t.origin + Vector3(0, 0.5, 0)))
-	_multi(cone, _mat("pine", Color(0.13, 0.27, 0.16)), tr)
+	mm.cone = _multi(cone, _mat("pine", Color(0.13, 0.27, 0.16)), tr)
 	var tk := CylinderMesh.new(); tk.top_radius = 0.12; tk.bottom_radius = 0.16; tk.height = 1.0; tk.radial_segments = 5
-	_multi(tk, _mat("trunk", Color(0.4, 0.26, 0.16)), trunk)
+	mm.trunk = _multi(tk, _mat("trunk", Color(0.4, 0.26, 0.16)), trunk)
 	var disc := CylinderMesh.new(); disc.top_radius = 0.7; disc.bottom_radius = 0.7; disc.height = 0.02; disc.radial_segments = 10
 	var pm := _mat("puddle", Color(0.3, 0.36, 0.38), 0.1); pm.metallic = 0.2
 	_multi(disc, pm, pud)
@@ -273,6 +322,10 @@ func _hud() -> void:
 	menu_b = _button(cl, "MENU", 22, Vector2(116, 52)); menu_b.pressed.connect(func(): get_tree().change_scene_to_file("res://menu.tscn"))
 	map_b = _button(cl, "지도", 22, Vector2(116, 52)); map_b.pressed.connect(_toggle_map)
 	ride_b = _button(cl, "말 타기", 22, Vector2(116, 52)); ride_b.pressed.connect(_ride)
+	var rt := PanelContainer.new(); rt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); rt.position = Vector2(20, 112); rt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(rt)
+	res_l = Label.new(); res_l.add_theme_font_size_override("font_size", 22); res_l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12)); res_l.add_theme_font_override("font", F_SONG); rt.add_child(res_l)
+	_prep_bar(cl)
+	box = TalkBox.new(); cl.add_child(box)
 	cam = Camera3D.new(); cam.fov = 55; cam.far = 2000; add_child(cam)
 	get_viewport().size_changed.connect(_layout); _layout()
 
@@ -280,12 +333,20 @@ func _hud() -> void:
 func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
 	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134)
+	bar.position = Vector2(0, r.y - 120); bar.size = Vector2(r.x, 120)
+	var x := (r.x - (4 * 150 + 3 * 12 + 24 + 220)) / 2.0
+	for k in ["cut", "dig", "erase"]: tool_bs[k].position = Vector2(x, 12); x += 162
+	cost_l.position = Vector2(x, 20); x += 150 + 24
+	order_b.position = Vector2(x, 12)
 
 
-func _toggle_map() -> void:   # the whole site from above, and back
+func _toggle_map() -> void:   # the whole site from above, and back; on the map you can mark ground to clear
 	map_view = not map_view; map_b.text = "돌아가기" if map_view else "지도"
 	map_b.add_theme_font_size_override("font_size", 18 if map_view else 22)
+	if not map_view: tool = ""; _tool_marks()
+	bar.visible = map_view
 	_place_camera()
+	if map_view and not told.has("intro"): told.intro = true; box.say(S.intro, "", S.gloss, Callable())
 
 
 func _place_camera() -> void:
@@ -315,10 +376,17 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP: dist = clampf(dist * 0.9, 8.0, 140.0); _place_camera()
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: dist = clampf(dist * 1.1, 8.0, 140.0); _place_camera()
 		elif e.button_index == MOUSE_BUTTON_LEFT:
+			if box.visible: return
+			if map_view and tool != "":   # painting: press, drag, let go
+				painting = e.pressed
+				if e.pressed: _paint_at(e.position)
+				return
 			if e.pressed: pressed = true; dragging = false; press_at = e.position
 			else:
 				if pressed and not dragging and touches.size() < 2: _tap(e.position)
 				pressed = false
+	elif e is InputEventMouseMotion and painting and map_view and tool != "":
+		_paint_at(e.position)
 	elif e is InputEventMouseMotion and pressed and touches.size() < 2 and not map_view:
 		if not dragging and e.position.distance_to(press_at) > 12.0: dragging = true
 		if dragging: yaw -= e.relative.x * 0.006; pitch = clampf(pitch - e.relative.y * 0.004, -1.35, -0.08); _place_camera()
@@ -367,7 +435,219 @@ func _process(dt: float) -> void:
 		if leg.name.begins_with("leg"):
 			leg.rotation.x = swing * (1 if n in [0, 3] else -1); n += 1
 	rider.position.y = (1.3 + absf(sin(gait)) * 0.08) if riding else 0.0
+	for w in workers: _work(w, dt)
+	if dirty_tex: ground_tex.update(ground_img); dirty_tex = false
+	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d" % [_n(money), _n(rice), timber]
 	ground_l.text = "%s · %s" % [GROUND[k][0], GROUND[k][1]]
+
+
+# ---------------------------------------------------------------- site prep (the user's design): paint on the map, order in Korean, the crew clears and digs
+
+func _n(v: int) -> String:   # 870000 → 870,000
+	var s := str(v); var out := ""
+	while s.length() > 3: out = "," + s.substr(s.length() - 3) + out; s = s.substr(0, s.length() - 3)
+	return s + out
+
+
+func _prep_bar(cl: Control) -> void:   # on the map: cut, dig, erase, what it costs, give the order
+	bar = Control.new(); bar.visible = false; bar.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(bar)
+	var bg := Panel.new(); var st := StyleBoxTexture.new(); st.texture = load("res://ui/dlg_frame.jpg")
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]: st.set_texture_margin(side, 40)
+	bg.add_theme_stylebox_override("panel", st); bg.set_anchors_preset(Control.PRESET_FULL_RECT); bar.add_child(bg)
+	for k in ["cut", "dig", "erase"]:
+		var b := _button(bar, {"cut": "베기\ncut trees, brush", "dig": "파기\ndig the trench", "erase": "지우기\nerase"}[k], 20, Vector2(150, 96))
+		b.pressed.connect(func(): tool = "" if tool == k else k; _tool_marks()); tool_bs[k] = b
+	cost_l = Label.new(); cost_l.add_theme_font_size_override("font_size", 20); cost_l.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82))
+	cost_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); cost_l.add_theme_constant_override("outline_size", 4); bar.add_child(cost_l)
+	order_b = _button(bar, "명령하기\ngive the order", 22, Vector2(220, 96)); order_b.pressed.connect(_order)
+	var pm := PlaneMesh.new(); pm.size = Vector2(STEP, STEP)
+	paint_mm = MultiMesh.new(); paint_mm.transform_format = MultiMesh.TRANSFORM_3D; paint_mm.use_colors = true; paint_mm.mesh = pm
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = paint_mm
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.vertex_color_use_as_albedo = true; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mi.material_override = m; add_child(mi)
+	_tool_marks()
+
+
+func _tool_marks() -> void:   # the chosen tool lit; the cost of what's marked
+	for k in tool_bs:
+		var name := "btn_150x96%s.png" % ("_sel" if k == tool else "")
+		var st: StyleBox
+		if ResourceLoader.exists("res://ui/" + name): var t := StyleBoxTexture.new(); t.texture = load("res://ui/" + name); st = t
+		else: st = _sb("btn_sel.png" if k == tool else "btn.png", 16)
+		for s in ["normal", "hover", "pressed", "focus"]: tool_bs[k].add_theme_stylebox_override(s, st)
+	_cost_text()
+
+
+func _cost_text() -> void:
+	var n := {"cut": 0, "dig": 0}
+	for i in painted: n[painted[i]] += 1
+	cost_l.text = "베기 %d칸 · %s냥\n파기 %d칸 · %s냥" % [n.cut, _n(_cost("cut")), n.dig, _n(_cost("dig"))]
+
+
+func _cost(kind: String) -> int:   # wages for what's marked: trees cost more than brush; rock is slow to dig, mud quick
+	var c: Dictionary = S.cost; var t := 0
+	for i in painted:
+		if painted[i] != kind: continue
+		if kind == "cut": t += int(c.trees) if pine_at.has(i) else int(c.brush)
+		else: t += int({"r": c.dig_rock, "m": c.dig_mud}.get(kind_of(i), c.dig))
+	return t
+
+
+func has_plants(i: int) -> bool:   # anything to cut: a bush, a pine, or brush ground
+	return bush_at.has(i) or pine_at.has(i) or kind_of(i) == "b"
+
+
+func _paint_at(at: Vector2) -> void:   # a round brush about 20 m across (cut: only where something grows; dig: only bare ground)
+	var g: Variant = ground_hit(at)
+	if g == null: return
+	var c0 := int(g.x / STEP); var r0 := int(g.z / STEP); var R := 5
+	var refused := false
+	for dr in range(-R, R + 1):
+		for dc in range(-R, R + 1):
+			if dr * dr + dc * dc > R * R + 1: continue
+			var r := r0 + dr; var c := c0 + dc
+			if r < 0 or c < 0 or r >= H or c >= W: continue
+			var i := r * W + c
+			if queued.has(i): continue
+			match tool:
+				"erase": painted.erase(i)
+				"cut": if has_plants(i): painted[i] = "cut"
+				"dig":
+					if has_plants(i): refused = true
+					elif kind_of(i) != "d": painted[i] = "dig"
+	if refused and not told.has("need_cut"):
+		told.need_cut = true; painting = false
+		box.say([{"who": "십장 · the foreman", "ko": S.need_cut}], "", S.gloss, Callable())
+	_redraw_paint()
+
+
+func _redraw_paint() -> void:   # marked cells tinted on the ground: amber to cut, blue to dig, faint once ordered
+	var cells: Array = painted.keys() + queued.keys()
+	paint_mm.instance_count = cells.size()
+	for k in cells.size():
+		var i: int = cells[k]; var x := (i % W) * STEP + STEP / 2; var z := (i / W) * STEP + STEP / 2
+		paint_mm.set_instance_transform(k, Transform3D(Basis.IDENTITY, Vector3(x, height_at(x, z) + 0.25, z)))
+		var kind: String = painted[i] if painted.has(i) else queued[i].kind
+		var col := Color(1, 0.62, 0.15) if kind == "cut" else Color(0.25, 0.55, 1)
+		col.a = 0.55 if painted.has(i) else 0.22
+		paint_mm.set_instance_color(k, col)
+	_cost_text()
+
+
+func _order() -> void:   # what's marked, said to the foreman: the verb, then the ending
+	var kind := tool if tool in ["cut", "dig"] else ""
+	if kind == "" or not painted.values().has(kind): kind = "cut" if painted.values().has("cut") else ("dig" if painted.values().has("dig") else "")
+	if kind == "": return
+	var j: Dictionary = S.jobs[kind]
+	var frame: String = j.frame if kind == "dig" else (j.frame_trees if painted.keys().any(func(i): return painted[i] == "cut" and pine_at.has(i)) else j.frame_brush)
+	var verbs: Array = [j.right.duplicate()]; verbs[0].right = true
+	for w in j.wrong: verbs.append(w)
+	verbs.shuffle()
+	box.choose("나 · you", frame, S.ask_verb, verbs.map(func(v): return [v.stem + "\n" + v.en, v]), S.gloss, func(v: Dictionary):
+		var forms := [0, 1, 2]; forms.shuffle()
+		box.choose("나 · you", frame.replace("___", "___  (" + v.en + ")"), S.ask_ending, forms.map(func(f): return [v.forms[f] + "\n" + S.endings_en[f], f]), S.gloss, func(f: int): _give(kind, frame, v, f)))
+
+
+func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you call it out; how it lands
+	var said := frame.replace("___", v.forms[f]) + "!"
+	var lines: Array = [{"who": "나 · you", "ko": said}]
+	var cost := _cost(kind); var F := "십장 · the foreman"
+	if f != 0:   # -세요 / -십시오 to workers: they don't know what to do with it
+		money -= int(S.confused_cost); lines.append({"who": F, "ko": S.confused})
+	elif cost > money: lines.append({"who": F, "ko": S.broke})
+	elif v.get("right", false) or v.get("kind", "") == "burn":
+		money -= cost
+		lines.append({"who": F, "ko": S.yes})
+		for i in painted.keys():
+			if painted[i] == kind: queued[i] = {"kind": kind, "burn": v.get("kind", "") == "burn"}; painted.erase(i)
+		for w in workers:
+			if w.state == "idle": w.state = "pick"
+		if v.get("kind", "") == "burn": told["burn_pending"] = true
+	else:   # the wrong job, done properly: the wages are gone
+		money -= cost; lines.append({"who": F, "ko": S.yes}); lines.append({"who": F, "ko": v.says})
+		for i in painted.keys():
+			if painted[i] == kind: painted.erase(i)
+	_redraw_paint()
+	box.say(lines, "", S.gloss, Callable())
+
+
+func _person(robe: Color, mask: String) -> Node3D:   # a worker (a rag over the face) or the foreman (a carved wooden mask): no faces
+	var p := Node3D.new()
+	var b := MeshInstance3D.new(); var cap := CapsuleMesh.new(); cap.radius = 0.36; cap.height = 1.45; b.mesh = cap; b.material_override = _mat("r%s" % robe.to_html(), robe); b.position = Vector3(0, 0.72, 0); p.add_child(b)
+	_ball(p, 0.23, Vector3(0, 1.66, 0), mats.skin)
+	var band := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.5, 0.08, 0.5); band.mesh = bm; band.material_override = _mat("band", Color(0.86, 0.82, 0.72)); band.position = Vector3(0, 1.86, 0); p.add_child(band)
+	var face := MeshInstance3D.new(); var fm := BoxMesh.new(); fm.size = Vector3(0.48, 0.5, 0.05); face.mesh = fm; face.position = Vector3(0, 1.62, 0.24); p.add_child(face)
+	face.material_override = _mat("rag", Color(0.74, 0.68, 0.56)) if mask == "rag" else _mat("mask_wood", Color(0.55, 0.37, 0.2))
+	var tool_m := MeshInstance3D.new(); var tm := BoxMesh.new(); tm.size = Vector3(0.07, 1.1, 0.07); tool_m.mesh = tm; tool_m.material_override = _mat("handle", Color(0.5, 0.36, 0.2))
+	tool_m.position = Vector3(0.38, 0.9, 0.1); tool_m.rotation.z = 0.3; tool_m.name = "tool"; p.add_child(tool_m)
+	return p
+
+
+func _crew() -> void:   # eight workers and their foreman at the camp, east of the stream
+	var camp := Vector3(W * STEP * CAMP.x, 0, H * STEP * CAMP.y)
+	foreman = _person(Color(0.4, 0.33, 0.24), "wood"); foreman.position = camp + Vector3(-2, 0, -2); foreman.position.y = height_at(foreman.position.x, foreman.position.z); add_child(foreman)
+	for k in 8:
+		var n := _person(Color(0.8, 0.76, 0.66), "rag"); var at := camp + Vector3((k % 4) * 1.4, 0, (k / 4) * 1.4)
+		n.position = Vector3(at.x, height_at(at.x, at.z), at.z); add_child(n)
+		workers.append({"node": n, "state": "idle", "cells": [], "t": 0.0, "home": n.position})
+
+
+func _work(w: Dictionary, dt: float) -> void:   # pick the nearest ordered ground, go there, work a patch (up to 3 × 3 cells), next
+	var n: Node3D = w.node
+	match w.state:
+		"pick":
+			if queued.is_empty(): w.state = "home"; return
+			var best := -1; var bd := INF
+			for i in queued:
+				if queued[i].get("taken", false): continue
+				var d := Vector2((i % W) * STEP - n.position.x, (i / W) * STEP - n.position.z).length_squared()
+				if d < bd: bd = d; best = i
+			if best < 0: w.state = "home"; return
+			w.cells = []
+			for dr in range(-1, 2):
+				for dc in range(-1, 2):
+					var i := best + dr * W + dc
+					if queued.has(i) and not queued[i].get("taken", false) and queued[i].kind == queued[best].kind and absi((i % W) - (best % W)) <= 1:
+						queued[i].taken = true; w.cells.append(i)
+			w.state = "go"
+		"go", "home":
+			var goal: Vector3 = w.home if w.state == "home" else Vector3((w.cells[0] % W) * STEP + STEP / 2, 0, (w.cells[0] / W) * STEP + STEP / 2)
+			var to := goal - n.position; to.y = 0
+			if to.length() < 0.5:
+				if w.state == "home": w.state = "idle"
+				else: w.state = "work"; w.t = 0.9 if queued[w.cells[0]].kind == "cut" else 1.3
+				return
+			n.position += to.normalized() * minf(to.length(), 12.0 * dt); n.rotation.y = atan2(to.x, to.z)
+			n.position.y = height_at(n.position.x, n.position.z) + absf(sin(Time.get_ticks_msec() * 0.012 + n.get_instance_id())) * 0.06
+			if w.state == "home" and not queued.is_empty(): w.state = "pick"
+		"work":
+			w.t -= dt
+			var tl: Node3D = n.get_node("tool"); tl.rotation.x = sin(w.t * 14.0) * 0.8   # chopping / digging
+			if w.t <= 0:
+				tl.rotation.x = 0
+				for i in w.cells: _apply(i)
+				w.cells = []; w.state = "pick"
+
+
+func _apply(i: int) -> void:   # one cell done
+	var j: Dictionary = queued[i]; queued.erase(i)
+	if j.kind == "cut":
+		var gone := Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0))
+		if bush_at.has(i): mm.bush.set_instance_transform(bush_at[i], gone); bush_at.erase(i)
+		if pine_at.has(i):
+			mm.cone.set_instance_transform(pine_at[i], gone); mm.trunk.set_instance_transform(pine_at[i], gone); pine_at.erase(i)
+			if not j.burn: timber += int(S.timber_per_pine)
+		if kind_of(i) == "b": changed[i] = "f"
+	else:
+		changed[i] = "d"; hts[i] -= 0.0   # (the trench shows as dug earth; its depth comes with the walls)
+	_recolor(i); dirty_tex = true
+	if queued.is_empty():
+		_redraw_paint()
+		var burned: bool = told.get("burn_pending", false)
+		told.erase("burn_pending")
+		var line: String = S.jobs.cut.wrong[1].says if burned else (S.done_cut if j.kind == "cut" else S.done_dig)
+		if not box.visible: box.say([{"who": "십장 · the foreman", "ko": line}], "", S.gloss, Callable())
+	elif queued.size() % 40 == 0: _redraw_paint()
 
 
 # ---------------------------------------------------------------- tester (python tools/spy.py test hwaseong)
@@ -382,6 +662,14 @@ func _shot(nm: String) -> void:
 	await RenderingServer.frame_post_draw
 	var dir := ProjectSettings.globalize_path("res://").path_join("../build/spy"); DirAccess.make_dir_recursive_absolute(dir)
 	get_viewport().get_texture().get_image().save_png(dir.path_join(nm + ".png"))
+
+
+func _finger(b: Control) -> void:   # (tester) a real touch on the middle of a button: down, up
+	var at := b.get_global_rect().get_center()
+	for down in [true, false]:
+		var t := InputEventScreenTouch.new(); t.index = 0; t.position = at; t.pressed = down; Input.parse_input_event(t)
+		await get_tree().create_timer(0.08).timeout
+	await get_tree().process_frame
 
 
 func _find(kind: String, near: Vector3) -> Vector3:   # (tester) the nearest cell of this ground
@@ -464,5 +752,83 @@ func _run_test() -> void:
 	await _shot("hwaseong_horse")
 	_ride()
 	_check(not riding and rider.position.y == 0.0 and player.position.distance_to(horse.position) > 0.8 and ride_b.text == "말 타기", "내리기: you get off beside him; he stays")
+	# site prep: paint on the map, order the crew in Korean
+	_check(workers.size() == 8 and foreman != null and money == S.money and res_l.text.contains("870,000"), "the crew waits at the camp; 870,000냥, 1,500 sacks of rice, no timber")
+	await _finger(map_b)
+	_check(map_view and bar.visible and box.visible and box.ko_text.begins_with("나리"), "지도: the foreman says paint where to clear; the cut / dig / erase bar")
+	while box.next_b.is_visible_in_tree(): await _finger(box.next_b)
+	var camp := Vector3(W * STEP * CAMP.x, 0, H * STEP * CAMP.y)
+	var bc := _find("b", camp); var bi := int(bc.z / STEP) * W + int(bc.x / STEP)
+	await _finger(tool_bs.cut)
+	for o in [Vector3(0, 0, 0), Vector3(3, 0, 0), Vector3(0, 0, 3), Vector3(3, 0, 3)]: _paint_at(cam.unproject_position(bc + o))
+	var n_cut := painted.size()
+	_check(n_cut > 4 and painted.has(bi) and painted.values().all(func(k): return k == "cut") and _cost("cut") > 0, "베기: paint the brush (%d cells, %s냥)" % [n_cut, _n(_cost("cut"))])
+	await _shot("hwaseong_paint")
+	var m0 := money
+	await _finger(order_b)
+	_check(box.choices.get_child_count() == 3 and box.choice("베다") != null, "명령하기: three verbs (베다 cut, 심다 plant, 태우다 burn)")
+	await _shot("hwaseong_order")
+	await _finger(box.choice("베다")); await get_tree().process_frame
+	_check(box.choice("베어라") != null and box.choice("베세요") != null, "then the endings, with what each one is")
+	await _finger(box.choice("베세요"))
+	_check(money == m0 - int(S.confused_cost) and painted.size() == n_cut and queued.is_empty(), "-세요 to workers: they're confused, −30냥, nothing happens")
+	while box.visible: await _finger(box.next_b)
+	m0 = money; var cost := _cost("cut")
+	await _finger(order_b); await _finger(box.choice("베다")); await get_tree().process_frame; await _finger(box.choice("베어라"))
+	_check(money == m0 - cost and painted.is_empty() and queued.size() == n_cut, "베어라: 예, 나리! The wages are paid (%s냥)" % _n(cost))
+	while box.visible: await _finger(box.next_b)
+	_toggle_map(); player.position = bc + Vector3(10, 0, 10); target = player.position; yaw = 0.7; pitch = -0.4; dist = 22.0; _place_camera()
+	for k in 20: _process(1.0 / 30.0)
+	await get_tree().process_frame
+	await _shot("hwaseong_crew")
+	for k in 3000:
+		if queued.is_empty(): break
+		_process(1.0 / 30.0)
+	_check(queued.is_empty() and not has_plants(bi) and kind_of(bi) == "f", "the crew cuts it: the brush is gone, firm ground")
+	_check(box.visible and box.ko_text.contains("베었습니다"), "the foreman: 다 베었습니다")
+	box.skip()
+	await _shot("hwaseong_cleared")
+	# dig where it's cleared; refused where it isn't
+	_toggle_map(); await get_tree().process_frame
+	if box.visible: box.skip()
+	await _finger(tool_bs.dig)
+	var oi := -1; var od := INF   # a bush that's still standing
+	for i in bush_at:
+		var d := Vector2((i % W) * STEP - camp.x - 40, (i / W) * STEP - camp.z - 40).length()
+		if d < od: od = d; oi = i
+	var other := Vector3((oi % W) * STEP + 1, 0, (oi / W) * STEP + 1); other.y = height_at(other.x, other.z)
+	_paint_at(cam.unproject_position(other))
+	_check(told.has("need_cut") and box.visible and box.ko_text.contains("나무부터") and not painted.has(oi), "dig where things still grow: the foreman says cut first")
+	box.skip(); painted.clear()
+	_paint_at(cam.unproject_position(bc + Vector3(1.5, 0, 1.5)))
+	var n_dig := painted.size()
+	_check(n_dig > 0 and painted.has(bi) and painted.values().all(func(k): return k == "dig"), "파기: paint the cleared ground (%d cells)" % n_dig)
+	await _finger(order_b); await _finger(box.choice("파다")); await get_tree().process_frame; await _finger(box.choice("파라"))
+	while box.visible: await _finger(box.next_b)
+	for k in 3000:
+		if queued.is_empty(): break
+		_process(1.0 / 30.0)
+	_check(queued.is_empty() and kind_of(bi) == "d" and GROUND["d"][0] == "파낸 땅", "파라: they dig the trench")
+	if box.visible: box.skip()
+	# pines on the hill give timber; burning them gives none
+	var pi: int = -1; var bd := INF
+	for i in pine_at:
+		var d := Vector2((i % W) * STEP - hill.x, (i / W) * STEP - hill.y).length()
+		if d < bd: bd = d; pi = i
+	var pp := Vector3((pi % W) * STEP + 1, 0, (pi / W) * STEP + 1); pp.y = height_at(pp.x, pp.z)
+	await _finger(tool_bs.cut)
+	_paint_at(cam.unproject_position(pp)); _paint_at(cam.unproject_position(pp + Vector3(4, 0, 0)))
+	var pines := painted.keys().filter(func(i): return pine_at.has(i)).size()
+	await _finger(order_b)
+	_check(box.ko_text.begins_with("나무를"), "on the hill it's 나무를 ___ (the trees)")
+	await _finger(box.choice("베다")); await get_tree().process_frame; await _finger(box.choice("베어라"))
+	while box.visible: await _finger(box.next_b)
+	for k in 6000:
+		if queued.is_empty(): break
+		_process(1.0 / 30.0)
+	_check(pines > 0 and timber == pines * int(S.timber_per_pine) and not pine_at.has(pi), "the pines come down: %d timber" % timber)
+	if box.visible: box.skip()
+	await _shot("hwaseong_map_after")
+	_toggle_map()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)

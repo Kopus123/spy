@@ -1,0 +1,213 @@
+{
+ "_about": "Site prep at Suwon (the user's design): paint areas on the map, order the workers in Korean (verb, then ending: workers get -아라/-어라), they cut trees and brush (pines give timber) and dig the foundation trench. Lines are all Korean; tap a word for its meaning (gloss).",
+ "money": 870000,
+ "rice": 1500,
+ "cost": {
+  "brush": 20,
+  "trees": 60,
+  "dig": 80,
+  "dig_rock": 200,
+  "dig_mud": 50
+ },
+ "timber_per_pine": 2,
+ "intro": [
+  {
+   "who": "십장 · the foreman",
+   "ko": "나리, 저는 이 일꾼들의 십장입니다."
+  },
+  {
+   "who": "십장 · the foreman",
+   "ko": "어디를 치울지 지도에 칠해 주십시오. 그러면 저희가 하겠습니다."
+  },
+  {
+   "who": "십장 · the foreman",
+   "ko": "나무를 베면 목재가 남습니다. 나중에 비계나 가마에 쓸 수 있습니다."
+  },
+  {
+   "who": "십장 · the foreman",
+   "ko": "땅을 파는 것은 나무를 다 벤 다음에 해야 합니다."
+  }
+ ],
+ "jobs": {
+  "cut": {
+   "frame_trees": "나무를 ___",
+   "frame_brush": "덤불을 ___",
+   "right": {
+    "stem": "베다",
+    "en": "cut",
+    "forms": [
+     "베어라",
+     "베세요",
+     "베십시오"
+    ]
+   },
+   "wrong": [
+    {
+     "stem": "심다",
+     "en": "plant",
+     "forms": [
+      "심어라",
+      "심으세요",
+      "심으십시오"
+     ],
+     "kind": "waste",
+     "says": "나리, 나무를 더 심었습니다. 이게 맞습니까?"
+    },
+    {
+     "stem": "태우다",
+     "en": "burn",
+     "forms": [
+      "태워라",
+      "태우세요",
+      "태우십시오"
+     ],
+     "kind": "burn",
+     "says": "나리, 다 태웠습니다. 목재는 하나도 안 남았습니다."
+    }
+   ]
+  },
+  "dig": {
+   "frame": "땅을 ___",
+   "right": {
+    "stem": "파다",
+    "en": "dig",
+    "forms": [
+     "파라",
+     "파세요",
+     "파십시오"
+    ]
+   },
+   "wrong": [
+    {
+     "stem": "메우다",
+     "en": "fill in",
+     "forms": [
+      "메워라",
+      "메우세요",
+      "메우십시오"
+     ],
+     "kind": "waste",
+     "says": "나리, 메울 구덩이가 없는데요…"
+    },
+    {
+     "stem": "다지다",
+     "en": "ram down",
+     "forms": [
+      "다져라",
+      "다지세요",
+      "다지십시오"
+     ],
+     "kind": "waste",
+     "says": "나리, 땅을 다졌습니다. 그런데 파라고 하신 게 아닙니까?"
+    }
+   ]
+  }
+ },
+ "ask_verb": "What should the workers do?",
+ "ask_ending": "How do you say it to workers?",
+ "endings_en": [
+  "to workers (-아라/-어라)",
+  "polite (-세요)",
+  "formal (-십시오)"
+ ],
+ "yes": "예, 나리! 바로 하겠습니다.",
+ "confused": "나리… 저희한테 그렇게 높여 말씀하시면 어떡합니까?",
+ "confused_cost": 30,
+ "need_cut": "나리, 거기는 나무부터 베어야 팔 수 있습니다.",
+ "broke": "나리, 돈이 모자랍니다.",
+ "done_cut": "나리, 다 베었습니다.",
+ "done_dig": "나리, 다 팠습니다.",
+ "gloss": {
+  "나리": "sir (to an official)",
+  "저는": "I",
+  "이": "these",
+  "일꾼들의": "the workers'",
+  "십장입니다": "I'm the foreman",
+  "어디를": "where",
+  "치울지": "to clear",
+  "지도에": "on the map",
+  "칠해": "paint",
+  "주십시오": "please (formal)",
+  "그러면": "then",
+  "저희가": "we",
+  "하겠습니다": "will do it",
+  "나무를": "the trees",
+  "베면": "if (we) cut",
+  "목재가": "timber",
+  "남습니다": "is left over",
+  "나중에": "later",
+  "비계나": "scaffolding or",
+  "가마에": "in the kilns",
+  "쓸": "use",
+  "수": "(can)",
+  "있습니다": "can / there is",
+  "땅을": "the ground",
+  "파는": "digging",
+  "것은": "(the thing)",
+  "다": "all",
+  "벤": "having cut",
+  "다음에": "after",
+  "해야": "must do",
+  "합니다": "(must)",
+  "덤불을": "the brush",
+  "더": "more",
+  "심었습니다": "we planted",
+  "이게": "this",
+  "맞습니까": "is (this) right?",
+  "태웠습니다": "we burned (it)",
+  "목재는": "timber",
+  "하나도": "not one",
+  "안": "not",
+  "남았습니다": "is left",
+  "메울": "to fill in",
+  "구덩이가": "a pit",
+  "없는데요": "there isn't one…",
+  "다졌습니다": "we rammed it down",
+  "그런데": "but",
+  "파라고": "to dig",
+  "하신": "(you) said",
+  "게": "(that)",
+  "아닙니까": "wasn't it?",
+  "예": "yes",
+  "바로": "right away",
+  "저희한테": "to us",
+  "그렇게": "like that",
+  "높여": "politely (raising us)",
+  "말씀하시면": "if you speak",
+  "어떡합니까": "what are we to do?",
+  "거기는": "there",
+  "나무부터": "the trees first",
+  "베어야": "must cut",
+  "팔": "dig",
+  "돈이": "money",
+  "모자랍니다": "is short",
+  "베었습니다": "we've cut it",
+  "팠습니다": "we've dug it",
+  "베다": "cut",
+  "심다": "plant",
+  "태우다": "burn",
+  "파다": "dig",
+  "메우다": "fill in",
+  "다지다": "ram down",
+  "베어라": "cut (to workers)",
+  "베세요": "cut (polite)",
+  "베십시오": "cut (formal)",
+  "심어라": "plant (to workers)",
+  "심으세요": "plant (polite)",
+  "심으십시오": "plant (formal)",
+  "태워라": "burn (to workers)",
+  "태우세요": "burn (polite)",
+  "태우십시오": "burn (formal)",
+  "파라": "dig (to workers)",
+  "파세요": "dig (polite)",
+  "파십시오": "dig (formal)",
+  "메워라": "fill in (to workers)",
+  "메우세요": "fill in (polite)",
+  "메우십시오": "fill in (formal)",
+  "다져라": "ram down (to workers)",
+  "다지세요": "ram down (polite)",
+  "다지십시오": "ram down (formal)",
+  "나": "I",
+  "___": "(blank)"
+ }
+}

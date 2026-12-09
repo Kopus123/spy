@@ -25,6 +25,9 @@ var queue: Array = []
 var reply := ""
 var gloss := {}
 var then: Callable
+var choices: HBoxContainer          # an order being given: the sentence with its blank, a question, big buttons
+var ask_l: Label
+var close_b: Button
 var ko_text := ""                    # the line on screen, plain (for testers)
 signal line_shown(who: String)       # each time a line comes up (who's speaking)
 
@@ -59,6 +62,10 @@ func _init() -> void:
 	tip.add_theme_stylebox_override("panel", tst); tip.size = Vector2(14, 14); tip.rotation = PI / 4; tip.z_index = 6; tip.visible = false; tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(tip); frame.add_child(card)
 	card_l = _label(card, 22, Color(0.137, 0.09, 0.063)); card_l.add_theme_font_override("font", F_GOWUN_B)
+	ask_l = _label(paper, 22, Color(0.31, 0.2, 0.09)); ask_l.position = Vector2(46, 78); ask_l.visible = false
+	choices = HBoxContainer.new(); choices.add_theme_constant_override("separation", 24); choices.position = Vector2(40, 112); paper.add_child(choices)
+	choices.mouse_filter = Control.MOUSE_FILTER_IGNORE   # (the empty row mustn't swallow taps meant for 다음)
+	close_b = _button(paper, "✕", 30, Vector2(84, 76)); close_b.visible = false; close_b.pressed.connect(func(): _clear_choices(); visible = false)
 
 
 func _ready() -> void:
@@ -111,11 +118,38 @@ func _layout() -> void:
 	next_b.position = Vector2(paper.size.x - 30 - 190, paper.size.y - 26 - 84)
 	reply_b.size = Vector2(minf(900, paper.size.x - 100), 76); reply_b.custom_minimum_size = reply_b.size
 	reply_b.position = Vector2(44, paper.size.y - 26 - 76)
+	close_b.position = Vector2(paper.size.x - 100, 10)
 
 
 func say(lines: Array, reply_text: String, gl: Dictionary, done: Callable) -> void:
+	_clear_choices()
 	queue = lines.duplicate(); reply = reply_text; gloss = gl; then = done
 	visible = true; _show()
+
+
+func choose(who: String, frame_ko: String, ask_en: String, opts: Array, gl: Dictionary, done: Callable) -> void:   # opts: [[button text, value]]; done(value)
+	gloss = gl; visible = true; queue = []
+	var wp: PackedStringArray = who.split(" · "); who_l.text = wp[0]; who_en.text = wp[1] if wp.size() > 1 else ""
+	_words(frame_ko); next_b.visible = false; reply_b.visible = false
+	ask_l.text = ask_en; ask_l.visible = true; close_b.visible = true
+	for c in choices.get_children(): choices.remove_child(c); c.queue_free()
+	var w := floorf(minf(376.0, (paper.size.x - 80 - (opts.size() - 1) * 24) / maxf(opts.size(), 1)))
+	for o in opts:
+		var b := _button(choices, String(o[0]), 26, Vector2(w, 96))
+		var v: Variant = o[1]
+		b.pressed.connect(func(): _clear_choices(); done.call(v))
+	choices.position.x = (paper.size.x - opts.size() * w - (opts.size() - 1) * 24) / 2.0
+
+
+func choice(text: String) -> Button:   # (testers) the choice button that starts with this
+	for b in choices.get_children():
+		if b is Button and String(b.text).begins_with(text): return b
+	return null
+
+
+func _clear_choices() -> void:   # (out of the row at once; freed after the tap that chose is done)
+	for c in choices.get_children(): choices.remove_child(c); c.queue_free()
+	ask_l.visible = false; close_b.visible = false; choices.size = Vector2.ZERO
 
 
 func _key(w: String) -> String:   # a word as the glossary knows it: no punctuation
