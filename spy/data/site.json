@@ -7,7 +7,8 @@
   "trees": 60,
   "dig": 80,
   "dig_rock": 200,
-  "dig_mud": 50
+  "dig_mud": 50,
+  "pack": 40
  },
  "timber_per_pine": 2,
  "intro": [
@@ -90,15 +91,51 @@
      "says": "나리, 메울 구덩이가 없는데요…"
     },
     {
-     "stem": "다지다",
-     "en": "ram down",
+     "stem": "쌓다",
+     "en": "stack",
      "forms": [
-      "다져라",
-      "다지세요",
-      "다지십시오"
+      "쌓아라",
+      "쌓으세요",
+      "쌓으십시오"
      ],
      "kind": "waste",
-     "says": "나리, 땅을 다졌습니다. 그런데 파라고 하신 게 아닙니까?"
+     "says": "나리, 쌓을 것이 없는데요… 파라고 하신 게 아닙니까?"
+    }
+   ]
+  },
+  "pack": {
+   "frame": "판 땅을 ___",
+   "right": {
+    "stem": "다지다",
+    "en": "ram down (pack)",
+    "forms": [
+     "다져라",
+     "다지세요",
+     "다지십시오"
+    ]
+   },
+   "wrong": [
+    {
+     "stem": "파다",
+     "en": "dig",
+     "forms": [
+      "파라",
+      "파세요",
+      "파십시오"
+     ],
+     "kind": "waste",
+     "says": "나리, 이미 판 곳을 또 팠습니다. 품삯만 나갔습니다."
+    },
+    {
+     "stem": "메우다",
+     "en": "fill in",
+     "forms": [
+      "메워라",
+      "메우세요",
+      "메우십시오"
+     ],
+     "kind": "fill",
+     "says": "나리, 흙으로 도로 메웠습니다. 다지지는 않았습니다."
     }
    ]
   }
@@ -161,8 +198,8 @@
   "남았습니다": "is left",
   "메울": "to fill in",
   "구덩이가": "a pit",
-  "없는데요": "there isn't one…",
-  "다졌습니다": "we rammed it down",
+  "없는데요": "there isn't any…",
+  "다졌습니다": "we've packed it",
   "그런데": "but",
   "파라고": "to dig",
   "하신": "(you) said",
@@ -208,6 +245,45 @@
   "다지세요": "ram down (polite)",
   "다지십시오": "ram down (formal)",
   "나": "I",
-  "___": "(blank)"
- }
+  "___": "(blank)",
+  "쌓다": "stack",
+  "쌓아라": "stack (to workers)",
+  "쌓으세요": "stack (polite)",
+  "쌓으십시오": "stack (formal)",
+  "쌓을": "to stack",
+  "것이": "anything",
+  "판": "dug",
+  "이미": "already",
+  "곳을": "the place",
+  "또": "again",
+  "품삯만": "only the wages",
+  "나갔습니다": "went out",
+  "흙으로": "with earth",
+  "도로": "back (as it was)",
+  "메웠습니다": "we filled it in",
+  "다지지는": "packing (it)",
+  "않았습니다": "(we) didn't",
+  "다지는": "packing",
+  "곳에서만": "only in places",
+  "할": "do",
+  "흙이": "the earth",
+  "파야": "(we) must dig",
+  "다질": "pack",
+  "기초를": "the foundation",
+  "놓을": "lay",
+  "곳은": "places",
+  "달구로": "with the rammer (달구)",
+  "다져야": "must pack",
+  "다지면": "if (we) pack",
+  "성벽이": "the walls",
+  "내려앉습니다": "sink down",
+  "이제": "now"
+ },
+ "earth_per_dig": 4,
+ "earth_per_pack": 3,
+ "team": 4,
+ "need_dig": "나리, 다지는 것은 판 곳에서만 할 수 있습니다.",
+ "no_earth": "나리, 흙이 모자랍니다. 더 파야 다질 수 있습니다.",
+ "done_pack": "나리, 다 다졌습니다. 이제 기초를 놓을 수 있습니다.",
+ "pack_hint": "판 곳은 달구로 다져야 합니다. 안 다지면 나중에 성벽이 내려앉습니다."
 }
