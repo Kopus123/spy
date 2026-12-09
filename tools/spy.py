@@ -1,7 +1,7 @@
 """Spy box helper: the routine steps in one place.
 
   python tools/spy.py join              build spy/gala.gd from spy_src/gala/*.gd (test and ship do this first)
-  python tools/spy.py test [SECTIONS]   party tests (all, or e.g. items,mission); car tests: test car; the menu: test menu; Fix the slip: test slip; Who's listening: test say; One night: test night; Build it: test parts; Intercept: test intercept; Fortress (3D test): test fortress
+  python tools/spy.py test [SECTIONS]   party tests (all, or e.g. items,mission); car tests: test car; the menu: test menu; Fix the slip: test slip; Who's listening: test say; One night: test night; Build it: test parts; Intercept: test intercept; Fortress (3D test): test fortress; the Hwaseong site (terrain): test hwaseong
   python tools/spy.py voices            record every "voice" line in spy/data/*.json that's missing or changed
   python tools/spy.py ship VERSION "commit message"
                                         set the version, export, install on the phone (must be plugged in),
@@ -67,7 +67,7 @@ def test(args):
     for f in sorted((SPY / "data").glob("*.json")):   # the Korean lives in data files: a broken one stops here, with where
         try: json.loads(f.read_text(encoding="utf-8"))
         except ValueError as e: print("data/%s is broken: %s" % (f.name, e)); return 1
-    mine = {"car": ["cover.gd"], "menu": ["menu.gd", "pause_menu.gd"], "slip": ["slip.gd", "progress.gd"], "say": ["say.gd"], "night": ["night.gd", "progress.gd"], "parts": ["parts.gd", "progress.gd"], "intercept": ["intercept.gd", "progress.gd"], "fortress": ["fortress.gd"]}.get(which, ["gala.gd", "gala_test.gd"])
+    mine = {"car": ["cover.gd"], "menu": ["menu.gd", "pause_menu.gd"], "slip": ["slip.gd", "progress.gd"], "say": ["say.gd"], "night": ["night.gd", "progress.gd"], "parts": ["parts.gd", "progress.gd"], "intercept": ["intercept.gd", "progress.gd"], "fortress": ["fortress.gd"], "hwaseong": ["hwaseong.gd"]}.get(which, ["gala.gd", "gala_test.gd"])
     for gd in mine + (["lines.gd"] if (SPY / "lines.gd").exists() else []):   # only the part being tested: a script that doesn't parse never runs its tests (the window would just sit there)
         r = run([GODOT, "--headless", "--path", SPY, "--check-only", "--script", "res://" + gd], timeout=120, quiet=True)
         bad = [l for l in (r.stdout + r.stderr).splitlines() if "Parse Error" in l or "SCRIPT ERROR" in l]
@@ -79,6 +79,7 @@ def test(args):
     elif which == "say": cmd = [GODOT, "--path", SPY, "res://say.tscn", "--", "--saytest"]
     elif which == "intercept": cmd = [GODOT, "--path", SPY, "res://intercept.tscn", "--", "--intercepttest"]
     elif which == "fortress": cmd = [GODOT, "--path", SPY, "res://fortress.tscn", "--", "--fortresstest"]
+    elif which == "hwaseong": cmd = [GODOT, "--path", SPY, "res://hwaseong.tscn", "--", "--hwaseongtest"]
     elif which == "slip": cmd = [GODOT, "--path", SPY, "res://slip.tscn", "--", "--sliptest"]
     else: cmd = [GODOT, "--path", SPY, "res://gala_test.tscn", "--", "--test" + ("=" + which if which else "")]
     t0 = time.time()
