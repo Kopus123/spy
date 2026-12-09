@@ -60,28 +60,56 @@ h_real = dem_at(XX, ZZ)
 base = np.percentile(h_real, 2)
 h = (h_real - base) * SCALE
 
-# the stream, in game metres
-lines = []
-for g in river:
-    lines.append([((to_m(p["lat"], p["lon"])[0] - x0) * SCALE, (to_m(p["lat"], p["lon"])[1] - z0) * SCALE) for p in g])
+# the stream, in game metres: OSM has it in pieces; chain them end to end into one line, north to south
+pieces = [[((to_m(p["lat"], p["lon"])[0] - x0) * SCALE, (to_m(p["lat"], p["lon"])[1] - z0) * SCALE) for p in g] for g in river]
+line = pieces.pop(0)
+while pieces:
+    best = None
+    for i, pc in enumerate(pieces):
+        for rev in (False, True):
+            q = pc[::-1] if rev else pc
+            for at_end in (True, False):
+                a = line[-1] if at_end else line[0]; b = q[0] if at_end else q[-1]
+                dd = math.hypot(a[0] - b[0], a[1] - b[1])
+                if best is None or dd < best[0]: best = (dd, i, rev, at_end)
+    dd, i, rev, at_end = best
+    q = pieces.pop(i); q = q[::-1] if rev else q
+    line = line + q[1:] if at_end else q[:-1] + line
+if line[0][1] > line[-1][1]: line = line[::-1]   # north (small z) first: it flows south
+# densify to a point every 2 m, then keep what's on the site (plus a little past each edge)
+dense = []
+for (ax, az), (bx, bz) in zip(line, line[1:]):
+    n = max(1, int(math.hypot(bx - ax, bz - az) / 2.0))
+    for k in range(n): dense.append((ax + (bx - ax) * k / n, az + (bz - az) * k / n))
+dense.append(line[-1])
+Wm = (W - 1) * STEP; Hm = (H - 1) * STEP
+dense = [p for p in dense if -10 <= p[0] <= Wm + 10 and -10 <= p[1] <= Hm + 10]
 
-def dist_to_lines(px, pz):
-    best = np.full(px.shape, 1e9)
-    for l in lines:
-        for (ax, az), (bx, bz) in zip(l, l[1:]):
-            dx, dz = bx - ax, bz - az; L = dx * dx + dz * dz or 1e-9
-            t = np.clip(((px - ax) * dx + (pz - az) * dz) / L, 0, 1)
-            best = np.minimum(best, np.hypot(px - (ax + t * dx), pz - (az + t * dz)))
-    return best
+def h_at(x, z):
+    fx = min(max(x / STEP, 0), W - 1.001); fz = min(max(z / STEP, 0), H - 1.001); c = int(fx); r = int(fz); tx = fx - c; tz = fz - r
+    return (h[r, c] * (1 - tx) + h[r, c + 1] * tx) * (1 - tz) + (h[r + 1, c] * (1 - tx) + h[r + 1, c + 1] * tx) * tz
 
+# the water level: the valley floor under the line, smoothed, and never rising downstream
+floor = ndimage.minimum_filter(h, size=7)
+wl = np.array([min(floor[min(max(int(z / STEP), 0), H - 1), min(max(int(x / STEP), 0), W - 1)], h_at(x, z)) for x, z in dense])
+wl = ndimage.gaussian_filter1d(wl, 6)
+wl = np.minimum.accumulate(wl)
+
+# carve: a flat bed 0.5 m under the water within 3.5 m of the line, banks easing back to the land by 11 m
 GX, GZ = np.meshgrid(gx, gz)
-d = dist_to_lines(GX, GZ)
-# the stream bed: follow the valley floor, a channel 6 m wide and about 1 m down
-floor = ndimage.minimum_filter(h, size=9)
-bed = np.where(d < 14, floor, h)
-h = np.where(d < 14, h * np.clip((d - 3) / 11, 0, 1) + bed * (1 - np.clip((d - 3) / 11, 0, 1)), h)
-h = h - np.clip(1.0 - d / 3.0, 0, 1) * 1.0
-water = [[round(x, 2), round(z, 2)] for l in lines for (x, z) in l]
+d = np.full(h.shape, 1e9); lvl = np.zeros(h.shape)
+for k in range(len(dense) - 1):
+    (ax, az), (bx, bz) = dense[k], dense[k + 1]
+    dx, dz = bx - ax, bz - az; L = dx * dx + dz * dz or 1e-9
+    t = np.clip(((GX - ax) * dx + (GZ - az) * dz) / L, 0, 1)
+    dk = np.hypot(GX - (ax + t * dx), GZ - (az + t * dz))
+    closer = dk < d
+    d = np.where(closer, dk, d); lvl = np.where(closer, wl[k] + (wl[k + 1] - wl[k]) * t, lvl)
+bed = lvl - 0.5
+ease = np.clip((d - 3.5) / 7.5, 0, 1); ease = ease * ease * (3 - 2 * ease)
+h = np.where(d < 11, np.minimum(h, bed + (np.maximum(h, lvl + 0.4) - bed) * ease), h)
+lines = [dense]
+water_y = [round(float(v) - 0.08, 2) for v in wl]
 
 # ground: rock on steep or high hillside, mud low by the water, brush in patches, firm the rest
 gyz, gyx = np.gradient(h, STEP)
@@ -100,7 +128,7 @@ out = {
     "step": STEP, "w": W, "h": H, "scale": SCALE,
     "heights": [int(round(v * 10)) for v in h.flatten()],
     "ground": ["".join(r) for r in ground],
-    "stream": [[[round(x, 2), round(z, 2)] for (x, z) in l] for l in lines],
+    "stream": [[[round(x, 2), round(z, 2), y] for (x, z), y in zip(dense, water_y)]],   # x, z, the water's height there
     "hill": [round(float(GX.flatten()[h.argmax()]), 1), round(float(GZ.flatten()[h.argmax()]), 1)],
 }
 json.dump(out, open("spy/data/hwaseong.json", "w", encoding="utf8"), ensure_ascii=False, separators=(",", ":"))

@@ -114,11 +114,11 @@ func _land() -> void:   # one mesh: a vertex per sample, coloured by its ground,
 	add_child(mi)
 	# the land's edge: drop it down to a skirt so it doesn't float
 	var sk := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(W * STEP + 400, 1, H * STEP + 400); sk.mesh = bm
-	sk.position = Vector3(W * STEP / 2, -0.6, H * STEP / 2); sk.material_override = _mat("far", Color(0.42, 0.46, 0.3)); add_child(sk)
+	sk.position = Vector3(W * STEP / 2, -4.0, H * STEP / 2); sk.material_override = _mat("far", Color(0.42, 0.46, 0.3)); add_child(sk)
 
 
 func _stream() -> void:   # 수원천: a ribbon of water down its bed
-	var wm := _mat("water", Color(0.25, 0.42, 0.52, 0.85), 0.15); wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; wm.metallic = 0.1
+	var wm := _mat("water", Color(0.25, 0.42, 0.52, 0.85), 0.15); wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; wm.metallic = 0.1; wm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for line in D.stream:
 		if line.size() < 2: continue
 		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
@@ -127,7 +127,7 @@ func _stream() -> void:   # 수원천: a ribbon of water down its bed
 			var q := Vector2(line[mini(k + 1, line.size() - 1)][0], line[mini(k + 1, line.size() - 1)][1])
 			var o := Vector2(line[maxi(k - 1, 0)][0], line[maxi(k - 1, 0)][1])
 			var dir := (q - o).normalized(); var side := Vector2(-dir.y, dir.x) * 2.6
-			var y := height_at(p.x, p.y) + 0.45
+			var y: float = line[k][2] if line[k].size() > 2 else height_at(p.x, p.y) + 0.45   # (the water level, never rising downstream)
 			st.set_normal(Vector3.UP); st.add_vertex(Vector3(p.x + side.x, y, p.y + side.y))
 			st.set_normal(Vector3.UP); st.add_vertex(Vector3(p.x - side.x, y, p.y - side.y))
 		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = wm; mi.name = "Stream"; add_child(mi)
@@ -411,6 +411,10 @@ func _run_test() -> void:
 			if p[0] > 0 and p[1] > 0 and p[0] < W * STEP and p[1] < H * STEP: inside.append(p)
 	var sx: float = inside[inside.size() / 2][0]; var sz: float = inside[inside.size() / 2][1]
 	_check(inside.all(func(p): return kind_at(p[0], p[1]) == "m"), "mud all along the stream (%d points)" % inside.size())
+	_check(inside.all(func(p): return p[2] > height_at(p[0], p[1]) + 0.2), "the water runs the whole way through, above its bed everywhere")
+	var down := true
+	for i in range(1, D.stream[0].size()): down = down and D.stream[0][i][2] <= D.stream[0][i - 1][2]
+	_check(down, "and it never runs uphill (north to south)")
 	_check(hill.x < W * STEP * 0.4 and height_at(hill.x, hill.y) > height_at(sx, sz) + 12.0, "팔달산 on the west, well above the stream (%.0f m vs %.0f m)" % [height_at(hill.x, hill.y), height_at(sx, sz)])
 	_check(kind_at(sx, sz) == "m" and sx > hill.x, "수원천 runs east of the hill, with mud on its banks")
 	var counts := {"f": 0, "m": 0, "r": 0, "b": 0}
@@ -438,6 +442,9 @@ func _run_test() -> void:
 	_check(ground_l.text.begins_with("진흙"), "the tag says what's under you: " + ground_l.text)
 	yaw = 0.9; pitch = -0.35; dist = 30.0; _place_camera()
 	await _shot("hwaseong_stream")
+	var sp2: Array = inside[int(inside.size() * 0.8)]; player.position = Vector3(sp2[0] + 12, height_at(sp2[0] + 12, sp2[1]), sp2[1]); target = player.position
+	yaw = 0.2; pitch = -0.5; dist = 70.0; _place_camera()
+	await _shot("hwaseong_stream_south")
 	var hp := Vector3(hill.x + 20, 0, hill.y); player.position = Vector3(hp.x, height_at(hp.x, hp.z), hp.z); target = player.position
 	yaw = 1.3; pitch = -0.3; dist = 40.0; _place_camera(); _process(0.01)
 	_check(cam.position.y > height_at(cam.position.x, cam.position.z), "the camera never goes under the hill")
