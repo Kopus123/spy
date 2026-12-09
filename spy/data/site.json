@@ -8,7 +8,8 @@
   "dig": 80,
   "dig_rock": 200,
   "dig_mud": 50,
-  "pack": 40
+  "pack": 40,
+  "drain": 60
  },
  "timber_per_pine": 2,
  "intro": [
@@ -138,6 +139,42 @@
      "says": "나리, 흙으로 도로 메웠습니다. 다지지는 않았습니다."
     }
    ]
+  },
+  "drain": {
+   "frame": "물을 ___",
+   "right": {
+    "stem": "빼다",
+    "en": "drain (let out)",
+    "forms": [
+     "빼라",
+     "빼세요",
+     "빼십시오"
+    ]
+   },
+   "wrong": [
+    {
+     "stem": "붓다",
+     "en": "pour",
+     "forms": [
+      "부어라",
+      "부으세요",
+      "부으십시오"
+     ],
+     "kind": "waste",
+     "says": "나리, 물을 더 부었습니다. 진흙이 더 질어졌습니다."
+    },
+    {
+     "stem": "막다",
+     "en": "block",
+     "forms": [
+      "막아라",
+      "막으세요",
+      "막으십시오"
+     ],
+     "kind": "waste",
+     "says": "나리, 물길을 막았습니다. 물은 그대로 있습니다."
+    }
+   ]
   }
  },
  "ask_verb": "What should the workers do?",
@@ -177,7 +214,7 @@
   "가마에": "in the kilns",
   "쓸": "use",
   "수": "(can)",
-  "있습니다": "can / there is",
+  "있습니다": "is (there)",
   "땅을": "the ground",
   "파는": "digging",
   "것은": "(the thing)",
@@ -277,7 +314,48 @@
   "다지면": "if (we) pack",
   "성벽이": "the walls",
   "내려앉습니다": "sink down",
-  "이제": "now"
+  "이제": "now",
+  "물을": "the water",
+  "빼다": "drain (let out)",
+  "빼라": "drain (to workers)",
+  "빼세요": "drain (polite)",
+  "빼십시오": "drain (formal)",
+  "붓다": "pour",
+  "부어라": "pour (to workers)",
+  "부으세요": "pour (polite)",
+  "부으십시오": "pour (formal)",
+  "부었습니다": "we poured",
+  "진흙이": "the mud",
+  "질어졌습니다": "got wetter",
+  "막다": "block",
+  "막아라": "block (to workers)",
+  "막으세요": "block (polite)",
+  "막으십시오": "block (formal)",
+  "물길을": "the channel",
+  "막았습니다": "we blocked",
+  "물은": "the water",
+  "그대로": "just as it was",
+  "진흙에": "in mud",
+  "파면": "if (you) dig",
+  "물이": "water",
+  "차서": "fills up, and",
+  "무너집니다": "it caves in",
+  "먼저": "first",
+  "빼고": "drain, and",
+  "메워야": "must fill in",
+  "곳에": "in the place",
+  "찼습니다": "has filled",
+  "무너졌습니다": "it's caved in",
+  "뺄": "to drain",
+  "진흙이나": "mud or",
+  "물": "water",
+  "찬": "filled",
+  "곳입니다": "are (the places)",
+  "뺐습니다": "we've drained",
+  "단단합니다": "it's firm",
+  "없습니다": "can't",
+  "물부터": "the water first",
+  "빼야": "must drain"
  },
  "earth_per_dig": 4,
  "earth_per_pack": 3,
@@ -285,5 +363,12 @@
  "need_dig": "나리, 다지는 것은 판 곳에서만 할 수 있습니다.",
  "no_earth": "나리, 흙이 모자랍니다. 더 파야 다질 수 있습니다.",
  "done_pack": "나리, 다 다졌습니다. 이제 기초를 놓을 수 있습니다.",
- "pack_hint": "판 곳은 달구로 다져야 합니다. 안 다지면 나중에 성벽이 내려앉습니다."
+ "pack_hint": "판 곳은 달구로 다져야 합니다. 안 다지면 나중에 성벽이 내려앉습니다.",
+ "earth_per_drain": 2,
+ "flood_time": 25,
+ "mud_warn": "나리, 진흙에 파면 물이 차서 무너집니다. 먼저 물을 빼고 메워야 합니다.",
+ "flooded": "나리! 진흙에 판 곳에 물이 찼습니다. 다 무너졌습니다.",
+ "need_mud": "나리, 물을 뺄 곳은 진흙이나 물 찬 곳입니다.",
+ "done_drain": "나리, 물을 다 뺐습니다. 이제 단단합니다.",
+ "no_pack_flood": "나리, 물 찬 곳은 다질 수 없습니다. 물부터 빼야 합니다."
 }

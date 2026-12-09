@@ -8,7 +8,7 @@ const Lines = preload("res://lines.gd")
 var D: Dictionary = Lines.data("hwaseong")
 var S: Dictionary = Lines.data("site")          # site prep: the foreman, orders, costs
 const TalkBox = preload("res://talk_box.gd")
-const GROUND := {"f": ["단단한 땅", "firm ground", 1.0], "m": ["진흙", "mud: soft, it sinks walls", 0.45], "r": ["바위", "rock: the hill", 0.7], "b": ["덤불", "brush: needs clearing", 0.6], "d": ["파낸 땅", "dug: the trench, not packed yet", 0.5], "p": ["다진 땅", "packed: ready for the foundation", 0.8]}
+const GROUND := {"f": ["단단한 땅", "firm ground", 1.0], "m": ["진흙", "mud: soft, it sinks walls", 0.45], "r": ["바위", "rock: the hill", 0.7], "b": ["덤불", "brush: needs clearing", 0.6], "d": ["파낸 땅", "dug: the trench, not packed yet", 0.5], "p": ["다진 땅", "packed: ready for the foundation", 0.8], "x": ["물 찬 구덩이", "flooded: dug in mud that was never drained", 0.4]}
 var changed := {}                          # cell index → its ground now (cleared brush is firm; dug is d)
 var ground_img: Image                      # the land's colours, a pixel a cell: updated as the ground changes
 var ground_tex: ImageTexture
@@ -54,7 +54,12 @@ var earth_reserved := 0                    # (promised to teams already packing)
 var mounds: Array = []                     # {x, z, amt}
 var mound_mm: MultiMesh
 var mounds_dirty := false
-var teams: Array = []                      # packing teams: {cells, members, center, state: forming / ram, t, need, ram}                      # {pos, logs, reserved, node}: logs stacked near the cutting, carried to the yard once it's done
+var teams: Array = []
+const TOOLS := ["cut", "dig", "pack", "drain", "erase"]
+var floods := {}                           # dug-in-mud cell → seconds until the water's in
+var flood_mm: MultiMesh
+var water_dirty := false
+var mud_warned := false                      # packing teams: {cells, members, center, state: forming / ram, t, need, ram}                      # {pos, logs, reserved, node}: logs stacked near the cutting, carried to the yard once it's done
 var logs_shown := 0
 var fps_l: Label
 var dirty_tex := false
@@ -111,7 +116,7 @@ func _ready() -> void:
 	var sv: Dictionary = _read_save()   # (what you'd done last time: the ground first, so the land is built with it)
 	for k in sv.get("changed", {}):
 		changed[int(k)] = sv.changed[k]
-		if sv.changed[k] in ["d", "p"]: _sink(int(k))
+		if sv.changed[k] in ["d", "p", "x"]: _sink(int(k))
 	var t1 := Time.get_ticks_msec(); _sky()
 	_land(); var t2 := Time.get_ticks_msec()
 	_stream()
@@ -156,6 +161,8 @@ func _cell_color(i: int) -> Color:
 	var n := gnoise.get_noise_2d(i % W, i / W) * 0.5 + 0.5
 	if kind_of(i) == "d": return Color(0.2, 0.14, 0.09).lerp(Color(0.26, 0.18, 0.11), n)
 	if kind_of(i) == "p": return Color(0.36, 0.27, 0.18).lerp(Color(0.4, 0.31, 0.2), n * 0.4)   # (packed: smooth, lighter)
+	if kind_of(i) == "x": return Color(0.17, 0.15, 0.12)
+	if D.ground[i / W][i % W] == "m" and kind_of(i) == "f": return Color(0.46, 0.38, 0.25).lerp(Color(0.42, 0.35, 0.23), n)   # (drained and filled: firm, still a little dark)
 	if D.ground[i / W][i % W] == "b" and kind_of(i) == "f": return Color(0.5, 0.44, 0.28).lerp(Color(0.44, 0.4, 0.26), n)   # (cleared: bare, a little darker)
 	return _ground_color(kind_of(i), n)
 
@@ -422,9 +429,9 @@ func _layout() -> void:
 	fps_l.position = Vector2(r.x - 250, 22)
 	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258)
 	bar.position = Vector2(0, r.y - 120); bar.size = Vector2(r.x, 120)
-	var x := (r.x - (5 * 150 + 4 * 12 + 24 + 220)) / 2.0
-	for k in ["cut", "dig", "pack", "erase"]: tool_bs[k].position = Vector2(x, 12); x += 162
-	cost_l.position = Vector2(x, 14); x += 150 + 24
+	var x := maxf(8.0, (r.x - (TOOLS.size() * 150 - 10 + 24 + 160 + 24 + 220)) / 2.0)
+	for k in TOOLS: tool_bs[k].position = Vector2(x, 12); x += 150
+	x += 14; cost_l.position = Vector2(x, 10); x += 160 + 24
 	order_b.position = Vector2(x, 12)
 
 
@@ -555,6 +562,8 @@ func _process(dt: float) -> void:
 	rider.position.y = (1.3 + absf(sin(gait)) * 0.08) if riding else 0.0
 	for w in workers: _work(w, dt)
 	_teams(dt)
+	_flood(dt)
+	if water_dirty: water_dirty = false; _draw_flood()
 	if mounds_dirty: mounds_dirty = false; _draw_mounds()
 	if dirty_tex: ground_tex.update(ground_img); dirty_tex = false
 	if paint_dirty: paint_dirty = false; _redraw_paint()
@@ -585,8 +594,8 @@ func _prep_bar(cl: Control) -> void:   # on the map: cut, dig, erase, what it co
 	var bg := Panel.new(); var st := StyleBoxTexture.new(); st.texture = load("res://ui/dlg_frame.jpg")
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]: st.set_texture_margin(side, 40)
 	bg.add_theme_stylebox_override("panel", st); bg.set_anchors_preset(Control.PRESET_FULL_RECT); bar.add_child(bg)
-	for k in ["cut", "dig", "pack", "erase"]:
-		var b := _button(bar, {"cut": "베기\ncut trees, brush", "dig": "파기\ndig the trench", "pack": "다지기\npack the trench", "erase": "지우기\nerase"}[k], 20, Vector2(150, 96))
+	for k in TOOLS:
+		var b := _button(bar, {"cut": "베기\ncut", "dig": "파기\ndig", "pack": "다지기\npack", "drain": "물 빼기\ndrain", "erase": "지우기\nerase"}[k], 22, Vector2(140, 96))
 		b.pressed.connect(func(): tool = "" if tool == k else k; _tool_marks()); tool_bs[k] = b
 	cost_l = Label.new(); cost_l.add_theme_font_size_override("font_size", 20); cost_l.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82))
 	cost_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); cost_l.add_theme_constant_override("outline_size", 4); bar.add_child(cost_l)
@@ -601,7 +610,7 @@ func _prep_bar(cl: Control) -> void:   # on the map: cut, dig, erase, what it co
 
 func _tool_marks() -> void:   # the chosen tool lit; the cost of what's marked
 	for k in tool_bs:
-		var name := "btn_150x96%s.png" % ("_sel" if k == tool else "")
+		var name := "btn_140x96%s.png" % ("_sel" if k == tool else "")
 		var st: StyleBox
 		if ResourceLoader.exists("res://ui/" + name): var t := StyleBoxTexture.new(); t.texture = load("res://ui/" + name); st = t
 		else: st = _sb("btn_sel.png" if k == tool else "btn.png", 16)
@@ -610,9 +619,12 @@ func _tool_marks() -> void:   # the chosen tool lit; the cost of what's marked
 
 
 func _cost_text() -> void:
-	var n := {"cut": 0, "dig": 0, "pack": 0}
+	var n := {"cut": 0, "dig": 0, "pack": 0, "drain": 0}
 	for i in painted: n[painted[i]] += 1
-	cost_l.text = "베기 %d칸 · %s냥\n파기 %d칸 · %s냥\n다지기 %d칸 · %s냥" % [n.cut, _n(_cost("cut")), n.dig, _n(_cost("dig")), n.pack, _n(_cost("pack"))]
+	var lines: Array = []
+	for k in ["cut", "dig", "pack", "drain"]:
+		if n[k] > 0: lines.append("%s %d칸 · %s냥" % [{"cut": "베기", "dig": "파기", "pack": "다지기", "drain": "물 빼기"}[k], n[k], _n(_cost(k))])
+	cost_l.text = "\n".join(lines) if not lines.is_empty() else "칠한 곳 없음\nnothing marked"
 	cost_l.add_theme_font_size_override("font_size", 17)
 
 
@@ -622,6 +634,7 @@ func _cost(kind: String) -> int:   # wages for what's marked: trees cost more th
 		if painted[i] != kind: continue
 		if kind == "cut": t += int(c.trees) if pine_at.has(i) else int(c.brush)
 		elif kind == "pack": t += int(c.pack)
+		elif kind == "drain": t += int(c.drain)
 		else: t += int({"r": c.dig_rock, "m": c.dig_mud}.get(kind_of(i), c.dig))
 	return t
 
@@ -644,7 +657,7 @@ func _paint_at(at: Vector2) -> void:   # a round brush, the same size on the scr
 	var g: Variant = ground_hit(at)
 	if g == null: return
 	var c0 := int(g.x / STEP); var r0 := int(g.z / STEP); var R := maxi(0, roundi(BRUSH_PX * _m_per_px() / STEP))
-	var refused := false
+	var refused := false; var mud_marked := false; var flood_refused := false
 	for dr in range(-R, R + 1):
 		for dc in range(-R, R + 1):
 			if dr * dr + dc * dc > R * R + 1: continue
@@ -657,11 +670,23 @@ func _paint_at(at: Vector2) -> void:   # a round brush, the same size on the scr
 				"cut": if has_plants(i): painted[i] = "cut"
 				"dig":
 					if has_plants(i) or _plant_near(i): refused = true
-					elif not kind_of(i) in ["d", "p"]: painted[i] = "dig"
+					elif not kind_of(i) in ["d", "p", "x"]:
+						painted[i] = "dig"
+						if kind_of(i) == "m": mud_marked = true
 				"pack":
 					if kind_of(i) == "d": painted[i] = "pack"
+					elif kind_of(i) == "x": flood_refused = true
 					elif kind_of(i) != "p": refused = true
-	var why := "need_cut" if tool == "dig" else "need_dig"
+				"drain":
+					if kind_of(i) in ["m", "x"]: painted[i] = "drain"
+					else: refused = true
+	if mud_marked and not mud_warned:   # the warning: digging in mud floods (you can still do it)
+		mud_warned = true; painting = false
+		box.say([{"who": "십장 · the foreman", "ko": S.mud_warn}], "", S.gloss, Callable())
+	if flood_refused and not told.has("no_pack_flood"):
+		told.no_pack_flood = true; painting = false
+		box.say([{"who": "십장 · the foreman", "ko": S.no_pack_flood}], "", S.gloss, Callable())
+	var why: String = {"dig": "need_cut", "pack": "need_dig", "drain": "need_mud"}.get(tool, "need_cut")
 	if refused and not told.has(why):
 		told[why] = true; painting = false
 		box.say([{"who": "십장 · the foreman", "ko": S[why]}], "", S.gloss, Callable())
@@ -675,17 +700,17 @@ func _redraw_paint() -> void:   # marked cells tinted on the ground: amber to cu
 		var i: int = cells[k]; var x := (i % W) * STEP + STEP / 2; var z := (i / W) * STEP + STEP / 2
 		paint_mm.set_instance_transform(k, Transform3D(Basis.IDENTITY, Vector3(x, height_at(x, z) + 0.25, z)))
 		var kind: String = painted[i] if painted.has(i) else queued[i].kind
-		var col: Color = {"cut": Color(1, 0.62, 0.15), "dig": Color(0.25, 0.55, 1), "pack": Color(0.85, 0.3, 0.9)}[kind]
+		var col: Color = {"cut": Color(1, 0.62, 0.15), "dig": Color(0.25, 0.55, 1), "pack": Color(0.85, 0.3, 0.9), "drain": Color(0.2, 0.9, 0.85)}[kind]
 		col.a = 0.55 if painted.has(i) else 0.12   # (ordered: just a hint, so you can watch the work)
 		paint_mm.set_instance_color(k, col)
 	_cost_text()
 
 
 func _order() -> void:   # what's marked, said to the foreman: the verb, then the ending
-	var kind := tool if tool in ["cut", "dig", "pack"] else ""
+	var kind := tool if tool in ["cut", "dig", "pack", "drain"] else ""
 	if kind == "" or not painted.values().has(kind):
 		kind = ""
-		for k in ["cut", "dig", "pack"]:
+		for k in ["cut", "dig", "pack", "drain"]:
 			if kind == "" and painted.values().has(k): kind = k
 	if kind == "": return
 	var j: Dictionary = S.jobs[kind]
@@ -706,6 +731,8 @@ func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you 
 	if f != 0:   # -세요 / -십시오 to workers: they don't know what to do with it
 		money -= int(S.confused_cost); lines.append({"who": F, "ko": S.confused})
 	elif cost > money: lines.append({"who": F, "ko": S.broke})
+	elif kind == "drain" and (v.get("right", false)) and earth < painted.values().count("drain") * int(S.earth_per_drain):   # filling takes earth from the mounds
+		lines.append({"who": F, "ko": S.no_earth})
 	elif v.get("right", false) or v.get("kind", "") == "burn":
 		money -= cost
 		lines.append({"who": F, "ko": S.yes})
@@ -716,6 +743,7 @@ func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you 
 		for w in workers:
 			if w.state == "idle": w.state = "pick"
 		if v.get("kind", "") == "burn": told["burn_pending"] = true
+		mud_warned = false   # (a new dig in mud gets the warning again)
 	else:   # the wrong job, done properly: the wages are gone
 		money -= cost; lines.append({"who": F, "ko": S.yes}); lines.append({"who": F, "ko": v.says})
 		for i in painted.keys():
@@ -980,7 +1008,7 @@ func _unsink(i: int) -> void:   # filled back in: back to how it was (a corner s
 		if v >= W * H: continue
 		var still := false
 		for c in [v, v - 1, v - W, v - W - 1]:
-			if c >= 0 and c < W * H and kind_of(c) in ["d", "p"]: still = true
+			if c >= 0 and c < W * H and kind_of(c) in ["d", "p", "x"]: still = true
 		hts[v] = float(D.heights[v]) / 10.0 - (TRENCH if still else 0.0)
 	var r := i / W; var c := i % W
 	for dr in [-1, 0, 1]:
@@ -1043,6 +1071,40 @@ func _teams(dt: float) -> void:   # each team: all four in place, then the 달�
 				teams.erase(t)
 
 
+# ---------------------------------------------------------------- mud: dig in it without draining and the water comes in
+
+func _flood(dt: float) -> void:
+	if floods.is_empty(): return
+	var now: Array = []
+	for i in floods.keys():
+		floods[i] -= dt
+		if floods[i] <= 0: now.append(i)
+	for i in now:
+		floods.erase(i)
+		if kind_of(i) in ["d", "p"]:   # (packed or not: packing doesn't hold in wet ground)
+			changed[i] = "x"; _recolor(i); dirty_tex = true; water_dirty = true; dirty_save = true
+			if queued.has(i) and queued[i].kind == "pack": queued.erase(i)
+	if not now.is_empty() and not told.has("flooded_now"):
+		told.flooded_now = true
+		get_tree().create_timer(6.0).timeout.connect(func(): told.erase("flooded_now"))   # (one shout per flood, not one per cell)
+		var say := func(): box.say([{"who": "십장 · the foreman", "ko": S.flooded}], "", S.gloss, Callable())
+		if box.visible: box.hidden.connect(say, CONNECT_ONE_SHOT)
+		else: say.call()
+
+
+func _draw_flood() -> void:   # muddy water standing in the flooded pits
+	if flood_mm == null:
+		var pm := PlaneMesh.new(); pm.size = Vector2(STEP, STEP)
+		flood_mm = MultiMesh.new(); flood_mm.transform_format = MultiMesh.TRANSFORM_3D; flood_mm.mesh = pm
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = flood_mm
+		var m := _mat("floodwater", Color(0.3, 0.33, 0.3, 0.85), 0.1); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mi.material_override = m; add_child(mi)
+	var cells: Array = changed.keys().filter(func(i): return changed[i] == "x")
+	flood_mm.instance_count = cells.size()
+	for k in cells.size():
+		var i: int = cells[k]; var x := (i % W) * STEP + STEP / 2; var z := (i / W) * STEP + STEP / 2
+		flood_mm.set_instance_transform(k, Transform3D(Basis.IDENTITY, Vector3(x, float(D.heights[i]) / 10.0 - 0.3, z)))
+
+
 func _sink(i: int) -> void:   # a dug cell: its four corners go down (a trench wall slopes into the cell next to it)
 	for v in [i, i + 1, i + W, i + W + 1]:
 		if v < W * H: hts[v] = minf(hts[v], float(D.heights[v]) / 10.0 - TRENCH)
@@ -1065,6 +1127,13 @@ func _stack_logs() -> void:   # a log in the yard for every 2 timber, in rows of
 
 func _apply(i: int) -> void:   # one cell done
 	var j: Dictionary = queued[i]; queued.erase(i)
+	if j.kind == "drain":   # the water dug out to the stream, the cell filled with earth and trodden firm
+		if kind_of(i) == "x": _unsink(i); water_dirty = true
+		changed[i] = "f"; floods.erase(i); dirty_save = true
+		if earth >= int(S.earth_per_drain): _take_earth(Vector3((i % W) * STEP, 0, (i / W) * STEP), int(S.earth_per_drain))
+		_recolor(i); dirty_tex = true
+		if queued.is_empty() and not box.visible: box.say([{"who": "십장 · the foreman", "ko": S.done_drain}], "", S.gloss, Callable())
+		return
 	if j.kind == "pack":
 		changed[i] = "p"; dirty_save = true
 		_recolor(i); dirty_tex = true
@@ -1086,6 +1155,7 @@ func _apply(i: int) -> void:   # one cell done
 				tm.set_instance_transform(p[1], Transform3D(rot * t0.basis, t0.origin + rot * (t0.basis * Vector3(0, 0.5, 0)))), 0.0, 1.0, 0.8)
 		if kind_of(i) == "b": changed[i] = "f"
 	else:
+		if kind_of(i) == "m": floods[i] = float(S.flood_time)   # dug in undrained mud: the water's coming in
 		changed[i] = "d"; dirty_save = true
 		_sink(i)
 		_throw_earth(i)
@@ -1130,7 +1200,7 @@ func save_game() -> void:
 			if ps.is_empty(): carrying += int(w.logs)
 			else: ps[0].logs += int(w.logs)
 	var d := {"money": money, "rice": rice, "timber": timber + carrying * int(S.timber_per_pine), "changed": ch, "cut": cut.keys(), "queued": q, "painted": pt,
-		"piles": ps, "earth": earth, "mounds": mounds, "told": told.keys().filter(func(k): return k != "burn_pending"), "player": [player.position.x, player.position.z], "horse": [horse.position.x, horse.position.z], "riding": riding}
+		"piles": ps, "floods": floods.keys().map(func(i): return [i, floods[i]]), "earth": earth, "mounds": mounds, "told": told.keys().filter(func(k): return k != "burn_pending"), "player": [player.position.x, player.position.z], "horse": [horse.position.x, horse.position.z], "riding": riding}
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(d))
 
@@ -1152,6 +1222,8 @@ func _restore(sv: Dictionary) -> void:   # after the land and plants are built: 
 		var h := Vector3(sv.horse[0], 0, sv.horse[1]); h.y = height_at(h.x, h.z); horse.position = h
 		if sv.get("riding", false): _mount()
 	earth = int(sv.get("earth", 0))
+	for f in sv.get("floods", []): floods[int(f[0])] = float(f[1])
+	water_dirty = true
 	for m in sv.get("mounds", []): mounds.append({"x": float(m.x), "z": float(m.z), "amt": int(m.amt)})
 	mounds_dirty = true
 	for pd in sv.get("piles", []):
@@ -1324,9 +1396,10 @@ func _run_test() -> void:
 	_check(box.visible and box.ko_text.contains("베었습니다"), "the foreman: 다 베었습니다")
 	box.skip()
 	await _shot("hwaseong_cleared")
-	# dig where it's cleared; refused where it isn't
+	# dig where it's cleared; refused where it isn't (zoomed in: a smaller brush, clear of the mud by the stream)
 	_toggle_map(); await get_tree().process_frame
 	if box.visible: box.skip()
+	_zoom(0.3); map_at = Vector2(bc.x, bc.z); _place_camera(); await get_tree().process_frame
 	await _finger(tool_bs.dig)
 	var oi := -1; var od := INF   # a bush that's still standing
 	for i in bush_at:
@@ -1337,6 +1410,7 @@ func _run_test() -> void:
 	_check(told.has("need_cut") and box.visible and box.ko_text.contains("나무부터") and not painted.has(oi), "dig where things still grow: the foreman says cut first")
 	box.skip(); painted.clear()
 	_paint_at(cam.unproject_position(bc + Vector3(1.5, 0, 1.5)))
+	if box.visible: box.skip()   # (if the patch reaches the mud by the stream, the foreman warns about it)
 	var n_dig := painted.size()
 	_check(n_dig > 0 and painted.has(bi) and painted.values().all(func(k): return k == "dig"), "파기: paint the cleared ground (%d cells)" % n_dig)
 	await _finger(order_b); await _finger(box.choice("파다")); await get_tree().process_frame; await _finger(box.choice("파라"))
@@ -1385,6 +1459,61 @@ func _run_test() -> void:
 	_check(earth == e0 - used, "and the mounds give up their earth: 흙 %d → %d" % [e0, earth])
 	_toggle_map(); await get_tree().process_frame
 	if box.visible: box.skip()
+	# mud: dig it undrained and it floods; drain it and it's firm
+	var mi_ := -1; var md := INF
+	for i in W * H:
+		if D.ground[i / W][i % W] != "m" or kind_of(i) != "m" or _plant_near(i): continue
+		var d := Vector2((i % W) * STEP - camp.x, (i / W) * STEP - camp.z).length()
+		if d < md: md = d; mi_ = i
+	var mp := Vector3((mi_ % W) * STEP + 1, 0, (mi_ / W) * STEP + 1); mp.y = height_at(mp.x, mp.z)
+	_zoom(0.35); map_at = Vector2(mp.x, mp.z); _place_camera(); await get_tree().process_frame
+	await _finger(tool_bs.dig)
+	_paint_at(cam.unproject_position(mp))
+	_check(painted.has(mi_) and box.visible and box.ko_text.contains("물이 차서"), "파기 on mud: the foreman warns it'll flood (you can still do it)")
+	box.skip()
+	var mud_cells: Array = painted.keys()
+	await _finger(order_b); await _finger(box.choice("파다")); await get_tree().process_frame; await _finger(box.choice("파라"))
+	while box.visible: await _finger(box.next_b)
+	for k in 6000:
+		if queued.is_empty(): break
+		_process(1.0 / 30.0)
+	if box.visible: box.skip()
+	_check(kind_of(mi_) == "d" and floods.has(mi_), "they dig it; the water's on its way")
+	for k in int(float(S.flood_time) * 30) + 30: _process(1.0 / 30.0)
+	_check(kind_of(mi_) == "x" and GROUND["x"][0] == "물 찬 구덩이" and flood_mm != null and flood_mm.instance_count >= mud_cells.filter(func(i): return D.ground[i / W][i % W] == "m").size(), "and it floods: 물 찬 구덩이 (%d cells)" % flood_mm.instance_count)
+	_check(box.visible and box.ko_text.contains("무너졌습니다"), "the foreman: it's flooded, it's all caved in")
+	box.skip()
+	_toggle_map(); player.position = mp + Vector3(8, 0, 8); player.position.y = height_at(player.position.x, player.position.z); target = player.position; yaw = 0.8; pitch = -0.4; dist = 18.0; _place_camera()
+	await get_tree().process_frame; await _shot("hwaseong_flooded"); _toggle_map(); _zoom(0.35); map_at = Vector2(mp.x, mp.z); _place_camera(); await get_tree().process_frame
+	if box.visible: box.skip()
+	await _finger(tool_bs.pack); _paint_at(cam.unproject_position(mp))
+	_check(not painted.has(mi_) and box.visible and box.ko_text.contains("물부터"), "you can't pack a flooded pit: drain it first")
+	box.skip(); painted.clear()
+	await _finger(tool_bs.drain); _paint_at(cam.unproject_position(mp))
+	_check(told.has("need_mud"), "the brush reaches firm ground too: only the mud and the flooded pit get marked (the foreman says so once)")
+	if box.visible: box.skip()
+	var n_dr := painted.size(); var e1 := earth
+	_check(painted.has(mi_) and painted.values().all(func(k): return k == "drain"), "물 빼기: paint the flooded pit and the mud round it (%d cells)" % n_dr)
+	await _finger(order_b)
+	_check(box.ko_text.begins_with("물을") and box.choice("빼다") != null, "물을 ___ : 빼다 (drain), 붓다 (pour), 막다 (block)")
+	await _finger(box.choice("빼다")); await get_tree().process_frame; await _finger(box.choice("빼라"))
+	while box.visible: await _finger(box.next_b)
+	for k in 6000:
+		if queued.is_empty(): break
+		_process(1.0 / 30.0)
+	if box.visible: box.skip()
+	_check(kind_of(mi_) == "f" and absf(hts[mi_] - float(D.heights[mi_]) / 10.0) < 0.01 and flood_mm.instance_count == 0 and earth == e1 - n_dr * int(S.earth_per_drain),
+		"빼라: the water's out, the pit filled with earth from the mounds: firm ground (흙 %d → %d)" % [e1, earth])
+	await _finger(tool_bs.dig); _paint_at(cam.unproject_position(mp))
+	_check(painted.has(mi_) and not box.visible, "dig there now: no warning")
+	await _finger(order_b); await _finger(box.choice("파다")); await get_tree().process_frame; await _finger(box.choice("파라"))
+	while box.visible: await _finger(box.next_b)
+	for k in 6000:
+		if queued.is_empty(): break
+		_process(1.0 / 30.0)
+	if box.visible: box.skip()
+	_check(kind_of(mi_) == "d" and not floods.has(mi_), "and it stays dry")
+	_zoom(10.0); map_at = Vector2(W, H) * STEP / 2; _place_camera()
 	# pines on the hill give timber; burning them gives none
 	var pi: int = -1; var bd := INF
 	for i in pine_at:
