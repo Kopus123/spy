@@ -35,6 +35,11 @@ var box: TalkBox
 const CAMP := Vector2(0.62, 0.52)          # the work camp, as a fraction of the site (east of the stream)
 var painting := false
 var dirty_tex := false
+const CH := 16                              # cells per side of a land piece
+const TRENCH := 1.0                         # how deep the foundation trench goes (game metres; 4 m real)
+var chunks := {}                            # Vector2i → MeshInstance3D
+var dirty_chunks := {}
+var land_mat: StandardMaterial3D
 var test := false
 var W := 0
 var H := 0
@@ -138,25 +143,39 @@ func _ground_color(k: String, n: float) -> Color:
 	return Color(0.55, 0.5, 0.33).lerp(Color(0.47, 0.5, 0.3), n)
 
 
-func _land() -> void:   # one mesh: a vertex per sample; its colour comes from a pixel-a-cell picture of the ground, so a cell can change
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+func _land() -> void:   # the land in 16 × 16-cell pieces, so a dug trench only rebuilds the pieces it touches; colour from a pixel-a-cell picture
 	gnoise.seed = 1796; gnoise.frequency = 0.08
 	ground_img = Image.create(W, H, false, Image.FORMAT_RGB8)
 	for r in H:
-		for c in W:
-			ground_img.set_pixel(c, r, _cell_color(r * W + c))
+		for c in W: ground_img.set_pixel(c, r, _cell_color(r * W + c))
+	ground_tex = ImageTexture.create_from_image(ground_img)
+	land_mat = StandardMaterial3D.new(); land_mat.albedo_texture = ground_tex; land_mat.roughness = 0.95
+	for cz in range(0, ceili(float(H - 1) / CH)):
+		for cx in range(0, ceili(float(W - 1) / CH)): _chunk(cx, cz)
+
+
+func _chunk(cx: int, cz: int) -> void:   # one piece: its vertices, normals from the heights round each one (so pieces meet without a seam)
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c0 := cx * CH; var r0 := cz * CH; var c1 := mini(c0 + CH, W - 1); var r1 := mini(r0 + CH, H - 1)
+	var nc := c1 - c0 + 1
+	for r in range(r0, r1 + 1):
+		for c in range(c0, c1 + 1):
+			var hl := hts[r * W + maxi(c - 1, 0)]; var hr := hts[r * W + mini(c + 1, W - 1)]
+			var hu := hts[maxi(r - 1, 0) * W + c]; var hd := hts[mini(r + 1, H - 1) * W + c]
+			st.set_normal(Vector3(hl - hr, 2.0 * STEP, hu - hd).normalized())
 			st.set_uv(Vector2((c + 0.5) / W, (r + 0.5) / H))
 			st.add_vertex(Vector3(c * STEP, hts[r * W + c], r * STEP))
-	for r in H - 1:
-		for c in W - 1:
-			var i := r * W + c
-			st.add_index(i); st.add_index(i + 1); st.add_index(i + W)
-			st.add_index(i + 1); st.add_index(i + W + 1); st.add_index(i + W)
-	st.generate_normals()
-	var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.name = "Land"
-	ground_tex = ImageTexture.create_from_image(ground_img)
-	var m := StandardMaterial3D.new(); m.albedo_texture = ground_tex; m.roughness = 0.95; mi.material_override = m
-	add_child(mi)
+	for r in range(r1 - r0):
+		for c in range(c1 - c0):
+			var i := r * nc + c
+			st.add_index(i); st.add_index(i + 1); st.add_index(i + nc)
+			st.add_index(i + 1); st.add_index(i + nc + 1); st.add_index(i + nc)
+	var key := Vector2i(cx, cz)
+	if not chunks.has(key):
+		var mi := MeshInstance3D.new(); mi.material_override = land_mat; mi.name = "Land"; add_child(mi); chunks[key] = mi
+	chunks[key].mesh = st.commit()
+
+
 	# the land's edge: drop it down to a skirt so it doesn't float
 	var sk := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(W * STEP + 400, 1, H * STEP + 400); sk.mesh = bm
 	sk.position = Vector3(W * STEP / 2, -4.0, H * STEP / 2); sk.material_override = _mat("far", Color(0.42, 0.46, 0.3)); add_child(sk)
@@ -437,6 +456,8 @@ func _process(dt: float) -> void:
 	rider.position.y = (1.3 + absf(sin(gait)) * 0.08) if riding else 0.0
 	for w in workers: _work(w, dt)
 	if dirty_tex: ground_tex.update(ground_img); dirty_tex = false
+	for ck in dirty_chunks: _chunk(ck.x, ck.y)
+	dirty_chunks.clear()
 	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d" % [_n(money), _n(rice), timber]
 	ground_l.text = "%s · %s" % [GROUND[k][0], GROUND[k][1]]
 
@@ -639,7 +660,14 @@ func _apply(i: int) -> void:   # one cell done
 			if not j.burn: timber += int(S.timber_per_pine)
 		if kind_of(i) == "b": changed[i] = "f"
 	else:
-		changed[i] = "d"; hts[i] -= 0.0   # (the trench shows as dug earth; its depth comes with the walls)
+		changed[i] = "d"
+		var r := i / W; var c := i % W
+		for v in [i, i + 1, i + W, i + W + 1]:   # the cell's four corners go down (a trench wall slopes into the cell next to it)
+			if v < W * H: hts[v] = minf(hts[v], float(D.heights[v]) / 10.0 - TRENCH)
+		for dr in [-1, 0, 1]:
+			for dc in [-1, 0, 1]:
+				var rr: int = r + dr; var cc: int = c + dc
+				if rr >= 0 and cc >= 0 and rr < H and cc < W: dirty_chunks[Vector2i(mini(cc / CH, ceili(float(W - 1) / CH) - 1), mini(rr / CH, ceili(float(H - 1) / CH) - 1))] = true
 	_recolor(i); dirty_tex = true
 	if queued.is_empty():
 		_redraw_paint()
@@ -809,6 +837,14 @@ func _run_test() -> void:
 		if queued.is_empty(): break
 		_process(1.0 / 30.0)
 	_check(queued.is_empty() and kind_of(bi) == "d" and GROUND["d"][0] == "파낸 땅", "파라: they dig the trench")
+	var cx := (bi % W) * STEP + STEP / 2; var cz := (bi / W) * STEP + STEP / 2
+	_check(float(D.heights[bi]) / 10.0 - hts[bi] > TRENCH - 0.01 and chunks.size() > 100, "and the ground really goes down: a %.1f m trench" % TRENCH)
+	if box.visible: box.skip()
+	_toggle_map(); player.position = Vector3(cx + 14, 0, cz + 12); player.position.y = height_at(player.position.x, player.position.z); target = player.position
+	yaw = 0.85; pitch = -0.28; dist = 18.0; _place_camera(); _process(0.01)
+	await get_tree().process_frame
+	await _shot("hwaseong_trench")
+	_toggle_map(); await get_tree().process_frame
 	if box.visible: box.skip()
 	# pines on the hill give timber; burning them gives none
 	var pi: int = -1; var bd := INF
