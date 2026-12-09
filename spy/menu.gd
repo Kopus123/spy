@@ -23,7 +23,7 @@ func _ready() -> void:
 	# missions: the gala, and the ones still to come
 	var mrow := _cards(missions, "임무 · Missions")
 	mrow.add_child(_card("갈라 · The gala", "A penthouse party in Seoul. Pass as Eric Shin and get the broker's drive.", true, "res://cover.tscn"))
-	mrow.add_child(_card("화성 · Fortress", "Summoned to the King's council in Hanyang: he gives you a fortress at Suwon. Then the site itself, the real land at a quarter of real size.", true, "res://court.tscn"))
+	mrow.add_child(_card("화성 · Fortress", "The King gives you a fortress to build at Suwon. Clear the land and start the work.", true, "res://court.tscn"))
 	mrow.add_child(_card("", "", false))
 	# endings: practice games, still to come
 	var erow := _cards(endings, "어미 · Endings")
@@ -137,6 +137,11 @@ func _run_test() -> void:
 	hb[0].pressed.emit(); await get_tree().process_frame
 	var cards := _btns(missions).filter(func(b): return b.has_meta("open"))
 	_check(missions.visible and cards.size() == 3 and cards[0].get_meta("open") and cards[1].get_meta("open") and not cards[2].get_meta("open") and cards[2].disabled, "Missions: the gala, the fortress 3D test, and a locked card (coming soon)")
+	await get_tree().process_frame
+	_check(cards.all(func(c): return c.get_child(0).get_combined_minimum_size().y <= CARD.y - 48), "every card's words and Play fit inside the card")
+	await RenderingServer.frame_post_draw
+	var shots := ProjectSettings.globalize_path("res://").path_join("../build/spy"); DirAccess.make_dir_recursive_absolute(shots)
+	get_viewport().get_texture().get_image().save_png(shots.path_join("menu_missions.png"))
 	await get_tree().process_frame
 	var dir := ProjectSettings.globalize_path("res://").path_join("../build/spy"); DirAccess.make_dir_recursive_absolute(dir)
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(dir.path_join("menu_missions.png"))
