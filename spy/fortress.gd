@@ -139,6 +139,19 @@ var again_b: Button
 const TALK_H := 250.0                     # the dialog box: about a third of the screen
 const ORDER_H := 290.0
 var review_go: Callable                   # (skip) what "build it" does at a review
+var has := {}                             # supplies the state has delivered: scaffold, crane, tools → true
+var stone_left := 0                       # stone at the site for the tower
+var mad := 0                              # how annoyed the officials are (casual letters)
+var letter := {}                          # the letter you're writing: to, item, amount
+var letter_on := false
+var write_b: Button
+var carts: Array = []                     # {node, key, n, goal, back}
+var told := {}                            # stall lines the stonemason has already said
+var stall := ""                           # why the workers stopped: stone / scaffold
+var heavy := 0                            # heavy stone lifted up high without a crane
+var later: Array = []                     # lines to say once nothing else is on screen
+var scaffold_vis: Node3D
+const CART_FROM := Vector3(48, 0, 26)     # where the state's carts come in from
 
 
 func _ready() -> void:
@@ -172,7 +185,7 @@ func _materials() -> void:
 	_mat("king_robe", Color(0.72, 0.1, 0.1)); _mat("servant", Color(0.24, 0.4, 0.3)); _mat("craft_robe", Color(0.55, 0.5, 0.42))
 	_mat("mask_white", Color(0.93, 0.91, 0.86), 0.5); _mat("mask_wood", Color(0.55, 0.37, 0.2), 0.6)
 	_mat("navy", Color(0.1, 0.16, 0.36)); _mat("peak", Color(0.2, 0.5, 0.32)); _mat("moon", Color(0.95, 0.95, 0.92)); _mat("sun", Color(0.85, 0.18, 0.12))
-	_mat("rope", Color(0.85, 0.75, 0.5)); _mat("flag_y", Color(0.9, 0.75, 0.2)); _mat("rubble", Color(0.6, 0.58, 0.55)); _mat("chalk", Color(0.95, 0.95, 0.9), 1.0)
+	_mat("rope", Color(0.85, 0.75, 0.5)); _mat("flag_y", Color(0.9, 0.75, 0.2)); _mat("rubble", Color(0.6, 0.58, 0.55)); _mat("chalk", Color(0.95, 0.95, 0.9), 1.0); _mat("ox", Color(0.42, 0.28, 0.17))
 	for k in D.materials.size(): var c: Array = D.materials[k].color; _mat("m%d" % k, Color(c[0], c[1], c[2]))
 
 
@@ -391,6 +404,7 @@ func _build_hud() -> void:
 		z.pressed.connect(func(): dist = clampf(dist * (0.8 if k == 0 else 1.25), 8.0, 70.0); _place_camera())
 	skip_b = _button(cl, "SKIP", 22, Vector2(1150, 72), Vector2(116, 52)); skip_b.pressed.connect(_skip)
 	_chevron(skip_b, "chev2.png", Vector2(22, 16))   # (while developing) jump past whatever's happening
+	write_b = _button(cl, "글 쓰기", 22, Vector2(1150, 134), Vector2(116, 52)); write_b.visible = false; write_b.pressed.connect(_open_letter)   # write to the state for supplies
 	def_l = _label(cl, "", 22, Color(1, 0.95, 0.7), Vector2(16, 566)); def_l.visible = false
 	near_b = _button(cl, "", 30, Vector2(400, 560), Vector2(480, 100)); near_b.visible = false
 	near_b.pressed.connect(_on_near)
@@ -487,7 +501,7 @@ func _layout() -> void:   # everything pinned to the real screen's edges: full-w
 		var shift: float = (W - 1280) / 2.0 - float(bar.get_meta("dx"))
 		for k in kids: k.position.x += shift
 		bar.set_meta("dx", (W - 1280) / 2.0)
-	menu_b.position = Vector2(W - 130, 10); skip_b.position = Vector2(W - 130, 72)
+	menu_b.position = Vector2(W - 130, 10); skip_b.position = Vector2(W - 130, 72); write_b.position = Vector2(W - 130, 134)
 	for k in zoom_bs.size(): zoom_bs[k].position = Vector2(W - 90, H * 0.35 + k * 84)
 	near_b.position = Vector2((W - 480) / 2.0, H - 160)
 	tip_l.position = Vector2(24, H - 40); def_l.position = Vector2(16, H - 154); plan_cost_l.position.y = 134
@@ -507,7 +521,7 @@ func _plan_marks() -> void:
 
 
 func _set_goal() -> void:
-	money_l.text = "돈 %d냥" % money
+	money_l.text = "돈 %d냥" % money + ("    돌 %d개" % stone_left if el_grid != null else "")
 	goal_l.get_parent().visible = true
 	goal_l.text = {"king": "The King has come to the site. Walk up to him.", "craftsman": "Find the master stonemason (석수) by the stone pile.",
 		"order": "Stand on the roped-off spot and order the stone brought.", "hauling": "The workers are bringing the stone: %d of %d." % [delivered, D.haul],
@@ -638,6 +652,7 @@ func _open_order() -> void:
 
 func _choices(opts: Array, then: Callable) -> void:   # three big buttons: [text, what it means]
 	for c in order_row.get_children(): c.queue_free()
+	order_row.position.x = (order_pp.size.x - 3 * 376 - 2 * 24) / 2.0
 	for o in opts:
 		var b := _button(order_row, o[0], 32, Vector2.ZERO, Vector2(376, 130))
 		b.pressed.connect(func(): then.call(o[1]))
@@ -946,7 +961,7 @@ func _start_elev() -> void:
 		el_grid = Node3D.new(); add_child(el_grid); el_vis = Node3D.new(); add_child(el_vis)
 		for c in ncols + 1: _box(el_grid, Vector3(0.04, ROWS, 0.02), Vector3(SITE.x - GRID / 2.0 + x0 + c, 0.5 + ROWS / 2.0, z_face), "chalk")
 		for r in ROWS + 1: _box(el_grid, Vector3(ncols, 0.04, 0.02), Vector3(SITE.x - GRID / 2.0 + x0 + ncols / 2.0, 0.5 + r, z_face), "chalk")
-		money += int(D.funds)   # the office sends money for the walls
+		money += int(D.funds); stone_left += int(D.stone_start)   # the office sends money for the walls (and there's a little stone)
 		_talk(D.tower_intro, "", Callable())
 	el_grid.visible = true; el_vis.visible = true
 	stage = "elev"; target = player.position
@@ -1035,6 +1050,8 @@ func _begin_raise(w: Dictionary, sev: int) -> void:   # the drawing becomes bloc
 	for m in ["stone", "brick"]:
 		if blocks.any(func(b): return _block_mat(b.kind) == m): tower_order.append(m)
 	set_meta("blocks", blocks)
+	stall = ""
+	if has.get("scaffold", false): _show_scaffold()
 	stage = "raise"; _swing_to(_orbit_view(), false); _set_goal()
 
 
@@ -1059,6 +1076,7 @@ func _block_mat(kind: String) -> String:
 func _raise_next() -> void:   # the order for this material is given: queue its blocks, lowest first
 	var m: String = tower_order.pop_front()
 	tower_q = get_meta("blocks").filter(func(b): return _block_mat(b.kind) == m)
+	stall = ""
 	for w in workers: w.state = "to_pile"; w.wait = randf() * 1.0
 
 
@@ -1070,14 +1088,25 @@ func _work_tower(w: Dictionary) -> void:   # two blocks a trip
 		return
 	if w.state == "to_pile":
 		if tower_q.is_empty(): w.state = "idle"; return
-		w.load = [tower_q.pop_front()]
-		if not tower_q.is_empty(): w.load.append(tower_q.pop_front())
+		var why := _blocked(tower_q[0])
+		if why != "": w.state = "idle"; _stalled(why); return
+		w.load = [_take()]
+		if not tower_q.is_empty() and _blocked(tower_q[0]) == "": w.load.append(_take())
 		w.cell = w.load[0].cell
 		w.carry = _box(n, Vector3(0.7, 0.5, 0.7), Vector3(0, 2.0, 0), "m3" if _block_mat(w.load[0].kind) == "stone" else "m2"); w.state = "to_cell"; w.wait = 0.3
+		if not has.get("tools", false):   # no chisels and hammers: the stone takes long to dress, and the wages run on
+			w.wait = 1.6; money -= int(D.wage_slow); _stalled("tools")
+			if money <= 0: stage = "failed"; fail_p.visible = true
 	else:
 		if w.carry: w.carry.free(); w.carry = null
-		for b in w.load: _place_block(b)
+		var hurt := false
+		for b in w.load:
+			_place_block(b)
+			if _block_mat(b.kind) == "stone" and b.row >= 2 and not has.get("crane", false):   # heavy stone hauled up by hand
+				heavy += 1
+				if (heavy - 1) % int(D.hurt_every) == 0: hurt = true
 		w.load = []; w.state = "to_pile"; w.wait = 0.3
+		if hurt: _hurt(w)
 		_settle()
 
 
@@ -1125,9 +1154,200 @@ func _collapse() -> void:   # every block falls and scatters; the money's gone
 func _raise_goal() -> String:
 	if stage != "raise": return ""
 	var busy := workers.any(func(w): return w.state != "idle")
-	if busy or not tower_q.is_empty(): return "The workers are raising the tower: %d of %d blocks." % [tower_n, tower_total]
+	if not busy and not tower_q.is_empty() and stall in ["stone", "scaffold"]: return D.stall[stall][1] + "  Tap 글 쓰기 to write to the state."
+	if busy or not tower_q.is_empty(): return "The workers are raising the tower: %d of %d blocks." % [tower_n, tower_total] + ("" if has.get("tools", false) else "  (No 정과 망치: slow, +%d냥 a trip.)" % D.wage_slow)
 	if tower_order.is_empty(): return ""
 	return "Stand by the tower and order the %s." % ("stone (돌)" if tower_order[0] == "stone" else "brick (벽돌)")
+
+
+# ---------------------------------------------------------------- supplies: write to the state, a cart brings them, and what goes wrong without
+
+func _take() -> Dictionary:   # the next block off the queue (stone comes out of what's at the site)
+	var b: Dictionary = tower_q.pop_front()
+	if _block_mat(b.kind) == "stone": stone_left -= 1
+	return b
+
+
+func _blocked(b: Dictionary) -> String:   # why this block can't go up yet
+	if _block_mat(b.kind) == "stone" and stone_left <= 0: return "stone"
+	if b.row >= 2 and not has.get("scaffold", false): return "scaffold"   # above head height you need something to stand on
+	return ""
+
+
+func _stalled(why: String) -> void:   # the stonemason tells you, once each
+	if why != "tools": stall = why
+	if told.has(why): return
+	told[why] = true
+	var note: String = D.stall[why][1]
+	if why == "tools": note = note % D.wage_slow
+	_tell([{"who": D.review.who, "ko": D.stall[why][0], "note": note}])
+
+
+func _hurt(w: Dictionary) -> void:   # a worker drops heavy stone: the doctor's paid, and he's out for the rest of the build
+	w.hurt = true; w.state = "idle"; money -= int(D.doctor)
+	var n: Node3D = w.node
+	n.rotation = Vector3(PI / 2, randf() * TAU, 0); n.position = n.position + Vector3(0, 0.38, 2.2)
+	_tell([{"who": D.review.who, "ko": D.stall.hurt[0], "note": D.stall.hurt[1] % D.doctor}])
+	if money <= 0: stage = "failed"; fail_p.visible = true
+
+
+func _tell(lines: Array) -> void:   # said as soon as nothing else is on screen
+	later.append_array(lines)
+
+
+func _open_letter() -> void:   # to whom, what, (how many), and how you end it
+	order_p.visible = true; near_b.visible = false; letter_on = true; letter = {}
+	var R: Dictionary = D.request
+	order_frame.text = "___에 올립니다."; order_ask.text = R.ask_to
+	var opts: Array = R.to.duplicate(); opts.shuffle()
+	_choices(opts.map(func(t): return [t.ko, t]), func(t: Dictionary):
+		letter.to = t
+		order_frame.text = "%s에 올립니다.  ___" % t.ko; order_ask.text = R.ask_item
+		_choices(R.items.map(func(it): return [it.ko + "\n" + ("%d냥 a stone" % it.price if it.key == "stone" else "%d냥" % it.price), it]), _letter_item)
+		_letter_rows())
+	_letter_rows()
+
+
+func _letter_rows() -> void:   # five items don't fit in a row of three: smaller buttons
+	var bs := order_row.get_children().filter(func(b): return not b.is_queued_for_deletion())
+	var n := bs.size()
+	var w := floorf(minf(376.0, (order_pp.size.x - 60 - (n - 1) * 24) / maxf(n, 1)))
+	for b in bs: b.custom_minimum_size = Vector2(w, 130); b.size = Vector2(w, 130); _style_button(b)
+	order_row.position.x = (order_pp.size.x - n * w - (n - 1) * 24) / 2.0
+
+
+func _letter_item(it: Dictionary) -> void:
+	letter.item = it; letter.n = 1
+	var R: Dictionary = D.request
+	if it.key == "stone":
+		order_frame.text = "%s에 올립니다.  %s ___ 보내 ___" % [letter.to.ko, it.obj]; order_ask.text = R.ask_amount
+		_choices(R.amounts.map(func(a): return [a.ko + "\n%d냥" % (a.n * it.price), a]), func(a: Dictionary): letter.n = a.n; letter.amount = a.ko; _letter_end())
+		_letter_rows()
+	else: _letter_end()
+
+
+func _letter_end() -> void:
+	var R: Dictionary = D.request
+	order_frame.text = "%s에 올립니다.  %s %s___" % [letter.to.ko, letter.item.obj, letter.get("amount", "") + " " if letter.has("amount") else ""]
+	order_ask.text = R.ask_ending
+	var opts: Array = R.endings.duplicate(); opts.shuffle()
+	_choices(opts.map(func(e): return [e.ko, e]), _send_letter)
+	_letter_rows()
+
+
+func _send_letter(e: Dictionary) -> void:   # off it goes; how it's received
+	order_p.visible = false; letter_on = false
+	var R: Dictionary = D.request; var it: Dictionary = letter.item; var to: Dictionary = letter.to
+	var said := "%s에 올립니다. %s %s%s." % [to.ko, it.obj, letter.get("amount", "") + " " if letter.has("amount") else "", e.ko]
+	var lines: Array = [{"who": "나 · you", "ko": said}]
+	var cost: int = R.reject_cost
+	if not to.get("right", false):   # the wrong office sends it back
+		money -= cost; lines.append({"who": to.who, "ko": to.says, "note": "−%d냥   %s" % [cost, to.what]})
+	elif not e.get("right", false):   # too casual for the state
+		money -= cost; mad += int(e.mad); lines.append({"who": R.who, "ko": e.says, "note": "−%d냥   %s" % [cost, e.what]})
+	else:
+		var price: int = it.price * letter.n
+		if price > money: lines.append({"who": R.who, "ko": R.broke})
+		else:
+			money -= price
+			lines.append({"who": R.who, "ko": R.yes, "note": "−%d냥   %s%s is on its way by cart." % [price, it.ko, " × %d" % letter.n if it.key == "stone" else ""]})
+			_send_cart(it.key, letter.n)
+	_talk(lines, "", Callable()); _set_goal()
+
+
+func _cyl(parent: Node3D, r: float, h: float, at: Vector3, mat: String, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); var c := CylinderMesh.new(); c.top_radius = r; c.bottom_radius = r; c.height = h; mi.mesh = c
+	mi.material_override = mats[mat]; mi.position = at; mi.rotation = rot; parent.add_child(mi); return mi
+
+
+func _send_cart(key: String, n: int) -> void:   # an ox cart, loaded, comes in across the field to the site
+	var c := Node3D.new(); c.position = CART_FROM; add_child(c)
+	_box(c, Vector3(1.5, 0.35, 2.6), Vector3(0, 0.95, 0), "wood")
+	for s in [-1, 1]:
+		_cyl(c, 0.6, 0.12, Vector3(s * 0.85, 0.6, -0.3), "wood", Vector3(0, 0, PI / 2))
+		_box(c, Vector3(0.08, 0.08, 1.8), Vector3(s * 0.45, 0.95, 2.1), "wood")   # the shafts
+	var ox := Node3D.new(); ox.position = Vector3(0, 0, 3.4); c.add_child(ox)   # (no face: a plain block of a head)
+	_box(ox, Vector3(0.95, 0.9, 1.9), Vector3(0, 1.25, 0), "ox"); _box(ox, Vector3(0.5, 0.5, 0.6), Vector3(0, 1.5, 1.15), "ox")
+	for s in [-1, 1]:
+		_box(ox, Vector3(0.3, 0.06, 0.06), Vector3(s * 0.35, 1.8, 1.05), "cloth")   # horns
+		for f in [-1, 1]: _box(ox, Vector3(0.18, 0.8, 0.18), Vector3(s * 0.3, 0.4, f * 0.7), "ox")
+	match key:   # the load
+		"scaffold": for k in 6: _box(c, Vector3(0.12, 0.12, 3.4), Vector3(-0.5 + k * 0.2, 1.2 + (k % 2) * 0.12, 0), "pole")
+		"crane":
+			_box(c, Vector3(0.2, 0.2, 3.0), Vector3(-0.4, 1.25, 0), "wood"); _box(c, Vector3(0.2, 0.2, 3.0), Vector3(0.4, 1.25, 0), "wood")
+			_cyl(c, 0.55, 0.15, Vector3(0, 1.75, -0.4), "wood", Vector3(0, 0, PI / 2))
+		"tools": _box(c, Vector3(0.9, 0.45, 0.7), Vector3(0, 1.35, 0), "pole"); _box(c, Vector3(0.95, 0.05, 0.75), Vector3(0, 1.6, 0), "hat")
+		"stone": for k in 6: _box(c, BLOCK * 0.5, Vector3(-0.4 + (k % 2) * 0.8, 1.35 + (k / 4) * 0.4, -0.8 + (k % 3) * 0.8), "stone_new")
+		"tiles": for k in 4: _box(c, Vector3(1.2, 0.12, 0.8), Vector3(0, 1.2 + k * 0.13, 0), "roof")
+	carts.append({"node": c, "key": key, "n": n, "goal": SITE + Vector3(-7, 0, 9), "back": false})
+
+
+func _drive(c: Dictionary, dt: float) -> void:
+	var n: Node3D = c.node
+	var to: Vector3 = c.goal - n.position; to.y = 0
+	if to.length() > 0.3:
+		n.position += to.normalized() * minf(to.length(), 5.0 * dt); n.rotation.y = atan2(to.x, to.z); return
+	if not c.back: _unload(c); c.back = true; c.goal = CART_FROM
+	else: carts.erase(c); n.queue_free()
+
+
+func _unload(c: Dictionary) -> void:   # the load comes off; now the work can use it
+	var n: Node3D = c.node
+	for k in n.get_children():
+		if k is MeshInstance3D and k.position.y > 1.1: k.queue_free()   # (the load sits on the bed)
+	var it: Dictionary = {}
+	for i in D.request.items:
+		if i.key == c.key: it = i
+	var lines: Array = [{"who": D.review.who, "ko": D.request.arrived, "note": "Delivered: %s%s" % [it.ko, " × %d" % c.n if c.key == "stone" else ""]}]
+	var depot := SITE + Vector3(-6.5, 0, 6.5)
+	match c.key:
+		"scaffold": has.scaffold = true; _show_scaffold()
+		"crane": has.crane = true; _build_crane()
+		"tools": has.tools = true; _box(self, Vector3(0.9, 0.45, 0.7), depot + Vector3(1.2, 0.22, 0), "pole"); _box(self, Vector3(0.95, 0.05, 0.75), depot + Vector3(1.2, 0.47, 0), "hat")
+		"stone":
+			stone_left += c.n
+			for k in mini(c.n / 10, 10): _box(self, BLOCK * 0.95, depot + Vector3(-1.2 - (k % 2) * 1.7, 0.4 + (k / 4) * 0.8, ((k / 2) % 2) * 1.5), "stone_new")
+		"tiles":
+			for k in 5: _box(self, Vector3(1.2, 0.12, 0.8), depot + Vector3(0, 0.06 + k * 0.13, -2.0), "roof")
+			lines.append({"who": D.review.who, "ko": D.request.tiles, "note": D.request.tiles_note})
+	_tell(lines)
+	if stage == "raise" and not tower_q.is_empty():   # back to work
+		stall = ""
+		for w in workers:
+			if w.state == "idle": w.state = "to_pile"; w.wait = randf() * 0.8
+	_set_goal()
+
+
+func _show_scaffold() -> void:   # poles round the tower's footprint, ledgers every two metres (before there's a foundation: a stack of poles)
+	if scaffold_vis != null: scaffold_vis.free()
+	scaffold_vis = Node3D.new(); add_child(scaffold_vis)
+	if cells.is_empty():
+		for k in 8: _box(scaffold_vis, Vector3(0.12, 0.12, 4.0), SITE + Vector3(-6.5 + k * 0.18, 0.06 + (k % 2) * 0.12, 4.5), "pole")
+		return
+	var lo := Vector3(INF, 0, INF); var hi := Vector3(-INF, 0, -INF)
+	for k in cells:
+		var p := _cell_at(k); lo = Vector3(minf(lo.x, p.x), 0, minf(lo.z, p.z)); hi = Vector3(maxf(hi.x, p.x), 0, maxf(hi.z, p.z))
+	lo -= Vector3(1.2, 0, 1.2); hi += Vector3(1.2, 0, 1.2)
+	var top := float(ROWS) + 1.5
+	var sx := hi.x - lo.x; var sz := hi.z - lo.z
+	for i in int(sx / 2.0) + 1:
+		for z in [lo.z, hi.z]: _box(scaffold_vis, Vector3(0.1, top, 0.1), Vector3(lo.x + i * sx / int(sx / 2.0), top / 2, z), "pole")
+	for i in range(1, int(sz / 2.0)):
+		for x in [lo.x, hi.x]: _box(scaffold_vis, Vector3(0.1, top, 0.1), Vector3(x, top / 2, lo.z + i * sz / int(sz / 2.0)), "pole")
+	for h in range(2, int(top), 2):
+		for z in [lo.z, hi.z]: _box(scaffold_vis, Vector3(sx, 0.08, 0.08), Vector3((lo.x + hi.x) / 2, h, z), "pole")
+		for x in [lo.x, hi.x]: _box(scaffold_vis, Vector3(0.08, 0.08, sz), Vector3(x, h, (lo.z + hi.z) / 2), "pole")
+
+
+func _build_crane() -> void:   # 거중기: two tall posts and a beam with the pulleys, a windlass wheel at each side below
+	var c := Node3D.new(); c.position = SITE + Vector3(9.5, 0, -1.0); c.rotation.y = PI / 2; add_child(c)
+	_box(c, Vector3(3.0, 0.25, 2.2), Vector3(0, 0.12, 0), "wood")
+	for s in [-1, 1]:
+		var p := _box(c, Vector3(0.22, 7.0, 0.22), Vector3(s * 1.0, 3.6, 0), "wood"); p.rotation.z = s * 0.06
+		_cyl(c, 0.9, 0.14, Vector3(s * 1.35, 1.0, 0.6), "pole", Vector3(0, 0, PI / 2))
+	_box(c, Vector3(2.8, 0.26, 0.3), Vector3(0, 7.1, 0), "wood")
+	for k in 2: _cyl(c, 0.22, 0.2, Vector3(-0.4 + k * 0.8, 6.6, 0), "pole", Vector3(0, 0, PI / 2))
+	_box(c, Vector3(0.04, 4.6, 0.04), Vector3(0, 4.2, 0), "rope"); _box(c, Vector3(0.5, 0.4, 0.5), Vector3(0, 1.9, 0), "pole")
 
 
 # ---------------------------------------------------------------- (while developing) skip whatever's happening
@@ -1135,6 +1355,7 @@ func _raise_goal() -> String:
 func _skip() -> void:
 	if talk_p.visible:   # the whole conversation, with your reply
 		talk_q = [talk_q.back()]; _talk_end(); return
+	if order_p.visible and letter_on: order_p.visible = false; letter_on = false; return
 	if order_p.visible:
 		if order_frame.text == "어떻게 할까요?":   # a review: build it as it is
 			order_p.visible = false
@@ -1285,6 +1506,11 @@ func _process(dt: float) -> void:
 		player.position.y = absf(sin(Time.get_ticks_msec() * 0.012)) * 0.08
 		_place_camera()
 	for w in workers: _work(w, dt)
+	workers = workers.filter(func(w): return not w.get("hurt", false))   # (a hurt worker is out for the rest of the build)
+	for c in carts.duplicate(): _drive(c, dt)
+	if not later.is_empty() and not _busy() and not fail_p.visible:
+		var ls := later; later = []; _talk(ls, "", Callable())
+	write_b.visible = stage not in ["king", "craftsman", "failed", "collapsed"] and not _busy() and not fail_p.visible
 	near = _near_now()
 	near_b.visible = near != "" and not _busy()
 	tip_l.visible = not _busy()
@@ -1395,6 +1621,24 @@ func _say(verb: String, form: String) -> void:   # (tester) open the order, pick
 	await _finger(near_b)
 	await _finger(_choice(verb)); await get_tree().process_frame
 	await _finger(_choice(form))
+	while talk_p.visible: await _finger(next_b)
+
+
+func _run_until(done: Callable) -> void:   # (tester) run the site fast until something's true; talk boxes are read through
+	for k in 12000:
+		if done.call(): return
+		_process(1.0 / 30.0)
+		if talk_p.visible: talk_p.visible = false
+	print("  (timed out)")
+
+
+func _write(picks: Array) -> void:   # (tester) write a letter: to, item, (amount), ending; read the reply
+	while talk_p.visible: await _finger(next_b)
+	await get_tree().process_frame
+	await _finger(write_b)
+	for p in picks:
+		if p == "": continue
+		await _finger(_choice(p)); await get_tree().process_frame
 	while talk_p.visible: await _finger(next_b)
 
 
@@ -1554,11 +1798,46 @@ func _run_test() -> void:
 		_process(1.0 / 30.0)
 	await get_tree().process_frame
 	_check(near == "order", "order the stone")
+	_check(stone_left == D.stone_start and has.is_empty() and write_b.visible, "only 30 stones, no supplies yet; 글 쓰기 is on the screen")
+	var m0 := money
 	await _say("쌓다", "쌓아라")
-	for k in 6000:
-		_process(1.0 / 30.0)
-		if tower_q.is_empty() and workers.all(func(w2): return w2.state == "idle"): break
-	await get_tree().process_frame
+	await _run_until(func(): return stall != "" and workers.all(func(w2): return w2.state == "idle"))
+	_check(stall == "stone" and tower_n == D.stone_start and stone_left == 0, "they run out of stone after %d blocks" % tower_n)
+	_check(money < m0 and told.has("tools"), "no 정과 망치: slow, and the wages run on (−%d냥)" % (m0 - money))
+	await _shot("fortress_stalled")
+	m0 = money
+	await _write(["호조", "돌", "쉰 개", "보내 주십시오"])
+	_check(money == m0 - D.request.reject_cost and carts.is_empty(), "a letter to 호조 (taxes) comes back: −30냥")
+	await _write(["공조", "돌", "쉰 개", "보내 주세요"])
+	_check(money == m0 - 60 and mad == 1 and carts.is_empty(), "-세요 to the state: sent back, officials annoyed")
+	await _finger(write_b); await _finger(_choice("공조")); await get_tree().process_frame
+	_check(order_row.get_child_count() >= 5 and _choice("정과 망치") != null, "the letter: five things you can ask for")
+	await _shot("fortress_letter")
+	await _finger(_choice("기와")); await get_tree().process_frame; await _finger(_choice("보내 주십시오"))
+	while talk_p.visible: await _finger(next_b)
+	_check(money == m0 - 120 and carts.size() == 1, "기와 (roof tiles) by mistake: they send what you wrote, −60냥")
+	await _write(["공조", "돌", "쉰 개", "보내 주십시오"])
+	_check(money == m0 - 220 and carts.size() == 2, "공조, 돌 쉰 개, 보내 주십시오: fifty stones on the way, −100냥")
+	for k in 200: _process(1.0 / 30.0)
+	yaw = 0.9; pitch = -0.3; dist = 26.0; player.position = SITE + Vector3(-2, 0, 10); _place_camera()
+	await _shot("fortress_cart")
+	await _run_until(func(): return carts.all(func(c): return c.back))
+	_check(stall == "" and told.has("stone"), "the carts come in (the tiles, the stone) and the work goes on")
+	await _run_until(func(): return stall == "scaffold" and workers.all(func(w2): return w2.state == "idle"))
+	_check(stall == "scaffold" and tower_top == 1, "back to work, until head height: no 비계")
+	m0 = money
+	await _write(["공조", "비계", "", "보내 주십시오"])
+	await _run_until(func(): return has.get("scaffold", false))
+	_check(scaffold_vis != null and scaffold_vis.get_child_count() > 20, "the scaffolding goes up round the tower")
+	await _run_until(func(): return workers.size() < 6)
+	_check(workers.size() == 5 and money <= m0 - 80 - D.doctor, "heavy stone up high with no 거중기: a worker is hurt (doctor, and one fewer)")
+	await _write(["공조", "거중기", "", "보내 주십시오"]); await _write(["공조", "정과 망치", "", "보내 주십시오"])
+	await _run_until(func(): return carts.is_empty())
+	_check(has.get("crane", false) and has.get("tools", false), "the crane and the tools arrive")
+	await _run_until(func(): return tower_q.is_empty() and workers.all(func(w2): return w2.state == "idle"))
+	yaw = -0.5; pitch = -0.35; dist = 24.0; player.position = SITE + Vector3(0, 0, 9); _place_camera()
+	await _shot("fortress_supplies")
+	await _walk_to(SITE + Vector3(-1, 0, 6))
 	await _say("쌓다", "쌓아라")
 	for k in 9000:
 		_process(1.0 / 30.0)
@@ -1568,6 +1847,7 @@ func _run_test() -> void:
 	await _shot("fortress_tower")
 	# a weak foundation: it cracks and leans as it rises, then comes down
 	_begin_raise(w, 3); tower_order = []; tower_q = get_meta("blocks").duplicate()
+	stone_left = 999   # (enough stone: this one is about the foundation)
 	for w2 in workers: w2.state = "to_pile"; w2.wait = 0.0
 	_check(stage == "raise" and tower_n == 0, "(again, on a bad foundation)")
 	var saw_crack := false
