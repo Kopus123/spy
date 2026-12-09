@@ -123,6 +123,16 @@ ground[(slope > 0.16) | (h > np.percentile(h, 93))] = "r"
 ground[(slope > 0.1) & (h > np.percentile(h, 80)) & (noise > 0.45)] = "r"
 ground[(d < 26) & low | (d < 14)] = "m"   # (last: the stream's own banks are mud, however steep)
 
+# the King's four gates: roughly where the real ones stand, snapped onto the real wall line (it isn't drawn: the player builds the walls)
+GATE_LL = [("north", "장안문", "Janganmun, the north gate", 37.2890, 127.0150, 1.5), ("south", "팔달문", "Paldalmun, the south gate", 37.2773, 127.0167, 1.2),
+           ("west", "화서문", "Hwaseomun, the west gate", 37.2873, 127.0108, 1.0), ("east", "창룡문", "Changnyongmun, the east gate", 37.2873, 127.0237, 1.0)]
+wall_pts = [((to_m(p["lat"], p["lon"])[0] - x0) * SCALE, (to_m(p["lat"], p["lon"])[1] - z0) * SCALE) for w in walls for p in w]
+GATES = []
+for key, ko, en, la, lo, size in GATE_LL:
+    gx_, gz_ = (to_m(la, lo)[0] - x0) * SCALE, (to_m(la, lo)[1] - z0) * SCALE
+    sx, sz = min(wall_pts, key=lambda p: (p[0] - gx_) ** 2 + (p[1] - gz_) ** 2)
+    GATES.append({"key": key, "ko": ko, "en": en, "x": round(sx, 1), "z": round(sz, 1), "size": size})
+print("gates:", [(g["ko"], g["x"], g["z"]) for g in GATES])
 out = {
     "_about": "Hwaseong's land, a quarter of real size: heights (decimetres) on a %g m grid, row by row from the north-west corner; ground per cell (f firm, m mud, r rock, b brush); the stream (수원천) as points in game metres. Made by tools/hwaseong_terrain.py from the Copernicus GLO-30 DEM and OpenStreetMap." % STEP,
     "step": STEP, "w": W, "h": H, "scale": SCALE,
@@ -130,6 +140,7 @@ out = {
     "ground": ["".join(r) for r in ground],
     "stream": [[[round(x, 2), round(z, 2), y] for (x, z), y in zip(dense, water_y)]],   # x, z, the water's height there
     "hill": [round(float(GX.flatten()[h.argmax()]), 1), round(float(GZ.flatten()[h.argmax()]), 1)],
+    "gates": GATES,
 }
 json.dump(out, open("spy/data/hwaseong.json", "w", encoding="utf8"), ensure_ascii=False, separators=(",", ":"))
 print(f"{W} x {H} samples = {W*STEP:.0f} x {H*STEP:.0f} m (real {x1-x0:.0f} x {z1-z0:.0f} m); heights 0..{h.max():.1f} m; hill at {out['hill']}")

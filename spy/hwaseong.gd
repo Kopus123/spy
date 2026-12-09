@@ -8,6 +8,8 @@ const Lines = preload("res://lines.gd")
 var D: Dictionary = Lines.data("hwaseong")
 var S: Dictionary = Lines.data("site")          # site prep: the foreman, orders, costs
 const TalkBox = preload("res://talk_box.gd")
+const SitePlan = preload("res://site_plan.gd")
+var plan: Node3D                            # planning the fortress: walls, gates, towers, floodgates
 const GROUND := {"f": ["단단한 땅", "firm ground", 1.0], "m": ["진흙", "mud: soft, it sinks walls", 0.45], "r": ["바위", "rock: the hill", 0.7], "b": ["덤불", "brush: needs clearing", 0.6], "d": ["파낸 땅", "dug: the trench, not packed yet", 0.5], "p": ["다진 땅", "packed: ready for the foundation", 0.8], "x": ["물 찬 구덩이", "flooded: dug in mud that was never drained", 0.4]}
 var changed := {}                          # cell index → its ground now (cleared brush is firm; dug is d)
 var ground_img: Image                      # the land's colours, a pixel a cell: updated as the ground changes
@@ -417,6 +419,7 @@ func _hud() -> void:
 	var rt := PanelContainer.new(); rt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); rt.position = Vector2(20, 112); rt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(rt)
 	res_l = Label.new(); res_l.add_theme_font_size_override("font_size", 22); res_l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12)); res_l.add_theme_font_override("font", F_SONG); rt.add_child(res_l)
 	_prep_bar(cl)
+	plan = SitePlan.new(); add_child(plan); plan.setup(self, cl, bar)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
 	box = TalkBox.new(); cl.add_child(box)
@@ -429,10 +432,11 @@ func _layout() -> void:
 	fps_l.position = Vector2(r.x - 250, 22)
 	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258)
 	bar.position = Vector2(0, r.y - 120); bar.size = Vector2(r.x, 120)
-	var x := maxf(8.0, (r.x - (TOOLS.size() * 150 - 10 + 24 + 160 + 24 + 220)) / 2.0)
+	var x := maxf(128.0, (r.x - (TOOLS.size() * 150 - 10 + 24 + 160 + 24 + 220)) / 2.0)   # (right of the plan / work switch)
 	for k in TOOLS: tool_bs[k].position = Vector2(x, 12); x += 150
 	x += 14; cost_l.position = Vector2(x, 10); x += 160 + 24
 	order_b.position = Vector2(x, 12)
+	if plan != null: plan.layout(r, bar)
 
 
 func _toggle_map() -> void:   # the whole site from above, and back; on the map you can mark ground to clear
@@ -443,8 +447,9 @@ func _toggle_map() -> void:   # the whole site from above, and back; on the map 
 	paint_dirty = true
 	map_b.add_theme_font_size_override("font_size", 18 if map_view else 22)
 	if not map_view: tool = ""; _tool_marks()
-	bar.visible = map_view
+	bar.visible = map_view and not plan.on
 	_place_camera()
+	plan.show_bar(map_view); plan.redraw()
 	if map_view and not told.has("intro"): told.intro = true; box.say(S.intro, "", S.gloss, Callable())
 
 
@@ -480,12 +485,18 @@ func _zoom(f: float) -> void:
 	if map_view: map_h *= f
 	else: dist = clampf(dist * f, 8.0, 140.0)
 	_place_camera()
+	if map_view and plan != null: plan._draw_handles()
 
 
-func _unhandled_input(e: InputEvent) -> void:
+func _input(e: InputEvent) -> void:   # fingers counted here, before any button sees them (a finger lifted off a button must still count as lifted)
 	if e is InputEventScreenTouch:
 		if e.pressed: touches[e.index] = e.position
 		else: touches.erase(e.index)
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if map_view and plan.input(e): return
+	if e is InputEventScreenTouch:
 		if touches.size() == 2:
 			pinch_from = touches.values()[0].distance_to(touches.values()[1]); pinch_mid = (touches.values()[0] + touches.values()[1]) / 2
 			painting = false; pressed = false   # (two fingers: zoom and slide, never paint)
@@ -529,6 +540,7 @@ func ground_hit(at: Vector2) -> Variant:   # where a point on the screen meets t
 
 
 func _tap(at: Vector2) -> void:   # walk there (from the map: go there and come back down)
+	if map_view and plan.on: return   # (planning: a tap picks things, it doesn't take you anywhere)
 	var g: Variant = ground_hit(at)
 	if g == null: return
 	target = g; dot.position = target + Vector3(0, 0.05, 0); dot.visible = true
@@ -1200,7 +1212,7 @@ func save_game() -> void:
 			if ps.is_empty(): carrying += int(w.logs)
 			else: ps[0].logs += int(w.logs)
 	var d := {"money": money, "rice": rice, "timber": timber + carrying * int(S.timber_per_pine), "changed": ch, "cut": cut.keys(), "queued": q, "painted": pt,
-		"piles": ps, "floods": floods.keys().map(func(i): return [i, floods[i]]), "earth": earth, "mounds": mounds, "told": told.keys().filter(func(k): return k != "burn_pending"), "player": [player.position.x, player.position.z], "horse": [horse.position.x, horse.position.z], "riding": riding}
+		"piles": ps, "plan": plan.to_save(), "floods": floods.keys().map(func(i): return [i, floods[i]]), "earth": earth, "mounds": mounds, "told": told.keys().filter(func(k): return k != "burn_pending"), "player": [player.position.x, player.position.z], "horse": [horse.position.x, horse.position.z], "riding": riding}
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(d))
 
@@ -1222,6 +1234,7 @@ func _restore(sv: Dictionary) -> void:   # after the land and plants are built: 
 		var h := Vector3(sv.horse[0], 0, sv.horse[1]); h.y = height_at(h.x, h.z); horse.position = h
 		if sv.get("riding", false): _mount()
 	earth = int(sv.get("earth", 0))
+	plan.from_save(sv.get("plan", {}))
 	for f in sv.get("floods", []): floods[int(f[0])] = float(f[1])
 	water_dirty = true
 	for m in sv.get("mounds", []): mounds.append({"x": float(m.x), "z": float(m.z), "amt": int(m.amt)})
@@ -1269,6 +1282,25 @@ func _finger(b: Control) -> void:   # (tester) a real touch on the middle of a b
 		var t := InputEventScreenTouch.new(); t.index = 0; t.position = at; t.pressed = down; Input.parse_input_event(t)
 		await get_tree().create_timer(0.08).timeout
 	await get_tree().process_frame
+
+
+func _sketch(pts: Array) -> void:   # (tester) draw with a finger through these map points
+	var sp: Array = pts.map(func(p): return cam.unproject_position(Vector3(p.x, height_at(p.x, p.y), p.y)))
+	var d := InputEventMouseButton.new(); d.button_index = MOUSE_BUTTON_LEFT; d.pressed = true; d.position = sp[0]; Input.parse_input_event(d)
+	await get_tree().process_frame
+	for k in range(1, sp.size()):
+		for j in 8:
+			var m := InputEventMouseMotion.new(); m.position = (sp[k - 1] as Vector2).lerp(sp[k], (j + 1) / 8.0); m.button_mask = MOUSE_BUTTON_MASK_LEFT; Input.parse_input_event(m)
+			await get_tree().process_frame
+	var u := InputEventMouseButton.new(); u.button_index = MOUSE_BUTTON_LEFT; u.pressed = false; u.position = sp[sp.size() - 1]; Input.parse_input_event(u)
+	await get_tree().process_frame
+
+
+func _tap_world(p: Vector2) -> void:   # (tester) a tap on the map here
+	var at := cam.unproject_position(Vector3(p.x, height_at(p.x, p.y), p.y))
+	for down in [true, false]:
+		var b := InputEventMouseButton.new(); b.button_index = MOUSE_BUTTON_LEFT; b.pressed = down; b.position = at; Input.parse_input_event(b)
+		await get_tree().process_frame
 
 
 func _find(kind: String, near: Vector3) -> Vector3:   # (tester) the nearest cell of this ground
@@ -1568,6 +1600,71 @@ func _run_test() -> void:
 	var r_near := roundi(BRUSH_PX * _m_per_px() / STEP)
 	_check(map_h < 200 and r_near < r_far, "pinch in on the map: the brush stays the same size on screen, so it covers less ground (%d → %d cells)" % [r_far, r_near])
 	await _shot("hwaseong_map_zoom")
+	# planning the fortress: the King's gates are marked; draw the walls through them, set them, place parts, the stonemason's review
+	_toggle_map(); _toggle_map(); await get_tree().process_frame
+	if box.visible: box.skip()
+	_check(plan.mode_b.visible and not plan.on and plan.parts.filter(func(p): return p.king).size() == 4 and plan.labels.size() == 4, "on the map: a plan / work switch; the King's four gates are marked and named")
+	await _finger(plan.mode_b)
+	_check(plan.on and plan.bar.visible and not bar.visible and box.visible and box.who_l.text == "석수", "설계: the plan tools; the master stonemason explains (in Korean)")
+	while box.visible: await _finger(box.next_b)
+	await _shot("hwaseong_plan_start")
+	var G := {}
+	for p in plan.parts: if p.king: G[p.key] = Vector2(p.x, p.z)
+	await _finger(plan.tool_bs.wall)
+	await _sketch([G.north, G.north.lerp(G.east, 0.5) + Vector2(0, -6), G.east, G.east.lerp(G.south, 0.5) + Vector2(18, 0), G.south, G.south.lerp(G.west, 0.5) + Vector2(-60, 10), G.west, G.north + Vector2(-3, 2)])
+	var w0: Dictionary = plan.walls[0] if not plan.walls.is_empty() else {}
+	_check(plan.walls.size() == 1 and w0.closed and w0.pts.size() >= 6, "sketch a loop with your finger: it becomes a closed wall of %d points" % (w0.pts.size() if not w0.is_empty() else 0))
+	_check(plan.parts.all(func(p): return not p.king or plan._on_wall(p)), "its corners snap onto the four gates")
+	await _shot("hwaseong_plan_loop")
+	var found: Array = plan.problems()
+	_check(found.has(S.plan.review.stream) and not found.has(S.plan.review.no_loop), "it loops, but it crosses the stream with no floodgate")
+	# a floodgate where it crosses: tap on the wall at the stream
+	await _finger(plan.tool_bs.floodgate)
+	for h in plan._crosses_stream(): await _tap_world(h)
+	_check(plan.parts.filter(func(p): return p.kind == "floodgate").size() == plan._crosses_stream().size() and not plan.problems().has(S.plan.review.stream), "수문: tap the wall where the stream crosses: a floodgate sits on the wall there (%d)" % plan._crosses_stream().size())
+	# settings: tap a stretch
+	await _finger(plan.tool_bs.floodgate)   # (tool off)
+	var e: Array = plan.seg_ends(w0, 0)
+	await _tap_world(((e[0] as Vector2) + (e[1] as Vector2)) / 2 + ((e[1] as Vector2) - (e[0] as Vector2)).normalized() * 6.0)
+	_check(plan.sel.get("wall", -1) == 0 and plan.panel.visible, "tap a stretch of wall: its settings")
+	await _shot("hwaseong_plan_panel")
+	var h0 := int(w0.segs[plan.sel.seg].h)
+	plan._apply_set(w0.segs[plan.sel.seg], "h", h0 + 2); plan._apply_set(w0.segs[plan.sel.seg], "mat", "brick"); plan._apply_set(w0.segs[plan.sel.seg], "parapet", "both")
+	_check(int(w0.segs[plan.sel.seg].h) == h0 + 2 and w0.segs[plan.sel.seg].mat == "brick" and w0.segs.filter(func(x): return x.mat == "brick").size() == 1, "height, material, parapet: just this stretch")
+	plan.scope_all = true; plan._apply_set(w0.segs[plan.sel.seg], "t", 8); plan.scope_all = false
+	_check(w0.segs.all(func(x): return int(x.t) == 8), "or the whole wall at once")
+	plan._apply_set(w0.segs[plan.sel.seg], "h", 9); plan._apply_set(w0.segs[plan.sel.seg], "t", 3)
+	_check(plan.problems().has(S.plan.review.thin), "tall and thin: the stonemason says it'll fall over")
+	plan._undo(); plan._undo()
+	_check(plan.problems().has(S.plan.review.thin) == false, "되돌리기: undo")
+	w0 = plan.walls[0]
+	# a watchtower on its own falls; on the wall it's fine; the King's gates can't be deleted
+	await _finger(plan.tool_bs.tower); await _tap_world((G.north + G.south) / 2 + Vector2(25, 0))   # (the middle of the fortress, nowhere near a wall)
+	_check(plan.problems().has(S.plan.review.part_loose), "a watchtower placed away from the walls: it'll fall")
+	await _finger(plan.tool_bs.delete); await _tap_world(Vector2(plan.parts.back().x, plan.parts.back().z)); await _tap_world(G.north)
+	_check(not plan.parts.any(func(p): return p.kind == "tower") and plan.parts.filter(func(p): return p.king).size() == 4 and plan.parts.all(func(p): return not p.king or plan._on_wall(p)), "지우기: the tower goes; the King's gates stay (and the wall on them)")
+	await _finger(plan.tool_bs.delete)
+	# review → mark the trench
+	var n_before := painted.size()
+	plan.review()
+	_check(box.visible and box.who_l.text == "석수", "검토: the stonemason looks it over")
+	while box.next_b.is_visible_in_tree(): await _finger(box.next_b)
+	await _finger(box.choice("이대로 파기"))
+	var fp: Dictionary = plan.footprint()
+	_check(not plan.on and bar.visible and painted.size() > n_before and fp.keys().all(func(i): return painted.has(i) or queued.has(i) or kind_of(i) in ["d", "p"]), "이대로 파기: the trench along the walls is marked (%d cells: cut where things grow, drain the mud, dig the rest)" % (painted.size() - n_before))
+	_check(painted.values().has("cut") and painted.values().has("dig"), "…cutting and digging, ready to order")
+	if box.visible: box.skip()
+	await _shot("hwaseong_plan_marked")
+	_toggle_map(); player.position = G.east + Vector2(14, 14) if false else Vector3(G.east.x + 14, 0, G.east.y + 16); player.position.y = height_at(player.position.x, player.position.z); target = player.position
+	yaw = 0.6; pitch = -0.3; dist = 30.0; _place_camera(); await get_tree().process_frame
+	await _shot("hwaseong_plan_3d")
+	_toggle_map()
+	# saved with everything else
+	save_game()
+	var copy2: Node3D = load("res://hwaseong.tscn").instantiate(); copy2.reloaded = true; get_tree().root.add_child(copy2)
+	await get_tree().process_frame
+	_check(copy2.plan.walls.size() == plan.walls.size() and copy2.plan.walls[0].pts.size() == plan.walls[0].pts.size() and copy2.plan.parts.size() == plan.parts.size() and copy2.plan.walls[0].closed, "the plan is saved: walls, their settings, the parts")
+	copy2.queue_free(); await get_tree().process_frame
 	_toggle_map()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)

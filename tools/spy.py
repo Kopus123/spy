@@ -67,7 +67,7 @@ def test(args):
     for f in sorted((SPY / "data").glob("*.json")):   # the Korean lives in data files: a broken one stops here, with where
         try: json.loads(f.read_text(encoding="utf-8"))
         except ValueError as e: print("data/%s is broken: %s" % (f.name, e)); return 1
-    mine = {"car": ["cover.gd"], "menu": ["menu.gd", "pause_menu.gd"], "slip": ["slip.gd", "progress.gd"], "say": ["say.gd"], "night": ["night.gd", "progress.gd"], "parts": ["parts.gd", "progress.gd"], "intercept": ["intercept.gd", "progress.gd"], "fortress": ["fortress.gd"], "hwaseong": ["hwaseong.gd"], "court": ["court.gd", "talk_box.gd"]}.get(which, ["gala.gd", "gala_test.gd"])
+    mine = {"car": ["cover.gd"], "menu": ["menu.gd", "pause_menu.gd"], "slip": ["slip.gd", "progress.gd"], "say": ["say.gd"], "night": ["night.gd", "progress.gd"], "parts": ["parts.gd", "progress.gd"], "intercept": ["intercept.gd", "progress.gd"], "fortress": ["fortress.gd"], "hwaseong": ["hwaseong.gd", "site_plan.gd", "talk_box.gd"], "court": ["court.gd", "talk_box.gd"]}.get(which, ["gala.gd", "gala_test.gd"])
     for gd in mine + (["lines.gd"] if (SPY / "lines.gd").exists() else []):   # only the part being tested: a script that doesn't parse never runs its tests (the window would just sit there)
         r = run([GODOT, "--headless", "--path", SPY, "--check-only", "--script", "res://" + gd], timeout=120, quiet=True)
         bad = [l for l in (r.stdout + r.stderr).splitlines() if "Parse Error" in l or "SCRIPT ERROR" in l]
