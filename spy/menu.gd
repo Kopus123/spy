@@ -107,6 +107,7 @@ var went := ""                    # (tester) where Play would have taken you
 
 
 func _play(scene: String) -> void:   # (every mission starts in the car: the briefing can be skipped there)
+	if scene == "res://court.tscn" and FileAccess.file_exists("user://hwaseong_save.json"): scene = "res://hwaseong.tscn"   # (the King's done: back to your site as you left it)
 	if test: went = scene; return
 	get_tree().change_scene_to_file(scene)
 
