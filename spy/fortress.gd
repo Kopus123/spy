@@ -650,11 +650,11 @@ func _open_order() -> void:
 	_choices(verbs.map(func(v): return [v.stem + "\n" + v.en, v]), _pick_verb)
 
 
-func _choices(opts: Array, then: Callable) -> void:   # three big buttons: [text, what it means]
+func _choices(opts: Array, then: Callable, fs := 32) -> void:   # three big buttons: [text, what it means]
 	for c in order_row.get_children(): c.queue_free()
 	order_row.position.x = (order_pp.size.x - 3 * 376 - 2 * 24) / 2.0
 	for o in opts:
-		var b := _button(order_row, o[0], 32, Vector2.ZERO, Vector2(376, 130))
+		var b := _button(order_row, o[0], fs, Vector2.ZERO, Vector2(376, 130))
 		b.pressed.connect(func(): then.call(o[1]))
 
 
@@ -662,7 +662,7 @@ func _pick_verb(v: Dictionary) -> void:
 	order_verb = v
 	order_frame.text = order_frame_s.replace("___", "___  (" + v.en + ")"); order_ask.text = D.order.ask_ending
 	var forms := [0, 1, 2]; forms.shuffle()
-	_choices(forms.map(func(i): return [v.forms[i], i]), _give)
+	_choices(forms.map(func(i): return [v.forms[i] + "\n" + D.order.endings[i], i]), _give, 28)
 
 
 func _give(ending: int) -> void:   # you call it out; how it lands
@@ -1200,10 +1200,10 @@ func _open_letter() -> void:   # to whom, what, (how many), and how you end it
 	var R: Dictionary = D.request
 	order_frame.text = "___에 올립니다."; order_ask.text = R.ask_to
 	var opts: Array = R.to.duplicate(); opts.shuffle()
-	_choices(opts.map(func(t): return [t.ko, t]), func(t: Dictionary):
+	_choices(opts.map(func(t): return [t.ko + "\n" + t.en, t]), func(t: Dictionary):
 		letter.to = t
 		order_frame.text = "%s에 올립니다.  ___" % t.ko; order_ask.text = R.ask_item
-		_choices(R.items.map(func(it): return [it.ko + "\n" + ("%d냥 a stone" % it.price if it.key == "stone" else "%d냥" % it.price), it]), _letter_item)
+		_choices(R.items.map(func(it): return [it.ko + "\n" + it.en + "\n" + ("%d냥 a stone" % it.price if it.key == "stone" else "%d냥" % it.price), it]), _letter_item, 24)
 		_letter_rows())
 	_letter_rows()
 
@@ -1221,7 +1221,7 @@ func _letter_item(it: Dictionary) -> void:
 	var R: Dictionary = D.request
 	if it.key == "stone":
 		order_frame.text = "%s에 올립니다.  %s ___ 보내 ___" % [letter.to.ko, it.obj]; order_ask.text = R.ask_amount
-		_choices(R.amounts.map(func(a): return [a.ko + "\n%d냥" % (a.n * it.price), a]), func(a: Dictionary): letter.n = a.n; letter.amount = a.ko; _letter_end())
+		_choices(R.amounts.map(func(a): return [a.ko + " · " + a.en + "\n%d냥" % (a.n * it.price), a]), func(a: Dictionary): letter.n = a.n; letter.amount = a.ko; _letter_end(), 28)
 		_letter_rows()
 	else: _letter_end()
 
@@ -1231,7 +1231,7 @@ func _letter_end() -> void:
 	order_frame.text = "%s에 올립니다.  %s %s___" % [letter.to.ko, letter.item.obj, letter.get("amount", "") + " " if letter.has("amount") else ""]
 	order_ask.text = R.ask_ending
 	var opts: Array = R.endings.duplicate(); opts.shuffle()
-	_choices(opts.map(func(e): return [e.ko, e]), _send_letter)
+	_choices(opts.map(func(e): return [e.ko + "\n" + e.en, e]), _send_letter, 28)
 	_letter_rows()
 
 

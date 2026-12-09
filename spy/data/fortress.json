@@ -754,19 +754,22 @@
   "to": [
    {
     "ko": "공조",
-    "right": true
+    "right": true,
+    "en": "Ministry of Works"
    },
    {
     "ko": "호조",
     "who": "호조 관리 · official, Ministry of Revenue",
     "says": "여기는 호조입니다. 저희는 세금을 걷습니다. 자재는 공조에 쓰십시오.",
-    "what": "Wrong office: 호조 collects taxes. The letter came back."
+    "what": "Wrong office: 호조 collects taxes. The letter came back.",
+    "en": "Ministry of Revenue"
    },
    {
     "ko": "예조",
     "who": "예조 관리 · official, Ministry of Rites",
     "says": "여기는 예조입니다. 저희는 나라의 예식을 맡습니다. 공조에 쓰십시오.",
-    "what": "Wrong office: 예조 runs ceremonies. The letter came back."
+    "what": "Wrong office: 예조 runs ceremonies. The letter came back.",
+    "en": "Ministry of Rites"
    }
   ],
   "items": [
@@ -774,63 +777,74 @@
     "key": "scaffold",
     "ko": "비계",
     "obj": "비계를",
-    "price": 80
+    "price": 80,
+    "en": "scaffolding"
    },
    {
     "key": "crane",
     "ko": "거중기",
     "obj": "거중기를",
-    "price": 150
+    "price": 150,
+    "en": "crane"
    },
    {
     "key": "tools",
     "ko": "정과 망치",
     "obj": "정과 망치를",
-    "price": 40
+    "price": 40,
+    "en": "chisels & hammers"
    },
    {
     "key": "stone",
     "ko": "돌",
     "obj": "돌을",
-    "price": 2
+    "price": 2,
+    "en": "stone"
    },
    {
     "key": "tiles",
     "ko": "기와",
     "obj": "기와를",
-    "price": 60
+    "price": 60,
+    "en": "roof tiles"
    }
   ],
   "amounts": [
    {
     "ko": "서른 개",
-    "n": 30
+    "n": 30,
+    "en": "thirty"
    },
    {
     "ko": "쉰 개",
-    "n": 50
+    "n": 50,
+    "en": "fifty"
    },
    {
     "ko": "백 개",
-    "n": 100
+    "n": 100,
+    "en": "a hundred"
    }
   ],
   "endings": [
    {
     "ko": "보내 주십시오",
-    "right": true
+    "right": true,
+    "en": "formal (-십시오)"
    },
    {
     "ko": "보내 주세요",
     "mad": 1,
     "says": "나라에 올리는 글에 '-세요'라니요. 다시 쓰십시오.",
-    "what": "Too casual for the state (-세요). Sent back, and the officials are annoyed."
+    "what": "Too casual for the state (-세요). Sent back, and the officials are annoyed.",
+    "en": "polite (-세요)"
    },
    {
     "ko": "보내 줘",
     "mad": 2,
     "says": "감히 나라에 반말을 쓰다니! 다시 쓰십시오.",
-    "what": "Casual speech (반말) to the state! Sent back, and the officials are angry."
+    "what": "Casual speech (반말) to the state! Sent back, and the officials are angry.",
+    "en": "casual (반말)"
    }
   ],
   "reject_cost": 30,
