@@ -27,6 +27,14 @@ var map_view := false
 var dot: MeshInstance3D
 var ground_l: Label
 var map_b: Button
+var ride_b: Button
+var rider: Node3D                         # you: the body sits up on the saddle when you ride
+var horse: Node3D                         # 말: stays where you got off; called, it trots over
+var riding := false
+var calling := false
+var gait := 0.0
+const WALK := 6.0
+const GALLOP := 24.0                      # four times walking: the far side in about 20 s
 var zoom_bs: Array = []
 var menu_b: Button
 var mats := {}
@@ -169,19 +177,62 @@ func _plants() -> void:   # bushes on the brush, pines on the hill, boulders on 
 # ---------------------------------------------------------------- you (the official: black gat, lacquer mask; no faces)
 
 func _player() -> void:
-	player = Node3D.new(); add_child(player)
-	var b := MeshInstance3D.new(); var cap := CapsuleMesh.new(); cap.radius = 0.38; cap.height = 1.5; b.mesh = cap; b.material_override = _mat("robe", Color(0.2, 0.32, 0.6)); b.position = Vector3(0, 0.75, 0); player.add_child(b)
-	_ball(player, 0.24, Vector3(0, 1.72, 0), _mat("skin", Color(0.86, 0.68, 0.52)))
+	player = Node3D.new(); add_child(player); rider = Node3D.new(); player.add_child(rider)
+	var b := MeshInstance3D.new(); var cap := CapsuleMesh.new(); cap.radius = 0.38; cap.height = 1.5; b.mesh = cap; b.material_override = _mat("robe", Color(0.2, 0.32, 0.6)); b.position = Vector3(0, 0.75, 0); rider.add_child(b)
+	_ball(rider, 0.24, Vector3(0, 1.72, 0), _mat("skin", Color(0.86, 0.68, 0.52)))
 	var hat := _mat("hat", Color(0.08, 0.08, 0.09))
-	var brim := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.9, 0.04, 0.9); brim.mesh = bm; brim.material_override = hat; brim.position = Vector3(0, 1.9, 0); player.add_child(brim)
-	var cr := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.16; cy.bottom_radius = 0.2; cy.height = 0.3; cr.mesh = cy; cr.material_override = hat; cr.position = Vector3(0, 2.06, 0); player.add_child(cr)
-	_ball(player, 0.25, Vector3(0, 1.7, 0.2), _mat("gold", Color(0.85, 0.66, 0.28), 0.4), Vector3(0.96, 1.12, 0.3))
-	_ball(player, 0.25, Vector3(0, 1.7, 0.225), _mat("lacquer", Color(0.05, 0.05, 0.07), 0.25), Vector3(0.88, 1.04, 0.3))
+	var brim := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.9, 0.04, 0.9); brim.mesh = bm; brim.material_override = hat; brim.position = Vector3(0, 1.9, 0); rider.add_child(brim)
+	var cr := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.16; cy.bottom_radius = 0.2; cy.height = 0.3; cr.mesh = cy; cr.material_override = hat; cr.position = Vector3(0, 2.06, 0); rider.add_child(cr)
+	_ball(rider, 0.25, Vector3(0, 1.7, 0.2), _mat("gold", Color(0.85, 0.66, 0.28), 0.4), Vector3(0.96, 1.12, 0.3))
+	_ball(rider, 0.25, Vector3(0, 1.7, 0.225), _mat("lacquer", Color(0.05, 0.05, 0.07), 0.25), Vector3(0.88, 1.04, 0.3))
 	var start := Vector3(W * STEP * 0.55, 0, H * STEP * 0.5)   # just east of the stream, mid-site
 	player.position = Vector3(start.x, height_at(start.x, start.z), start.z); target = player.position
 	dot = MeshInstance3D.new(); var dm := CylinderMesh.new(); dm.top_radius = 0.35; dm.bottom_radius = 0.35; dm.height = 0.04; dot.mesh = dm
 	var dmat := StandardMaterial3D.new(); dmat.albedo_color = Color(1, 0.85, 0.3); dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; dot.material_override = dmat
 	dot.visible = false; add_child(dot)
+	_horse()
+
+
+func _horse() -> void:   # a bay horse with a red saddle (a plain block of a head: no face)
+	horse = Node3D.new(); add_child(horse)
+	var coat := _mat("horse", Color(0.42, 0.26, 0.15)); var dark := _mat("mane", Color(0.12, 0.08, 0.06)); var red := _mat("saddle", Color(0.62, 0.17, 0.12))
+	_blk(horse, Vector3(0.62, 0.75, 1.8), Vector3(0, 1.25, 0), coat)
+	var neck := _blk(horse, Vector3(0.36, 0.95, 0.42), Vector3(0, 1.75, 0.95), coat); neck.rotation.x = 0.55
+	_blk(horse, Vector3(0.3, 0.36, 0.72), Vector3(0, 2.12, 1.35), coat)
+	var mane := _blk(horse, Vector3(0.1, 0.8, 0.2), Vector3(0, 1.95, 0.78), dark); mane.rotation.x = 0.55
+	var tail := _blk(horse, Vector3(0.12, 0.8, 0.14), Vector3(0, 1.15, -1.0), dark); tail.rotation.x = -0.35
+	_blk(horse, Vector3(0.7, 0.12, 0.7), Vector3(0, 1.66, -0.05), red)
+	for sx in [-1, 1]:
+		for sz in [-1, 1]:
+			var leg := Node3D.new(); leg.position = Vector3(sx * 0.2, 0.95, sz * 0.68); leg.name = "leg"; horse.add_child(leg)
+			_blk(leg, Vector3(0.17, 0.95, 0.17), Vector3(0, -0.47, 0), coat)
+	var at := player.position + Vector3(2.0, 0, 1.0)
+	horse.position = Vector3(at.x, height_at(at.x, at.z), at.z)
+
+
+func _blk(parent: Node3D, size: Vector3, at: Vector3, m: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = size; mi.mesh = b; mi.material_override = m; mi.position = at; parent.add_child(mi); return mi
+
+
+func _ride() -> void:   # 말 타기: get on (if he's far off, he comes to you first); 내리기: get off, he stays there
+	if riding:
+		riding = false; rider.position = Vector3.ZERO
+		var off := player.global_transform.basis.x * 1.2
+		player.position += off; target = player.position
+	elif player.position.distance_to(horse.position) < 2.5: _mount()
+	else: calling = true
+	_ride_text()
+
+
+func _mount() -> void:
+	riding = true; calling = false
+	player.position = Vector3(horse.position.x, player.position.y, horse.position.z); target = player.position; player.rotation.y = horse.rotation.y
+	rider.position = Vector3(0, 1.3, 0)
+	_ride_text()
+
+
+func _ride_text() -> void:
+	ride_b.text = "내리기" if riding else ("오는 중…" if calling else "말 타기")
 
 
 func _ball(parent: Node3D, r: float, at: Vector3, m: Material, squash := Vector3.ONE) -> void:
@@ -222,6 +273,7 @@ func _hud() -> void:
 	var tl := Label.new(); tl.text = "화성 터 · the site at Suwon (a quarter of real size)"; tl.add_theme_font_size_override("font_size", 18); tl.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); title.add_child(tl)
 	menu_b = _button(cl, "MENU", 22, Vector2(116, 52)); menu_b.pressed.connect(func(): get_tree().change_scene_to_file("res://menu.tscn"))
 	map_b = _button(cl, "지도", 22, Vector2(116, 52)); map_b.pressed.connect(_toggle_map)
+	ride_b = _button(cl, "말 타기", 22, Vector2(116, 52)); ride_b.pressed.connect(_ride)
 	for k in 2:
 		var z := _button(cl, ["+", "−"][k], 34, Vector2(76, 76)); zoom_bs.append(z)
 		z.pressed.connect(func(): dist = clampf(dist * (0.8 if k == 0 else 1.25), 8.0, 140.0); _place_camera())
@@ -231,7 +283,7 @@ func _hud() -> void:
 
 func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
-	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72)
+	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134)
 	for k in zoom_bs.size(): zoom_bs[k].position = Vector2(r.x - 90, r.y * 0.35 + k * 84)
 
 
@@ -299,11 +351,27 @@ func _process(dt: float) -> void:
 	var to := target - player.position; to.y = 0
 	var k := kind_at(player.position.x, player.position.z)
 	if to.length() > 0.15:
-		var step := minf(to.length(), 6.0 * float(GROUND[k][2]) * dt)   # mud, brush and rock slow you down
+		var step := minf(to.length(), (GALLOP if riding else WALK) * float(GROUND[k][2]) * dt)   # mud, brush and rock slow you down (the horse too)
 		player.position += to.normalized() * step; player.rotation.y = atan2(to.x, to.z)
 		if to.length() <= step + 0.15: dot.visible = false
 		_place_camera()
 	player.position.y = height_at(player.position.x, player.position.z)
+	var moving := to.length() > 0.15
+	if riding:   # he's under you
+		horse.position = player.position; horse.rotation.y = player.rotation.y
+	elif calling:   # he trots over
+		var h := player.position - horse.position; h.y = 0
+		if h.length() < 1.6: _mount()
+		else:
+			horse.position += h.normalized() * minf(h.length(), GALLOP * 0.8 * dt); horse.rotation.y = atan2(h.x, h.z)
+			horse.position.y = height_at(horse.position.x, horse.position.z); moving = true
+	if moving and (riding or calling): gait += dt * (14.0 if riding else 10.0)
+	var swing := sin(gait) * 0.6 if moving and (riding or calling) else 0.0
+	var n := 0
+	for leg in horse.get_children():
+		if leg.name.begins_with("leg"):
+			leg.rotation.x = swing * (1 if n in [0, 3] else -1); n += 1
+	rider.position.y = (1.3 + absf(sin(gait)) * 0.08) if riding else 0.0
 	ground_l.text = "%s · %s" % [GROUND[k][0], GROUND[k][1]]
 
 
@@ -376,5 +444,23 @@ func _run_test() -> void:
 	await _shot("hwaseong_hill")
 	yaw = -2.2; pitch = -0.35; dist = 60.0; _place_camera()
 	await _shot("hwaseong_from_hill")
+	# the horse: far off, he comes; ride at four times walking; get off and he stays
+	var a := _find("f", Vector3(W * STEP * 0.8, 0, H * STEP * 0.3)); player.position = a; target = a
+	_check(player.position.distance_to(horse.position) > 50, "the horse is far away (%.0f m)" % player.position.distance_to(horse.position))
+	_ride()
+	_check(calling and not riding and ride_b.text == "오는 중…", "말 타기: he's called over")
+	for k in 600:
+		_process(1.0 / 30.0)
+		if riding: break
+	_check(riding and horse.position.distance_to(player.position) < 0.1 and rider.position.y > 1.0, "he trots over and you get on")
+	target = player.position + Vector3(-20, 0, 0); var p0 := player.position
+	_process(0.1)
+	var sp := Vector2(player.position.x - p0.x, player.position.z - p0.z).length() / 0.1
+	_check(sp > WALK * 2.5 * float(GROUND[kind_at(p0.x, p0.z)][2]), "riding: %.1f m/s (walking is %.0f)" % [sp, WALK])
+	for k in 60: _process(1.0 / 30.0)
+	yaw = 2.2; pitch = -0.25; dist = 12.0; _place_camera()
+	await _shot("hwaseong_horse")
+	_ride()
+	_check(not riding and rider.position.y == 0.0 and player.position.distance_to(horse.position) > 0.8 and ride_b.text == "말 타기", "내리기: you get off beside him; he stays")
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
