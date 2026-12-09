@@ -35,7 +35,6 @@ var calling := false
 var gait := 0.0
 const WALK := 6.0
 const GALLOP := 24.0                      # four times walking: the far side in about 20 s
-var zoom_bs: Array = []
 var menu_b: Button
 var mats := {}
 var F_SONG: Font = load("res://fonts/SongMyung-Regular.ttf")
@@ -274,9 +273,6 @@ func _hud() -> void:
 	menu_b = _button(cl, "MENU", 22, Vector2(116, 52)); menu_b.pressed.connect(func(): get_tree().change_scene_to_file("res://menu.tscn"))
 	map_b = _button(cl, "지도", 22, Vector2(116, 52)); map_b.pressed.connect(_toggle_map)
 	ride_b = _button(cl, "말 타기", 22, Vector2(116, 52)); ride_b.pressed.connect(_ride)
-	for k in 2:
-		var z := _button(cl, ["+", "−"][k], 34, Vector2(76, 76)); zoom_bs.append(z)
-		z.pressed.connect(func(): dist = clampf(dist * (0.8 if k == 0 else 1.25), 8.0, 140.0); _place_camera())
 	cam = Camera3D.new(); cam.fov = 55; cam.far = 2000; add_child(cam)
 	get_viewport().size_changed.connect(_layout); _layout()
 
@@ -284,7 +280,6 @@ func _hud() -> void:
 func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
 	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134)
-	for k in zoom_bs.size(): zoom_bs[k].position = Vector2(r.x - 90, r.y * 0.35 + k * 84)
 
 
 func _toggle_map() -> void:   # the whole site from above, and back

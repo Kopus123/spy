@@ -1,0 +1,199 @@
+{
+ "_about": "The King's council at 창덕궁, Hanyang: he gives you the fortress at Suwon. All Korean; tap a word for its meaning (gloss). The King talks down (해라), the minister and the general talk to the King with 습니다 and to you with 하게 (-네, -게). requirements: what the King asked for (for later: the site checks them).",
+ "lines": [
+  {
+   "who": "왕 · the King",
+   "ko": "그대가 왔구나. 가까이 오너라."
+  },
+  {
+   "who": "왕 · the King",
+   "ko": "그대도 알다시피, 나는 아버님의 묘를 수원으로 옮겼다."
+  },
+  {
+   "who": "왕 · the King",
+   "ko": "이제 그 곁에 새 성을 쌓으려 한다. 백성이 살고, 적을 막는 큰 성이다."
+  },
+  {
+   "who": "왕 · the King",
+   "ko": "이 일을 그대에게 맡긴다. 성의 모양은 그대가 정하라."
+  },
+  {
+   "who": "왕 · the King",
+   "ko": "다만 몇 가지는 꼭 지켜라."
+  },
+  {
+   "who": "왕 · the King",
+   "ko": "성벽은 성을 빙 둘러야 한다. 끊어진 곳이 있으면 안 된다."
+  },
+  {
+   "who": "왕 · the King",
+   "ko": "문은 동서남북에 하나씩 내라. 북문이 가장 커야 한다."
+  },
+  {
+   "who": "왕 · the King",
+   "ko": "성 안에는 백성이 모이는 장터를 두어라."
+  },
+  {
+   "who": "왕 · the King",
+   "ko": "수원천이 성을 지나가니, 물길에는 수문을 세워라."
+  },
+  {
+   "who": "왕 · the King",
+   "ko": "그리고 일꾼들을 억지로 부리지 마라. 품삯을 제대로 주어라."
+  },
+  {
+   "who": "호조판서 · Minister of Revenue",
+   "ko": "전하, 호조에서 돈 팔십칠만 냥과 쌀 천오백 섬을 내겠습니다."
+  },
+  {
+   "who": "호조판서 · Minister of Revenue",
+   "ko": "이 돈으로 끝내야 하네. 더는 줄 수 없으니 아껴 쓰게."
+  },
+  {
+   "who": "장군 · the general",
+   "ko": "전하, 국경 너머에 적군이 모이고 있습니다."
+  },
+  {
+   "who": "장군 · the general",
+   "ko": "성을 다 쌓기 전에 적이 쳐들어올 수도 있습니다."
+  },
+  {
+   "who": "장군 · the general",
+   "ko": "적이 어디로 올지는 우리가 알려 주겠네. 그쪽부터 튼튼히 쌓게."
+  },
+  {
+   "who": "왕 · the King",
+   "ko": "들었느냐. 백성을 지킬 성이다. 서둘러라."
+  }
+ ],
+ "reply": "분부대로 하겠습니다, 전하.",
+ "gloss": {
+  "그대가": "you (said to a subject)",
+  "왔구나": "so you've come",
+  "가까이": "close",
+  "오너라": "come (order)",
+  "그대도": "you too",
+  "알다시피": "as you know",
+  "나는": "I",
+  "아버님의": "my father's",
+  "묘를": "tomb",
+  "수원으로": "to Suwon",
+  "옮겼다": "moved",
+  "이제": "now",
+  "그": "that",
+  "곁에": "beside",
+  "새": "new",
+  "성을": "fortress",
+  "쌓으려": "build (planning to)",
+  "한다": "(I) mean to / (it) must",
+  "백성이": "the people",
+  "살고": "live, and",
+  "적을": "the enemy",
+  "막는": "that holds back",
+  "큰": "big",
+  "성이다": "it's a fortress",
+  "이": "this",
+  "일을": "task",
+  "그대에게": "to you",
+  "맡긴다": "I entrust",
+  "성의": "the fortress's",
+  "모양은": "shape",
+  "정하라": "decide (order)",
+  "다만": "but",
+  "몇": "a few",
+  "가지는": "things",
+  "꼭": "without fail",
+  "지켜라": "keep to (order)",
+  "성벽은": "the walls",
+  "빙": "all the way round",
+  "둘러야": "must surround",
+  "끊어진": "broken",
+  "곳이": "a place",
+  "있으면": "if there is",
+  "안": "not",
+  "된다": "allowed (안 된다: must not)",
+  "문은": "gates",
+  "동서남북에": "east, west, south and north",
+  "하나씩": "one each",
+  "내라": "put in (order)",
+  "북문이": "the north gate",
+  "가장": "the most",
+  "커야": "must be big",
+  "성": "fortress",
+  "안에는": "inside",
+  "모이는": "where (they) gather",
+  "장터를": "a market square",
+  "두어라": "have (order)",
+  "수원천이": "the Suwon stream (수원천)",
+  "지나가니": "passes through, so",
+  "물길에는": "on the waterway",
+  "수문을": "floodgates",
+  "세워라": "build (order)",
+  "그리고": "and",
+  "일꾼들을": "the workers",
+  "억지로": "by force",
+  "부리지": "work (them)",
+  "마라": "don't (order)",
+  "품삯을": "wages",
+  "제대로": "properly",
+  "주어라": "give (order)",
+  "전하": "Your Majesty",
+  "호조에서": "the Ministry of Revenue (호조)",
+  "돈": "money",
+  "팔십칠만": "870,000",
+  "냥과": "냥 (coins) and",
+  "쌀": "rice",
+  "천오백": "1,500",
+  "섬을": "sacks (섬)",
+  "내겠습니다": "we'll provide",
+  "돈으로": "with the money",
+  "끝내야": "must finish",
+  "하네": "(you) must (to a junior)",
+  "더는": "any more",
+  "줄": "give",
+  "수": "(can)",
+  "없으니": "can't, so",
+  "아껴": "sparingly",
+  "쓰게": "spend (to a junior)",
+  "국경": "the border",
+  "너머에": "beyond",
+  "적군이": "an enemy army",
+  "모이고": "gathering",
+  "있습니다": "is (…ing)",
+  "다": "all",
+  "쌓기": "building",
+  "전에": "before",
+  "적이": "the enemy",
+  "쳐들어올": "invade",
+  "수도": "might (can also)",
+  "어디로": "where",
+  "올지는": "will come",
+  "우리가": "we",
+  "알려": "tell",
+  "주겠네": "will (for you, to a junior)",
+  "그쪽부터": "there first",
+  "튼튼히": "strongly",
+  "쌓게": "build (to a junior)",
+  "들었느냐": "did you hear?",
+  "백성을": "the people",
+  "지킬": "that will protect",
+  "서둘러라": "hurry (order)",
+  "분부대로": "as you command",
+  "하겠습니다": "I will do"
+ },
+ "requirements": {
+  "ring_wall": true,
+  "gates": [
+   "east",
+   "west",
+   "south",
+   "north"
+  ],
+  "biggest_gate": "north",
+  "market": true,
+  "floodgates": true,
+  "pay_wages": true
+ },
+ "money": 870000,
+ "rice": 1500
+}

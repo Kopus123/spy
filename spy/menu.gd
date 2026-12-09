@@ -23,7 +23,7 @@ func _ready() -> void:
 	# missions: the gala, and the ones still to come
 	var mrow := _cards(missions, "임무 · Missions")
 	mrow.add_child(_card("갈라 · The gala", "A penthouse party in Seoul. Pass as Eric Shin and get the broker's drive.", true, "res://cover.tscn"))
-	mrow.add_child(_card("화성 · Fortress", "The site at Suwon: the real land, a quarter of real size. 팔달산, the stream, mud, rock and brush. Walk it before anything is built.", true, "res://hwaseong.tscn"))
+	mrow.add_child(_card("화성 · Fortress", "Summoned to the King's council in Hanyang: he gives you a fortress at Suwon. Then the site itself, the real land at a quarter of real size.", true, "res://court.tscn"))
 	mrow.add_child(_card("", "", false))
 	# endings: practice games, still to come
 	var erow := _cards(endings, "어미 · Endings")
