@@ -200,7 +200,7 @@
   "어디를": "where",
   "치울지": "to clear",
   "지도에": "on the map",
-  "칠해": "paint",
+  "칠해": "paint (mark)",
   "주십시오": "please (formal)",
   "그러면": "then",
   "저희가": "we",
@@ -426,7 +426,12 @@
   "팔달문이": "Paldalmun (the south gate)",
   "화서문이": "Hwaseomun (the west gate)",
   "창룡문이": "Changnyongmun (the east gate)",
-  "좋습니다": "good"
+  "좋습니다": "good",
+  "칠한": "marked (painted)",
+  "지도에서": "on the map",
+  "시킬": "to have (us) do",
+  "일을": "the work",
+  "곳이": "a place"
  },
  "earth_per_dig": 4,
  "earth_per_pack": 3,
@@ -481,5 +486,6 @@
    "tower": 8000,
    "floodgate": 15000
   }
- }
+ },
+ "nothing_marked": "나리, 아직 칠한 곳이 없습니다. 지도에서 시킬 일을 칠해 주십시오."
 }

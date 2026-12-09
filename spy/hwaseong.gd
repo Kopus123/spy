@@ -64,6 +64,18 @@ var water_dirty := false
 var mud_warned := false                      # packing teams: {cells, members, center, state: forming / ram, t, need, ram}                      # {pos, logs, reserved, node}: logs stacked near the cutting, carried to the yard once it's done
 var logs_shown := 0
 var fps_l: Label
+var next_l: Label
+var jobs_box: VBoxContainer                # the work list: one row per order, with how far along it is
+var orders: Array = []                     # {kind, total, done, burn, at_done}
+var toast_box: VBoxContainer               # short English notes at the top when something happens
+var toasts: Array = []                     # [panel, seconds left]
+var toast_w := 560.0
+var flood_batch := 0                       # cells flooded in the last moment (one note for them all)
+var flood_note_t := 0.0
+var flood_total := 0
+var jobs_t := 0.0
+const JOB_EN := {"cut": "베기 · cutting brush & trees", "dig": "파기 · digging the trench", "pack": "다지기 · packing the trench", "drain": "물 빼기 · draining the mud"}
+var next_t := 0.0
 var dirty_tex := false
 var paint_dirty := false
 const CH := 32                              # cells per side of a land piece
@@ -417,6 +429,10 @@ func _hud() -> void:
 		if reset_b.text == "RESET": reset_b.text = "SURE?"; get_tree().create_timer(3.0).timeout.connect(func(): if is_instance_valid(reset_b): reset_b.text = "RESET")
 		else: reset_game())
 	var rt := PanelContainer.new(); rt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); rt.position = Vector2(20, 112); rt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(rt)
+	var nt := PanelContainer.new(); nt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); nt.position = Vector2(20, 154); nt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(nt)
+	next_l = Label.new(); next_l.add_theme_font_size_override("font_size", 19); next_l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); nt.add_child(next_l)   # what to do next
+	jobs_box = VBoxContainer.new(); jobs_box.position = Vector2(20, 198); jobs_box.add_theme_constant_override("separation", 4); jobs_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(jobs_box)
+	toast_box = VBoxContainer.new(); toast_box.add_theme_constant_override("separation", 6); toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; toast_box.z_index = 20; cl.add_child(toast_box)
 	res_l = Label.new(); res_l.add_theme_font_size_override("font_size", 22); res_l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12)); res_l.add_theme_font_override("font", F_SONG); rt.add_child(res_l)
 	_prep_bar(cl)
 	plan = SitePlan.new(); add_child(plan); plan.setup(self, cl, bar)
@@ -430,6 +446,8 @@ func _hud() -> void:
 func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
 	fps_l.position = Vector2(r.x - 250, 22)
+	toast_box.position = Vector2(470, 14); toast_box.size.x = r.x - 470 - 280   # (between the tags on the left and the buttons on the right)
+	toast_w = toast_box.size.x
 	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258)
 	bar.position = Vector2(0, r.y - 120); bar.size = Vector2(r.x, 120)
 	var x := maxf(128.0, (r.x - (TOOLS.size() * 150 - 10 + 24 + 160 + 24 + 220)) / 2.0)   # (right of the plan / work switch)
@@ -582,6 +600,16 @@ func _process(dt: float) -> void:
 	for ck in dirty_chunks: _chunk(ck.x, ck.y)
 	dirty_chunks.clear()
 	fps_l.text = "FPS %d" % Engine.get_frames_per_second()
+	_toasts_tick(dt)
+	if flood_batch > 0:
+		flood_note_t -= dt
+		if flood_note_t <= 0 or floods.is_empty():
+			flood_total += flood_batch; flood_batch = 0
+			toast("⚠ Flooded: %d cells dug in mud without draining filled with water and caved in. Drain them (물 빼기), then dig again." % flood_total, true, "flood")
+	jobs_t -= dt
+	if jobs_t <= 0.0: jobs_t = 0.25; _jobs()
+	next_t -= dt
+	if next_t <= 0.0: next_t = 0.5; next_l.text = "다음 · next:  " + _next_step()
 	save_t += dt
 	if save_t > 5.0:   # every few seconds, if anything changed
 		save_t = 0.0
@@ -724,7 +752,8 @@ func _order() -> void:   # what's marked, said to the foreman: the verb, then th
 		kind = ""
 		for k in ["cut", "dig", "pack", "drain"]:
 			if kind == "" and painted.values().has(k): kind = k
-	if kind == "": return
+	if kind == "":   # nothing marked: say so, don't just sit there
+		box.say([{"who": "십장 · the foreman", "ko": S.nothing_marked}], "", S.gloss, Callable()); return
 	var j: Dictionary = S.jobs[kind]
 	var frame: String = j.frame if kind != "cut" else (j.frame_trees if painted.keys().any(func(i): return painted[i] == "cut" and pine_at.has(i)) else j.frame_brush)
 	var verbs: Array = [j.right.duplicate()]; verbs[0].right = true
@@ -742,9 +771,11 @@ func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you 
 	var cost := _cost(kind); var F := "십장 · the foreman"
 	if f != 0:   # -세요 / -십시오 to workers: they don't know what to do with it
 		money -= int(S.confused_cost); lines.append({"who": F, "ko": S.confused})
-	elif cost > money: lines.append({"who": F, "ko": S.broke})
+		toast("They didn't follow: %s is too polite for workers (use -아라/-어라). −%d냥, nothing done." % [v.forms[f], int(S.confused_cost)], true)
+	elif cost > money:
+		lines.append({"who": F, "ko": S.broke}); toast("Not enough money: that costs %s냥, you have %s냥." % [_n(cost), _n(money)], true)
 	elif kind == "drain" and (v.get("right", false)) and earth < painted.values().count("drain") * int(S.earth_per_drain):   # filling takes earth from the mounds
-		lines.append({"who": F, "ko": S.no_earth})
+		lines.append({"who": F, "ko": S.no_earth}); toast("Not enough earth to fill the mud (needs %d 흙, you have %d). Dig somewhere dry first." % [painted.values().count("drain") * int(S.earth_per_drain), earth], true)
 	elif v.get("right", false) or v.get("kind", "") == "burn":
 		money -= cost
 		lines.append({"who": F, "ko": S.yes})
@@ -752,12 +783,16 @@ func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you 
 		if kind == "cut" and v.get("kind", "") != "burn" and ordered.any(func(i): return pine_at.has(i)):
 			_new_pile(_pile_spot(ordered.filter(func(i): return pine_at.has(i))))
 		for i in ordered: queued[i] = {"kind": kind, "burn": v.get("kind", "") == "burn"}; painted.erase(i)
+		orders.append({"kind": kind, "total": ordered.size(), "done": 0, "burn": v.get("kind", "") == "burn", "at_done": 0})
+		if v.get("kind", "") == "burn": toast("태우다 = burn: they'll burn it. It gets cleared, but you get no timber. Paid %s냥." % _n(cost), true)
+		else: toast("Ordered: %s, %d cells. Paid %s냥 in wages." % [String(JOB_EN[kind]).split(" · ")[1], ordered.size(), _n(cost)])
 		for w in workers:
 			if w.state == "idle": w.state = "pick"
 		if v.get("kind", "") == "burn": told["burn_pending"] = true
 		mud_warned = false   # (a new dig in mud gets the warning again)
 	else:   # the wrong job, done properly: the wages are gone
 		money -= cost; lines.append({"who": F, "ko": S.yes}); lines.append({"who": F, "ko": v.says})
+		toast("Wrong word: %s means \"%s\", so that's what they did. −%s냥 wasted%s." % [v.stem, v.en, _n(cost), "; the trench is filled back in" if v.get("kind", "") == "fill" else ""], true)
 		for i in painted.keys():
 			if painted[i] != kind: continue
 			painted.erase(i)
@@ -881,6 +916,7 @@ func _work(w: Dictionary, dt: float) -> void:   # the crew: work the nearest ord
 			if _walk(w, yard.position + Vector3(randf_range(-2, 2), 0, 2.6), dt):
 				_deliver(int(w.logs)); w.logs = 0; n.get_node("jige").visible = false; w.state = "pick"
 				_drop_empty_piles()
+				if piles.is_empty() and not workers.any(func(x): return int(x.get("logs", 0)) > 0): toast("✓ All the logs are in the yard: timber %d." % timber)
 		"team_go":   # to their place round the 달구
 			var t: Dictionary = w.team
 			var k: int = t.members.find(w)
@@ -1041,6 +1077,9 @@ func _join_team(w: Dictionary, cell: int) -> void:   # packing takes four round 
 	if earth - earth_reserved < need:   # not enough earth on the mounds: they stop, the foreman says so
 		w.state = "home"
 		if not told.has("no_earth") and not box.visible: told.no_earth = true; box.say([{"who": "십장 · the foreman", "ko": S.no_earth}], "", S.gloss, Callable())
+		if not told.has("no_earth_toast"):
+			told.no_earth_toast = true; toast("⚠ Packing stopped: not enough earth on the mounds (each cell needs %d 흙). Dig more trench to get earth." % int(S.earth_per_pack), true)
+			get_tree().create_timer(8.0).timeout.connect(func(): told.erase("no_earth_toast"))
 		return
 	for i in cells: queued[i].taken = true
 	earth_reserved += need
@@ -1096,6 +1135,10 @@ func _flood(dt: float) -> void:
 		if kind_of(i) in ["d", "p"]:   # (packed or not: packing doesn't hold in wet ground)
 			changed[i] = "x"; _recolor(i); dirty_tex = true; water_dirty = true; dirty_save = true
 			if queued.has(i) and queued[i].kind == "pack": queued.erase(i)
+	if not now.is_empty():
+		if flood_batch == 0: flood_note_t = 1.5
+		if not toasts.any(func(t): return t.size() > 2 and t[2] == "flood"): flood_total = 0   # (a new flood counts from zero)
+		flood_batch += now.size()
 	if not now.is_empty() and not told.has("flooded_now"):
 		told.flooded_now = true
 		get_tree().create_timer(6.0).timeout.connect(func(): told.erase("flooded_now"))   # (one shout per flood, not one per cell)
@@ -1122,6 +1165,76 @@ func _sink(i: int) -> void:   # a dug cell: its four corners go down (a trench w
 		if v < W * H: hts[v] = minf(hts[v], float(D.heights[v]) / 10.0 - TRENCH)
 
 
+func toast(text: String, warn := false, key := "") -> void:   # a short note at the top: what just happened, in English (even if you skip every Korean line)
+	for t in toasts:   # (the same kind of note still showing: update it rather than stack another)
+		if key != "" and t.size() > 2 and t[2] == key: (t[0].get_child(0) as Label).text = text; t[1] = 5.0; t[0].modulate.a = 1.0; return
+	var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 6, 16, 6))); pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := Label.new(); l.text = text; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = toast_w - 32; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 20); l.add_theme_color_override("font_color", Color(0.6, 0.1, 0.06) if warn else Color(0.137, 0.09, 0.063)); pc.add_child(l)
+	toast_box.add_child(pc); toasts.append([pc, 5.0 if warn else 4.0, key])
+	while toasts.size() > 3: toasts[0][0].queue_free(); toasts.pop_front()
+
+
+func _toasts_tick(dt: float) -> void:
+	for t in toasts.duplicate():
+		t[1] -= dt / maxf(Engine.time_scale, 1.0)   # (real seconds, even at 20×)
+		if t[1] < 0.6: t[0].modulate.a = maxf(t[1] / 0.6, 0.0)
+		if t[1] <= 0: t[0].queue_free(); toasts.erase(t)
+
+
+func _order_done(kind: String) -> void:   # one cell of this kind finished: count it on its order
+	for o in orders:
+		if o.kind == kind and int(o.done) < int(o.total):
+			o.done += 1
+			if int(o.done) == int(o.total):
+				o.at_done = Time.get_ticks_msec()
+				toast("✓ Done: %s (%d cells)%s" % [String(JOB_EN[kind]).split(" · ")[1], o.total, ", no timber (burned)" if o.burn else ""])
+			return
+
+
+func _jobs() -> void:   # the work list
+	for c in jobs_box.get_children(): c.queue_free()
+	var now := Time.get_ticks_msec()
+	orders = orders.filter(func(o): return int(o.get("at_done", 0)) == 0 or now - int(o.at_done) < 5000)
+	var rows: Array = []
+	for o in orders: rows.append([("✓ " if int(o.done) >= int(o.total) else "") + "%s  %d / %d" % [JOB_EN[o.kind], o.done, o.total], float(o.done) / maxf(float(o.total), 1.0), false])
+	var waiting := 0
+	for p in piles: waiting += int(p.logs)
+	for w in workers: waiting += int(w.get("logs", 0))
+	if waiting > 0: rows.append(["목재 운반 · logs waiting to be hauled to the yard: %d" % (waiting * int(S.timber_per_pine)), -1.0, false])
+	if not floods.is_empty():
+		var soon := 99.0
+		for i in floods: soon = minf(soon, floods[i])
+		rows.append(["⚠ 물이 차는 중 · water is seeping into %d cells dug in mud: they'll flood in %d s" % [floods.size(), ceili(soon)], -1.0, true])
+	if not painted.is_empty():
+		var n := {}
+		for i in painted: n[painted[i]] = n.get(painted[i], 0) + 1
+		var parts: Array = []
+		for k in n: parts.append("%s %d" % [String(JOB_EN[k]).split(" · ")[0], n[k]])
+		rows.append(["칠함 · marked, not ordered yet: " + ", ".join(parts), -1.0, false])
+	for r in rows:
+		var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(14, 3, 14, 5))); pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 2); pc.add_child(v)
+		var l := Label.new(); l.text = r[0]; l.add_theme_font_size_override("font_size", 17); l.add_theme_color_override("font_color", Color(0.6, 0.1, 0.06) if r[2] else Color(0.137, 0.09, 0.063)); v.add_child(l)
+		if r[1] >= 0.0:
+			var bar_ := ProgressBar.new(); bar_.show_percentage = false; bar_.custom_minimum_size = Vector2(360, 8); bar_.value = r[1] * 100.0
+			var bg := StyleBoxFlat.new(); bg.bg_color = Color(0.3, 0.22, 0.14, 0.35); bar_.add_theme_stylebox_override("background", bg)
+			var fg := StyleBoxFlat.new(); fg.bg_color = Color(0.36, 0.55, 0.25) if r[1] >= 1.0 else Color(0.62, 0.42, 0.16); bar_.add_theme_stylebox_override("fill", fg)
+			v.add_child(bar_)
+		jobs_box.add_child(pc)
+
+
+func _next_step() -> String:   # what to do now, so there's never a dead end
+	if plan.walls.is_empty(): return "지도 → 설계 → 성벽: 성벽을 그리세요 · draw the walls on the map (Plan)"
+	if not painted.is_empty(): return "지도 → 명령하기: 칠한 일을 시키세요 · give the marked jobs (Order)"
+	if not queued.is_empty() or not teams.is_empty() or not piles.is_empty(): return "일꾼들이 일하는 중 · the crew is working"
+	var fp: Dictionary = plan.footprint()
+	if fp.keys().any(func(i): return not kind_of(i) in ["d", "p", "x"]): return "설계 → 검토 → 이대로 파기: 석수에게 보이세요 · show the stonemason the plan (Review), then mark the trench"
+	if fp.keys().any(func(i): return kind_of(i) == "x"): return "물 빼기: 물 찬 곳을 빼세요 · drain the flooded pits"
+	if fp.keys().any(func(i): return kind_of(i) == "d"): return "다지기: 판 곳을 다지세요 · pack the trench"
+	return "기초가 다 됐습니다 · the foundation trench is ready. 성벽 쌓기 · building the walls: coming next"
+
+
 func _deliver(n: int) -> void:   # logs into the yard: timber you can use, stacked where you can see it
 	timber += n * int(S.timber_per_pine); dirty_save = true
 	_stack_logs()
@@ -1139,6 +1252,7 @@ func _stack_logs() -> void:   # a log in the yard for every 2 timber, in rows of
 
 func _apply(i: int) -> void:   # one cell done
 	var j: Dictionary = queued[i]; queued.erase(i)
+	_order_done(j.kind)
 	if j.kind == "drain":   # the water dug out to the stream, the cell filled with earth and trodden firm
 		if kind_of(i) == "x": _unsink(i); water_dirty = true
 		changed[i] = "f"; floods.erase(i); dirty_save = true
@@ -1397,6 +1511,11 @@ func _run_test() -> void:
 	await _finger(map_b)
 	_check(map_view and bar.visible and box.visible and box.ko_text.begins_with("나리"), "지도: the foreman says paint where to clear; the cut / dig / erase bar")
 	while box.next_b.is_visible_in_tree(): await _finger(box.next_b)
+	await _finger(order_b)
+	_check(box.visible and box.ko_text.contains("칠한 곳이 없습니다"), "명령하기 with nothing marked: the foreman says so (it doesn't just sit there)")
+	box.skip()
+	_process(0.6)
+	_check(next_l.text.contains("성벽을 그리세요"), "the next-step line: " + next_l.text)
 	var camp := Vector3(W * STEP * CAMP.x, 0, H * STEP * CAMP.y)
 	var bc := _find("b", camp); var bi := int(bc.z / STEP) * W + int(bc.x / STEP)
 	await _finger(tool_bs.cut)
@@ -1416,15 +1535,20 @@ func _run_test() -> void:
 	m0 = money; var cost := _cost("cut")
 	await _finger(order_b); await _finger(box.choice("베다")); await get_tree().process_frame; await _finger(box.choice("베어라"))
 	_check(money == m0 - cost and painted.is_empty() and queued.size() == n_cut, "베어라: 예, 나리! The wages are paid (%s냥)" % _n(cost))
+	_check(toasts.any(func(t): return (t[0].get_child(0) as Label).text.begins_with("Ordered: cutting")), "a note at the top says it in English: " + (toasts.back()[0].get_child(0) as Label).text)
+	_jobs(); await get_tree().process_frame
+	_check(orders.size() == 1 and jobs_box.get_child_count() >= 1 and (jobs_box.get_child(0).get_child(0).get_child(0) as Label).text.contains("0 / %d" % n_cut), "and the work list shows it: " + (jobs_box.get_child(0).get_child(0).get_child(0) as Label).text)
 	while box.visible: await _finger(box.next_b)
 	_toggle_map(); player.position = bc + Vector3(10, 0, 10); target = player.position; yaw = 0.7; pitch = -0.4; dist = 22.0; _place_camera()
 	for k in 20: _process(1.0 / 30.0)
 	await get_tree().process_frame
+	_jobs(); await get_tree().process_frame
 	await _shot("hwaseong_crew")
 	for k in 3000:
 		if queued.is_empty(): break
 		_process(1.0 / 30.0)
 	_check(queued.is_empty() and not has_plants(bi) and kind_of(bi) == "f", "the crew cuts it: the brush is gone, firm ground")
+	_check(int(orders[0].done) == n_cut and toasts.any(func(t): return (t[0].get_child(0) as Label).text.begins_with("✓ Done")), "✓ Done: the list fills up and a note says it's finished")
 	_check(box.visible and box.ko_text.contains("베었습니다"), "the foreman: 다 베었습니다")
 	box.skip()
 	await _shot("hwaseong_cleared")
@@ -1653,11 +1777,17 @@ func _run_test() -> void:
 	var fp: Dictionary = plan.footprint()
 	_check(not plan.on and bar.visible and painted.size() > n_before and fp.keys().all(func(i): return painted.has(i) or queued.has(i) or kind_of(i) in ["d", "p"]), "이대로 파기: the trench along the walls is marked (%d cells: cut where things grow, drain the mud, dig the rest)" % (painted.size() - n_before))
 	_check(painted.values().has("cut") and painted.values().has("dig"), "…cutting and digging, ready to order")
+	_process(0.6)
+	_check(next_l.text.contains("명령하기"), "next step: " + next_l.text)
 	if box.visible: box.skip()
 	await _shot("hwaseong_plan_marked")
 	_toggle_map(); player.position = G.east + Vector2(14, 14) if false else Vector3(G.east.x + 14, 0, G.east.y + 16); player.position.y = height_at(player.position.x, player.position.z); target = player.position
 	yaw = 0.6; pitch = -0.3; dist = 30.0; _place_camera(); await get_tree().process_frame
 	await _shot("hwaseong_plan_3d")
+	var wp: Vector2 = plan.walls[0].pts[1].lerp(plan.walls[0].pts[2], 0.4)
+	player.position = Vector3(wp.x + 5, 0, wp.y + 6); player.position.y = height_at(player.position.x, player.position.z); target = player.position
+	yaw = 0.9; pitch = -0.25; dist = 9.0; _place_camera(); await get_tree().process_frame
+	await _shot("hwaseong_plan_close")
 	_toggle_map()
 	# saved with everything else
 	save_game()

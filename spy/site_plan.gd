@@ -21,6 +21,7 @@ var pressing := false
 var press_at := Vector2.ZERO
 var moved := false
 var ghost: MeshInstance3D
+var survey: MeshInstance3D
 var handles: MultiMesh
 var labels: Array = []
 var bar: Control
@@ -40,6 +41,8 @@ func setup(s: Node3D, cl: Control, work_bar: Control) -> void:
 	for g in site.D.gates:
 		parts.append({"kind": "gate", "x": float(g.x), "z": float(g.z), "size": float(g.size), "mat": "stone", "king": true, "key": g.key, "ko": g.ko, "en": g.en})
 	ghost = MeshInstance3D.new(); add_child(ghost)
+	survey = MeshInstance3D.new(); add_child(survey)
+	var sm := StandardMaterial3D.new(); sm.vertex_color_use_as_albedo = true; sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; survey.material_override = sm
 	var gm := StandardMaterial3D.new(); gm.vertex_color_use_as_albedo = true; gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	gm.cull_mode = BaseMaterial3D.CULL_DISABLED; ghost.material_override = gm; ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var cy := CylinderMesh.new(); cy.top_radius = 1.0; cy.bottom_radius = 1.0; cy.height = 0.2; cy.radial_segments = 12
@@ -469,23 +472,31 @@ func footprint() -> Dictionary:   # cells under the walls (the trench is a littl
 
 
 func problems() -> Array:   # what the stonemason will say, in order
+	return problem_list().map(func(p): return p[1])
+
+
+func problem_list() -> Array:   # [english, korean]
 	var R: Dictionary = site.S.plan.review; var out: Array = []
-	if walls.is_empty(): return [R.no_walls]
-	if not _has_loop(): out.append(R.no_loop)
+	if walls.is_empty(): return [["no walls drawn yet", R.no_walls]]
+	if not _has_loop(): out.append(["the walls don't go all the way round (the King asked for a loop)", R.no_loop])
 	for p in parts:
-		if p.king and not _on_wall(p): out.append(String(R.gate_loose).replace("{name}", p.ko))
-	if parts.any(func(p): return not p.king and not _on_wall(p)): out.append(R.part_loose)
+		if p.king and not _on_wall(p): out.append(["%s (%s) isn't joined to a wall: it would fall" % [p.ko, String(p.en).split(",")[0]], String(R.gate_loose).replace("{name}", p.ko)])
+	if parts.any(func(p): return not p.king and not _on_wall(p)): out.append(["a part stands on its own, off the walls: it would fall", R.part_loose])
 	var cross := _crosses_stream()
-	if cross.any(func(h): return not parts.any(func(p): return p.kind == "floodgate" and Vector2(p.x, p.z).distance_to(h) < 6.0)): out.append(R.stream)
-	if footprint().keys().any(func(i): return site.kind_of(i) == "m"): out.append(R.mud)
-	if walls.any(func(w): return w.segs.any(func(s): return float(s.h) > float(s.t) * 1.3)): out.append(R.thin)
-	if total_cost() > site.money: out.append(R.broke)
+	if cross.any(func(h): return not parts.any(func(p): return p.kind == "floodgate" and Vector2(p.x, p.z).distance_to(h) < 6.0)): out.append(["no floodgate where the wall crosses the stream", R.stream])
+	if footprint().keys().any(func(i): return site.kind_of(i) == "m"): out.append(["the wall runs over mud: drain it first", R.mud])
+	if walls.any(func(w): return w.segs.any(func(s): return float(s.h) > float(s.t) * 1.3)): out.append(["a stretch is too tall for how thick it is: it could fall over", R.thin])
+	if total_cost() > site.money: out.append(["it costs more than you have (%s냥)" % site._n(total_cost()), R.broke])
 	return out
 
 
 func review() -> void:   # the stonemason looks it over; then you can mark the trench along it
 	var who: String = site.S.plan.who; var R: Dictionary = site.S.plan.review
 	var found := problems()
+	var pl := problem_list()
+	if walls.is_empty(): site.toast("Stonemason: draw the walls first (성벽).", true)
+	elif pl.is_empty(): site.toast("Stonemason: no problems. You can mark the trench along it.")
+	else: site.toast("Stonemason: %d problem%s — %s." % [pl.size(), "" if pl.size() == 1 else "s", "; ".join(pl.map(func(p): return p[0]))], true)
 	var lines: Array = []
 	for t in found: lines.append({"who": who, "ko": t})
 	if found.is_empty(): lines.append({"who": who, "ko": R.good})
@@ -496,14 +507,17 @@ func review() -> void:   # the stonemason looks it over; then you can mark the t
 
 
 func mark_trench() -> void:   # along the plan: cut where things grow, drain the mud, dig the rest (you still give each order)
+	var n := {"cut": 0, "drain": 0, "dig": 0}
 	for i in footprint():
 		if site.queued.has(i) or site.kind_of(i) in ["d", "p"]: continue
 		if site.has_plants(i): site.painted[i] = "cut"
 		elif site.kind_of(i) in ["m", "x"]: site.painted[i] = "drain"
 		else: site.painted[i] = "dig"
+		n[site.painted[i]] += 1
 	site.paint_dirty = true
 	set_on(false)   # (back to the work tools to give the orders)
 	site.box.say([{"who": site.S.plan.who, "ko": site.S.plan.review.marked}], "", site.S.gloss, Callable())
+	site.toast("Trench marked along the plan: cut %d, drain %d, dig %d cells. Now 명령하기 (Order) each job; cut and drain before digging there." % [n.cut, n.drain, n.dig])
 
 
 # ---------------------------------------------------------------- drawing it: a see-through model of the plan, in place
@@ -519,19 +533,29 @@ func _box(st: SurfaceTool, c: Vector3, along: Vector3, w: float, h: float, col: 
 
 func redraw() -> void:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cols := {"stone": Color(0.82, 0.82, 0.86, 0.6), "brick": Color(0.78, 0.42, 0.3, 0.6), "both": Color(0.82, 0.82, 0.86, 0.6)}
+	var cols := {"stone": Color(0.5, 0.72, 1.0, 0.2), "brick": Color(1.0, 0.6, 0.5, 0.22), "both": Color(0.5, 0.72, 1.0, 0.2)}   # (blueprint blue, faint: a plan, not a wall)
+	var sv := SurfaceTool.new(); sv.begin(Mesh.PRIMITIVE_TRIANGLES)   # the surveyors' stakes and string along each wall's line
 	var hcount := 0
 	for wi in walls.size():
 		var w: Dictionary = walls[wi]
 		for k in seg_count(w):
 			var s: Dictionary = w.segs[k]; var e := seg_ends(w, k); var a: Vector2 = e[0]; var b: Vector2 = e[1]
 			var picked: bool = sel.get("wall", -1) == wi and (scope_all or sel.get("seg", -1) == k)
+			var ns := maxi(1, ceili(a.distance_to(b) / 5.0))
+			for j in ns + 1:   # a stake every 5 m, string between them at knee height
+				var q := a.lerp(b, float(j) / ns); var qy: float = site.height_at(q.x, q.y)
+				_box(sv, Vector3(q.x, qy - 0.1, q.y), Vector3(0.09, 0, 0), 0.09, 1.0, Color(0.55, 0.38, 0.22))
+				_box(sv, Vector3(q.x, qy + 0.9, q.y), Vector3(0.14, 0, 0), 0.14, 0.12, Color(0.85, 0.2, 0.15))   # (a red rag tied on top)
+				if j < ns:
+					var q2 := a.lerp(b, float(j + 1) / ns); var y2: float = site.height_at(q2.x, q2.y)
+					var mid3 := Vector3((q.x + q2.x) / 2, (qy + y2) / 2 + 0.7, (q.y + q2.y) / 2)
+					_box(sv, mid3, Vector3(q2.x - q.x, 0, q2.y - q.y), 0.035, 0.035, Color(0.93, 0.9, 0.8))
 			var n := maxi(1, ceili(a.distance_to(b) / 3.0))
 			for j in n:   # in short pieces that follow the ground
 				var p0 := a.lerp(b, float(j) / n); var p1 := a.lerp(b, float(j + 1) / n); var m := (p0 + p1) / 2
 				var y := minf(site.height_at(p0.x, p0.y), site.height_at(p1.x, p1.y)) - 0.2
 				var h := float(s.h) * Q; var t := float(s.t) * Q
-				var col: Color = Color(1, 0.85, 0.3, 0.75) if picked else cols[s.mat]
+				var col: Color = Color(1, 0.85, 0.3, 0.45) if picked else cols[s.mat]
 				var along := Vector3(p1.x - p0.x, 0, p1.y - p0.y)
 				if s.mat == "both" and not picked:
 					_box(st, Vector3(m.x, y, m.y), along, t, h * 0.55, cols.stone); _box(st, Vector3(m.x, y + h * 0.55, m.y), along, t, h * 0.45, cols.brick)
@@ -546,7 +570,7 @@ func redraw() -> void:
 							_box(st, Vector3(mid.x + off.x, y + h, mid.y + off.y), Vector3(dd.x, 0, dd.y) * gap * 0.6, 0.18, 0.35, col.darkened(0.1))
 	for i in parts.size():   # parts: a gate is a block with a passage, a tower a taller block, a floodgate a low block of arches
 		var p: Dictionary = parts[i]; var c := Vector3(p.x, site.height_at(p.x, p.z) - 0.2, p.z)
-		var col := Color(1, 0.85, 0.3, 0.8) if sel.get("part", -1) == i else (Color(0.62, 0.4, 0.26, 0.75) if _on_wall(p) else Color(0.95, 0.2, 0.15, 0.75))
+		var col := Color(1, 0.85, 0.3, 0.5) if sel.get("part", -1) == i else (Color(0.5, 0.72, 1.0, 0.3) if _on_wall(p) else Color(0.95, 0.2, 0.15, 0.5))
 		var sz := float(p.size)
 		var dir := _wall_dir_near(Vector2(p.x, p.z))
 		match p.kind:
@@ -558,6 +582,7 @@ func redraw() -> void:
 				for q in 4: _box(st, c + Vector3(dir.x, 0, dir.y) * (q - 1.5) * 1.6 * sz, Vector3(dir.x, 0, dir.y) * 0.5 * sz, 2.4 * sz, 1.6 * sz, col)
 				_box(st, c + Vector3(0, 1.6 * sz, 0), Vector3(dir.x, 0, dir.y) * 6.6 * sz, 2.4 * sz, 0.5 * sz, col)
 	ghost.mesh = st.commit()
+	survey.mesh = sv.commit()
 	_draw_handles(); _draw_labels(); _info()
 
 
