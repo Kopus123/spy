@@ -6,7 +6,6 @@ moves or changes what it owns, update this map in the same commit.
 ## Scenes
 - `court.tscn` / `court.gd`: the King's council (dialogue only), then off to the site.
 - `hwaseong.tscn`: the site. `hwaseong_test.tscn` is the same scene with the tests added.
-- `fortress.tscn` / `fortress.gd`: level 1, on hold. Nothing in the game opens it.
 
 ## The site today
 The site is one object that every file reaches into; a refactor into separate systems is planned, one system
@@ -22,7 +21,7 @@ per step (below). Until it's done, this is where things are:
 | `../../gui/talk_box.gd` | the dialogue box (only the Fortress uses it) |
 
 Data: `site.json` (lines, glosses, costs, amounts), `court.json`, `hwaseong.json` (terrain, made by
-`tools/hwaseong_terrain.py` from the repo root), `fortress.json` (level 1).
+`tools/hwaseong_terrain.py` from the repo root).
 
 ## The plan: systems and who owns what
 Each system owns its data; it only asks the layers below it and announces upward (signals).

@@ -1,7 +1,7 @@
 """Spy box helper: the routine steps in one place.
 
   python tools/spy.py join              build spy/missions/gala/gala.gd from spy_src/gala/*.gd (test and ship do this first)
-  python tools/spy.py test [SECTIONS]   party tests (all, or e.g. items,mission); car tests: test car; the menu: test menu; Fix the slip: test slip; Who's listening: test say; One night: test night; Build it: test parts; Intercept: test intercept; Fortress (3D test): test fortress; the Hwaseong site (terrain): test hwaseong; the King's council: test court
+  python tools/spy.py test [SECTIONS]   party tests (all, or e.g. items,mission); car tests: test car; the menu: test menu; Fix the slip: test slip; Who's listening: test say; One night: test night; Build it: test parts; Intercept: test intercept; the Hwaseong site (terrain): test hwaseong; the King's council: test court
   python tools/spy.py voices            record every "voice" line in the data files (spy/**/*.json) that's missing or changed
   python tools/spy.py ship VERSION "commit message"
                                         cut the fonts if there's new text, set the version, export, install on the phone (must be plugged in),
@@ -73,13 +73,13 @@ def test(args):
         try: json.loads(f.read_text(encoding="utf-8"))
         except ValueError as e: print("%s is broken: %s" % (f.relative_to(SPY), e)); return 1
     G, F, M = "missions/gala/", "missions/fortress/", "minigames/"
-    mine = {"car": [G + "cover.gd"], "menu": ["gui/menu.gd", "gui/pause_menu.gd"], "slip": [M + "slip/slip.gd", M + "progress.gd"], "say": [M + "say/say.gd"], "night": [M + "night/night.gd", M + "progress.gd"], "parts": [M + "parts/parts.gd", M + "progress.gd"], "intercept": [M + "intercept/intercept.gd", M + "progress.gd"], "fortress": [F + "fortress.gd"], "hwaseong": [F + "site_land.gd", F + "hwaseong.gd", F + "hwaseong_test.gd", F + "site_plan.gd", F + "site_build.gd", "gui/talk_box.gd"], "court": [F + "court.gd", "gui/talk_box.gd"]}.get(which, [G + "gala.gd", G + "gala_test.gd"])
+    mine = {"car": [G + "cover.gd"], "menu": ["gui/menu.gd", "gui/pause_menu.gd"], "slip": [M + "slip/slip.gd", M + "progress.gd"], "say": [M + "say/say.gd"], "night": [M + "night/night.gd", M + "progress.gd"], "parts": [M + "parts/parts.gd", M + "progress.gd"], "intercept": [M + "intercept/intercept.gd", M + "progress.gd"], "hwaseong": [F + "site_land.gd", F + "hwaseong.gd", F + "hwaseong_test.gd", F + "site_plan.gd", F + "site_build.gd", "gui/talk_box.gd"], "court": [F + "court.gd", "gui/talk_box.gd"]}.get(which, [G + "gala.gd", G + "gala_test.gd"])
     for gd in [g for g in mine if (SPY / g).exists()] + ["core/lines.gd"]:   # only the part being tested: a script that doesn't parse never runs its tests (the window would just sit there)
         r = run([GODOT, "--headless", "--path", SPY, "--check-only", "--script", "res://" + gd], timeout=120, quiet=True)
         bad = [l for l in (r.stdout + r.stderr).splitlines() if "Parse Error" in l or "SCRIPT ERROR" in l]
         if bad: print("%s doesn't parse:" % gd); print(chr(10).join(bad[:5])); return 1
     scene = {"car": (G + "cover.tscn", "--test"), "menu": ("gui/menu.tscn", "--menutest"), "parts": (M + "parts/parts.tscn", "--partstest"), "night": (M + "night/night.tscn", "--nighttest"),
-             "say": (M + "say/say.tscn", "--saytest"), "intercept": (M + "intercept/intercept.tscn", "--intercepttest"), "fortress": (F + "fortress.tscn", "--fortresstest"),
+             "say": (M + "say/say.tscn", "--saytest"), "intercept": (M + "intercept/intercept.tscn", "--intercepttest"),
              "hwaseong": (F + "hwaseong_test.tscn" if (SPY / F / "hwaseong_test.tscn").exists() else F + "hwaseong.tscn", "--hwaseongtest"), "court": (F + "court.tscn", "--courttest"), "slip": (M + "slip/slip.tscn", "--sliptest")}
     if which in scene: cmd = [GODOT, "--path", SPY, "res://" + scene[which][0], "--", scene[which][1]]
     else: cmd = [GODOT, "--path", SPY, "res://" + G + "gala_test.tscn", "--", "--test" + ("=" + which if which else "")]

@@ -147,8 +147,8 @@ spy/                       the Godot project
     fortress/              mission 2: court (the King's council), the site: site_land.gd (the terrain, trees, stream;
                            every variable) → hwaseong.gd (you, the map, the crew, orders, saving) →
                            hwaseong_test.gd (its tests, run as hwaseong_test.tscn), site_plan.gd (planning),
-                           site_build.gd (building walls, gates, towers, floodgates), fortress.gd (level 1, on hold),
-                           court.json, site.json, hwaseong.json (terrain), fortress.json
+                           site_build.gd (building walls, gates, towers, floodgates),
+                           court.json, site.json, hwaseong.json (terrain)
   minigames/               the Endings games; progress.gd is the shared mistake log
     intercept/ slip/ parts/ night/ say/    each game's script, scene and data
   art/ fonts/ ui/ voice/   images, fonts, button images, recorded lines
