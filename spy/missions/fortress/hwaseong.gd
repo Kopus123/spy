@@ -13,6 +13,7 @@ const Notes = preload("res://missions/fortress/notes.gd")
 const Treasury = preload("res://missions/fortress/treasury.gd")
 const Stores = preload("res://missions/fortress/stores.gd")
 const Ground = preload("res://missions/fortress/ground.gd")
+const MapPlayer = preload("res://missions/fortress/map_player.gd")
 var build: Node3D                           # building the walls: stretches, stone carts, the crew
 var plan: Node3D                            # planning the fortress: walls, gates, towers, floodgates
 var painted := {}                          # cell index → "cut" / "dig": marked on the map, not yet ordered
@@ -26,6 +27,7 @@ var log_b: Button
 var bar: Control
 var res_l: Label
 var treasury: Treasury                     # money and rice (treasury.gd)
+var view: MapPlayer                        # the camera, the map, gestures, you and the horse (map_player.gd)
 var ground: Ground                         # the land: heights, cells, plants, the stream (ground.gd)
 var W := 0                                 # (the land's size: copies of Ground's, read once at the start)
 var H := 0
@@ -37,9 +39,6 @@ var foreman: Node3D
 var box: TalkBox
 const CAMP := Vector2(0.62, 0.52)          # the work camp, as a fraction of the site (east of the stream)
 var painting := false
-var map_h := 0.0                           # the map camera's height (pinch to zoom)
-var map_at := Vector2.ZERO                 # what it's over (drag to slide)
-var pinch_mid := Vector2.ZERO
 const BRUSH_PX := 34.0                     # the paint brush's radius on the screen: the same size however far you zoom
 var sun: DirectionalLight3D
 var save_path := "user://hwaseong_save.json"
@@ -65,29 +64,9 @@ const JOB_EN := {"cut": "베기 · cutting brush & trees", "dig": "파기 · dig
 var next_t := 0.0
 var paint_dirty := false
 var test := false
-var cam: Camera3D
-var player: Node3D
-var target := Vector3.ZERO
-var yaw := 0.6
-var pitch := -0.45
-var dist := 26.0
-var pressed := false
-var press_at := Vector2.ZERO
-var dragging := false
-var touches := {}
-var pinch_from := 0.0
-var map_view := false
-var dot: MeshInstance3D
 var ground_l: Label
 var map_b: Button
 var ride_b: Button
-var rider: Node3D                         # you: the body sits up on the saddle when you ride
-var horse: Node3D                         # 말: stays where you got off; called, it trots over
-var riding := false
-var calling := false
-var gait := 0.0
-const WALK := 6.0
-const GALLOP := 24.0                      # four times walking: the far side in about 20 s
 var menu_b: Button
 var mats := {}
 var F_SONG: Font = load("res://fonts/SongMyung-Regular.ttf")
@@ -107,13 +86,17 @@ func _ready() -> void:
 	var t2 := Time.get_ticks_msec(); var t3 := t2
 	stores = Stores.new(); stores.name = "Stores"; add_child(stores)
 	stores.setup(ground.height_at, func(k: String, c: Color) -> Material: return mats[k] if mats.has(k) else _mat(k, c), _blk, int(S.timber_per_pine))
-	_player()
+	view = MapPlayer.new(); view.name = "View"; add_child(view)
+	view.setup(ground, ($Env as WorldEnvironment).environment, _mat, _blk, _ball)
 	_hud()
+	view.map_toggled.connect(_on_map_toggled); view.zoomed.connect(func(): if view.map_view: plan._draw_handles())
+	view.ride_changed.connect(func(t: String): ride_b.text = t)
+	view.taps_walk = func() -> bool: return not (view.map_view and plan.on)   # (planning: a tap picks things, it doesn't take you anywhere)
 	if test: print("  load: data %d ms, land %d ms, plants %d ms, all %d ms" % [t1 - t0, t2 - t1, t3 - t2, Time.get_ticks_msec() - t0])
 	treasury.set_amounts(int(S.money), int(S.rice))   # (the King's budget; a save replaces it below)
 	_crew()
 	_restore(sv)
-	_place_camera()
+	view.place_camera()
 	if test: call("_run_test")   # (the tests live in hwaseong_test.gd)
 
 
@@ -136,63 +119,8 @@ func _sky() -> void:
 
 # ---------------------------------------------------------------- you (the official: black gat, lacquer mask; no faces)
 
-func _player() -> void:
-	player = Node3D.new(); add_child(player); rider = Node3D.new(); player.add_child(rider)
-	var b := MeshInstance3D.new(); var cap := CapsuleMesh.new(); cap.radius = 0.38; cap.height = 1.5; b.mesh = cap; b.material_override = _mat("robe", Color(0.2, 0.32, 0.6)); b.position = Vector3(0, 0.75, 0); rider.add_child(b)
-	_ball(rider, 0.24, Vector3(0, 1.72, 0), _mat("skin", Color(0.86, 0.68, 0.52)))
-	var hat := _mat("hat", Color(0.08, 0.08, 0.09))
-	var brim := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.9, 0.04, 0.9); brim.mesh = bm; brim.material_override = hat; brim.position = Vector3(0, 1.9, 0); rider.add_child(brim)
-	var cr := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.16; cy.bottom_radius = 0.2; cy.height = 0.3; cr.mesh = cy; cr.material_override = hat; cr.position = Vector3(0, 2.06, 0); rider.add_child(cr)
-	_ball(rider, 0.25, Vector3(0, 1.7, 0.2), _mat("gold", Color(0.85, 0.66, 0.28), 0.4), Vector3(0.96, 1.12, 0.3))
-	_ball(rider, 0.25, Vector3(0, 1.7, 0.225), _mat("lacquer", Color(0.05, 0.05, 0.07), 0.25), Vector3(0.88, 1.04, 0.3))
-	var start := Vector3(W * STEP * 0.55, 0, H * STEP * 0.5)   # just east of the stream, mid-site
-	player.position = Vector3(start.x, ground.height_at(start.x, start.z), start.z); target = player.position
-	dot = MeshInstance3D.new(); var dm := CylinderMesh.new(); dm.top_radius = 0.35; dm.bottom_radius = 0.35; dm.height = 0.04; dot.mesh = dm
-	var dmat := StandardMaterial3D.new(); dmat.albedo_color = Color(1, 0.85, 0.3); dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; dot.material_override = dmat
-	dot.visible = false; add_child(dot)
-	_horse()
-
-
-func _horse() -> void:   # a bay horse with a red saddle (a plain block of a head: no face)
-	horse = Node3D.new(); add_child(horse)
-	var coat := _mat("horse", Color(0.42, 0.26, 0.15)); var dark := _mat("mane", Color(0.12, 0.08, 0.06)); var red := _mat("saddle", Color(0.62, 0.17, 0.12))
-	_blk(horse, Vector3(0.62, 0.75, 1.8), Vector3(0, 1.25, 0), coat)
-	var neck := _blk(horse, Vector3(0.36, 0.95, 0.42), Vector3(0, 1.75, 0.95), coat); neck.rotation.x = 0.55
-	_blk(horse, Vector3(0.3, 0.36, 0.72), Vector3(0, 2.12, 1.35), coat)
-	var mane := _blk(horse, Vector3(0.1, 0.8, 0.2), Vector3(0, 1.95, 0.78), dark); mane.rotation.x = 0.55
-	var tail := _blk(horse, Vector3(0.12, 0.8, 0.14), Vector3(0, 1.15, -1.0), dark); tail.rotation.x = -0.35
-	_blk(horse, Vector3(0.7, 0.12, 0.7), Vector3(0, 1.66, -0.05), red)
-	for sx in [-1, 1]:
-		for sz in [-1, 1]:
-			var leg := Node3D.new(); leg.position = Vector3(sx * 0.2, 0.95, sz * 0.68); leg.name = "leg"; horse.add_child(leg)
-			_blk(leg, Vector3(0.17, 0.95, 0.17), Vector3(0, -0.47, 0), coat)
-	var at := player.position + Vector3(2.0, 0, 1.0)
-	horse.position = Vector3(at.x, ground.height_at(at.x, at.z), at.z)
-
-
 func _blk(parent: Node3D, size: Vector3, at: Vector3, m: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = size; mi.mesh = b; mi.material_override = m; mi.position = at; parent.add_child(mi); return mi
-
-
-func _ride() -> void:   # 말 타기: get on (if he's far off, he comes to you first); 내리기: get off, he stays there
-	if riding:
-		riding = false; rider.position = Vector3.ZERO
-		var off := player.global_transform.basis.x * 1.2
-		player.position += off; target = player.position
-	elif player.position.distance_to(horse.position) < 2.5: _mount()
-	else: calling = true
-	_ride_text()
-
-
-func _mount() -> void:
-	riding = true; calling = false
-	player.position = Vector3(horse.position.x, player.position.y, horse.position.z); target = player.position; player.rotation.y = horse.rotation.y
-	rider.position = Vector3(0, 1.3, 0)
-	_ride_text()
-
-
-func _ride_text() -> void:
-	ride_b.text = "내리기\nget off" if riding else ("오는 중…\ncoming" if calling else "말 타기\nride")
 
 
 func _ball(parent: Node3D, r: float, at: Vector3, m: Material, squash := Vector3.ONE) -> void:
@@ -232,8 +160,8 @@ func _hud() -> void:
 	var title := PanelContainer.new(); title.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); title.position = Vector2(20, 70); title.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(title)
 	var tl := Label.new(); tl.text = "화성 터 · the site at Suwon"; tl.add_theme_font_size_override("font_size", 18); tl.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); title.add_child(tl)
 	menu_b = _button(cl, "MENU", 22, Vector2(116, 52)); menu_b.pressed.connect(func(): get_tree().change_scene_to_file("res://gui/menu.tscn"))
-	map_b = _button(cl, "지도\nmap", 16, Vector2(116, 52)); map_b.pressed.connect(_toggle_map)
-	ride_b = _button(cl, "말 타기\nride", 16, Vector2(116, 52)); ride_b.pressed.connect(_ride)
+	map_b = _button(cl, "지도\nmap", 16, Vector2(116, 52)); map_b.pressed.connect(func(): view.toggle_map())
+	ride_b = _button(cl, "말 타기\nride", 16, Vector2(116, 52)); ride_b.pressed.connect(func(): view.toggle_ride())
 	log_b = _button(cl, "기록
 log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())   # the notes so far (at 20× they go by fast)
 	speed_b = _button(cl, "1×", 22, Vector2(116, 52))   # (while developing: run the site 1×, 10× or 20× as fast)
@@ -247,12 +175,11 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	notes = Notes.new(); notes.name = "Notes"; add_child(notes); notes.setup(cl, _sb)   # the notes, the log, the next-step line, the work list
 	res_l = Label.new(); res_l.add_theme_font_size_override("font_size", 22); res_l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12)); res_l.add_theme_font_override("font", F_SONG); rt.add_child(res_l)
 	_prep_bar(cl)
-	plan = SitePlan.new(); plan.notes = notes; plan.treasury = treasury; plan.stores = stores; plan.ground = ground; add_child(plan); plan.setup(self, cl, bar)
+	plan = SitePlan.new(); plan.notes = notes; plan.treasury = treasury; plan.stores = stores; plan.ground = ground; plan.view = view; add_child(plan); plan.setup(self, cl, bar)
 	build = SiteBuild.new(); build.notes = notes; build.treasury = treasury; build.stores = stores; build.ground = ground; add_child(build); build.setup(self, plan)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
 	box = TalkBox.new(); cl.add_child(box)
-	cam = Camera3D.new(); cam.fov = 55; cam.far = 2000; add_child(cam)
 	get_viewport().size_changed.connect(_layout); _layout()
 
 
@@ -269,150 +196,33 @@ func _layout() -> void:
 	if plan != null: plan.layout(r, bar)
 
 
-func _toggle_map() -> void:   # the whole site from above, and back; on the map you can mark ground to clear
-	map_view = not map_view; map_b.text = "돌아가기\nback" if map_view else "지도\nmap"
-	if map_view: map_h = _map_top(); map_at = Vector2(W, H) * STEP / 2
-	ground.show_all_plants(map_view)   # every tree shows on the map
-	sun.shadow_enabled = not map_view
+func _on_map_toggled(on: bool) -> void:   # the map opened or closed: the bars, the plants, the plan, the foreman's hello
+	map_b.text = "돌아가기\nback" if on else "지도\nmap"
+	ground.show_all_plants(on)   # every tree shows on the map
+	sun.shadow_enabled = not on
 	paint_dirty = true
-	if not map_view: tool = ""; _tool_marks()
-	bar.visible = map_view and not plan.on
-	_place_camera()
-	plan.show_bar(map_view); plan.redraw()
-	if map_view and not told.has("intro"): told.intro = true; box.say(S.intro, "", S.gloss, Callable())
-
-
-func _place_camera() -> void:
-	if cam == null or player == null: return
-	($Env as WorldEnvironment).environment.fog_enabled = not map_view   # (no haze over the map)
-	if map_view:   # straight down over map_at, map_h up; the map sits in the space above the tool bar
-		var top := _map_top()
-		map_h = clampf(map_h, 40.0, top)
-		var half := (top - map_h) / top * Vector2(W, H) * STEP / 2   # (zoomed in, you can slide to the edges, not past them)
-		var mid := Vector2(W, H) * STEP / 2
-		map_at = Vector2(clampf(map_at.x, mid.x - half.x, mid.x + half.x), clampf(map_at.y, mid.y - half.y, mid.y + half.y))
-		var down := 60.0 * _m_per_px()   # (half the bar's height: what's at map_at shows in the middle of the open space, not behind the bar)
-		cam.position = Vector3(map_at.x, map_h, map_at.y + down + 0.01); cam.look_at(Vector3(map_at.x, 0, map_at.y + down), Vector3(0, 0, -1)); return
-	var focus := player.position + Vector3(0, 1.5, 0)
-	var off := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch)) * dist
-	cam.position = focus + off
-	cam.position.y = maxf(cam.position.y, ground.height_at(cam.position.x, cam.position.z) + 1.0)   # never under the hill
-	cam.look_at(focus, Vector3.UP)
-
-
-func _map_top() -> float:   # zoomed all the way out: the whole site fits between the top of the screen and the bar
-	var vp := get_viewport().get_visible_rect().size
-	var mpp := maxf(H * STEP * 1.04 / (vp.y - 120.0), W * STEP * 1.04 / vp.x)
-	return mpp * vp.y / (2.0 * tan(deg_to_rad(cam.fov / 2.0)))
-
-
-func _m_per_px() -> float:   # on the map: how many metres one screen pixel covers
-	return 2.0 * map_h * tan(deg_to_rad(cam.fov / 2.0)) / get_viewport().get_visible_rect().size.y
-
-
-func _zoom(f: float, at := Vector2(-1, -1)) -> void:   # on the map, towards the point under your fingers (or the mouse), not the middle
-	if map_view:
-		var before: Variant = _flat(at) if at.x >= 0 else null
-		map_h *= f; _place_camera()
-		if before != null: map_at += (before as Vector2) - (_flat(at) as Vector2)
-	else: dist = clampf(dist * f, 8.0, 140.0)
-	_place_camera()
-	if map_view and plan != null: plan._draw_handles()
-
-
-func _input(e: InputEvent) -> void:   # fingers counted here, before any button sees them (a finger lifted off a button must still count as lifted)
-	if e is InputEventScreenTouch:
-		if e.pressed: touches[e.index] = e.position
-		else: touches.erase(e.index)
-
-
-func _unhandled_input(e: InputEvent) -> void:
-	if map_view and plan.input(e): return
-	if e is InputEventScreenTouch:
-		if touches.size() == 2:
-			pinch_from = touches.values()[0].distance_to(touches.values()[1]); pinch_mid = (touches.values()[0] + touches.values()[1]) / 2
-			painting = false; pressed = false   # (two fingers: zoom and slide, never paint)
-	elif e is InputEventScreenDrag and touches.size() == 2:
-		touches[e.index] = e.position
-		var d: float = touches.values()[0].distance_to(touches.values()[1]); var mid: Vector2 = (touches.values()[0] + touches.values()[1]) / 2
-		if pinch_from > 0.0 and d > 0.0: _zoom(pinch_from / d, mid if map_view else Vector2(-1, -1))
-		if map_view: map_at -= (mid - pinch_mid) * _m_per_px(); _place_camera()
-		pinch_from = d; pinch_mid = mid
-	elif e is InputEventMouseButton:
-		if e.button_index == MOUSE_BUTTON_WHEEL_UP: _zoom(0.9, e.position)
-		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: _zoom(1.1, e.position)
-		elif e.button_index == MOUSE_BUTTON_LEFT:
-			if box.visible: return
-			if map_view and tool == "build" and touches.size() < 2:   # building: tap stretches of the plan to pick them
-				if e.pressed: build.toggle_pick(e.position)
-				return
-			if map_view and tool != "" and touches.size() < 2:   # painting: press, drag, let go
-				painting = e.pressed
-				if e.pressed: _paint_at(e.position)
-				return
-			if e.pressed: pressed = true; dragging = false; press_at = e.position
-			else:
-				if pressed and not dragging and touches.size() < 2: _tap(e.position)
-				pressed = false
-	elif e is InputEventMouseMotion and painting and map_view and tool != "" and tool != "build" and touches.size() < 2:
-		_paint_at(e.position)
-	elif e is InputEventMouseMotion and pressed and touches.size() < 2:
-		if not dragging and e.position.distance_to(press_at) > 12.0: dragging = true
-		if not dragging: return
-		if map_view: map_at -= e.relative * _m_per_px(); _place_camera()   # one finger on the map (no tool): slide it
-		else: yaw -= e.relative.x * 0.006; pitch = clampf(pitch - e.relative.y * 0.004, -1.35, -0.08); _place_camera()
-
-
-func _flat(at: Vector2) -> Vector2:   # the map point under a spot on the screen (the camera looks straight down)
-	var from := cam.project_ray_origin(at); var dir := cam.project_ray_normal(at)
-	var p := from + dir * (-from.y / minf(dir.y, -0.001))
-	return Vector2(p.x, p.z)
-
-
-func ground_hit(at: Vector2) -> Variant:   # where a point on the screen meets the land (marching down the ray), or null
-	var from := cam.project_ray_origin(at); var dir := cam.project_ray_normal(at)
-	var t := 0.0
-	while t < 1500.0:
-		var p := from + dir * t
-		if p.x >= 0 and p.z >= 0 and p.x <= (W - 1) * STEP and p.z <= (H - 1) * STEP and p.y <= ground.height_at(p.x, p.z):
-			return Vector3(p.x, ground.height_at(p.x, p.z), p.z)
-		t += 0.5 if t < 80 else 2.0
-	return null
-
-
-func _tap(at: Vector2) -> void:   # walk there (from the map: go there and come back down)
-	if map_view and plan.on: return   # (planning: a tap picks things, it doesn't take you anywhere)
-	var g: Variant = ground_hit(at)
-	if g == null: return
-	target = g; dot.position = target + Vector3(0, 0.05, 0); dot.visible = true
-	if map_view: player.position = target; _toggle_map()
-
-
+	if not on: tool = ""; _tool_marks()
+	bar.visible = on and not plan.on
+	plan.show_bar(on); plan.redraw()
+	if on and not told.has("intro"): told.intro = true; box.say(S.intro, "", S.gloss, Callable())
+func _unhandled_input(e: InputEvent) -> void:   # a touch: the plan's tools first, then two-finger gestures (the view's), then the work tools; what's left moves the view
+	if view.map_view and plan.input(e): return
+	if view.gesture(e): painting = false; return   # (two fingers: zoom and slide, never paint)
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if box.visible: return
+		if view.map_view and tool == "build" and view.touches.size() < 2:   # building: tap stretches of the plan to pick them
+			if e.pressed: build.toggle_pick(e.position)
+			return
+		if view.map_view and tool != "" and view.touches.size() < 2:   # painting: press, drag, let go
+			painting = e.pressed
+			if e.pressed: _paint_at(e.position)
+			return
+	elif e is InputEventMouseMotion and painting and view.map_view and tool != "" and tool != "build" and view.touches.size() < 2:
+		_paint_at(e.position); return
+	view.pointer(e)
 func _process(dt: float) -> void:
-	var to := target - player.position; to.y = 0
-	var k := ground.kind_at(player.position.x, player.position.z)
-	if to.length() > 0.15:
-		var step := minf(to.length(), (GALLOP if riding else WALK) * float(ground.GROUND[k][2]) * dt)   # mud, brush and rock slow you down (the horse too)
-		player.position += to.normalized() * step; player.rotation.y = atan2(to.x, to.z)
-		if to.length() <= step + 0.15: dot.visible = false
-		_place_camera()
-	player.position.y = ground.height_at(player.position.x, player.position.z)
-	var moving := to.length() > 0.15
-	if riding:   # he's under you
-		horse.position = player.position; horse.rotation.y = player.rotation.y
-	elif calling:   # he trots over
-		var h := player.position - horse.position; h.y = 0
-		if h.length() < 1.6: _mount()
-		else:
-			horse.position += h.normalized() * minf(h.length(), GALLOP * 0.8 * dt); horse.rotation.y = atan2(h.x, h.z)
-			horse.position.y = ground.height_at(horse.position.x, horse.position.z); moving = true
-	if moving and (riding or calling): gait += dt * (14.0 if riding else 10.0)
-	var swing := sin(gait) * 0.6 if moving and (riding or calling) else 0.0
-	var n := 0
-	for leg in horse.get_children():
-		if leg.name.begins_with("leg"):
-			leg.rotation.x = swing * (1 if n in [0, 3] else -1); n += 1
-	rider.position.y = (1.3 + absf(sin(gait)) * 0.08) if riding else 0.0
+	view.tick(dt)
+	var k := ground.kind_at(view.player.position.x, view.player.position.z)
 	for w in workers: _work(w, dt)
 	_teams(dt)
 	build.tick(dt)
@@ -500,9 +310,9 @@ func _cost(kind: String) -> int:   # wages for what's marked: trees cost more th
 
 
 func _paint_at(at: Vector2) -> void:   # a round brush, the same size on the screen at any zoom (cut: only where something grows; dig: only bare ground)
-	var g: Variant = ground_hit(at)
+	var g: Variant = view.ground_hit(at)
 	if g == null: return
-	var c0 := int(g.x / STEP); var r0 := int(g.z / STEP); var R := maxi(0, roundi(BRUSH_PX * _m_per_px() / STEP))
+	var c0 := int(g.x / STEP); var r0 := int(g.z / STEP); var R := maxi(0, roundi(BRUSH_PX * view.m_per_px() / STEP))
 	var refused := false; var mud_marked := false; var flood_refused := false
 	for dr in range(-R, R + 1):
 		for dc in range(-R, R + 1):
@@ -544,7 +354,7 @@ func _paint_at(at: Vector2) -> void:   # a round brush, the same size on the scr
 
 
 func _redraw_paint() -> void:   # marked cells tinted on the ground: amber to cut, blue to dig, faint once ordered
-	var cells: Array = painted.keys() + (queued.keys() if map_view else [])   # (ordered ground is tinted only on the map: on the ground you watch the work)
+	var cells: Array = painted.keys() + (queued.keys() if view.map_view else [])   # (ordered ground is tinted only on the map: on the ground you watch the work)
 	paint_mm.instance_count = cells.size()
 	for k in cells.size():
 		var i: int = cells[k]; var x := (i % W) * STEP + STEP / 2; var z := (i / W) * STEP + STEP / 2
@@ -988,7 +798,7 @@ func save_game() -> void:
 	dirty_save = false
 	var q := {}
 	for i in queued: q[str(i)] = {"kind": queued[i].kind, "burn": queued[i].burn}
-	var gs: Dictionary = ground.to_save()
+	var gs: Dictionary = ground.to_save(); var vs: Dictionary = view.to_save()
 	var pt := {}
 	for i in painted: pt[str(i)] = painted[i]
 	var carrying := 0   # (logs on someone's back go back on the first pile, or into the timber)
@@ -998,7 +808,7 @@ func save_game() -> void:
 			if ps.is_empty(): carrying += int(w.logs)
 			else: ps[0].logs += int(w.logs)
 	var d := {"money": treasury.money(), "rice": treasury.rice(), "timber": int(st.timber) + carrying * int(S.timber_per_pine), "changed": gs.changed, "cut": gs.cut, "queued": q, "painted": pt,
-		"piles": ps, "plan": plan.to_save(), "floods": floods.keys().map(func(i): return [i, floods[i]]), "earth": st.earth, "mounds": st.mounds, "told": told.keys().filter(func(k): return k != "burn_pending"), "player": [player.position.x, player.position.z], "horse": [horse.position.x, horse.position.z], "riding": riding}
+		"piles": ps, "plan": plan.to_save(), "floods": floods.keys().map(func(i): return [i, floods[i]]), "earth": st.earth, "mounds": st.mounds, "told": told.keys().filter(func(k): return k != "burn_pending"), "player": vs.player, "horse": vs.horse, "riding": vs.riding}
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(d))
 
@@ -1010,10 +820,7 @@ func _restore(sv: Dictionary) -> void:   # after the land and plants are built: 
 	for k in sv.get("queued", {}): queued[int(k)] = {"kind": sv.queued[k].kind, "burn": sv.queued[k].burn}
 	for k in sv.get("painted", {}): painted[int(k)] = sv.painted[k]
 	for k in sv.get("told", []): told[k] = true
-	if sv.has("player"):
-		var p := Vector3(sv.player[0], 0, sv.player[1]); p.y = ground.height_at(p.x, p.z); player.position = p; target = p
-		var h := Vector3(sv.horse[0], 0, sv.horse[1]); h.y = ground.height_at(h.x, h.z); horse.position = h
-		if sv.get("riding", false): _mount()
+	view.from_save(sv)
 	plan.from_save(sv.get("plan", {}))
 	build.restore()
 	for f in sv.get("floods", []): floods[int(f[0])] = float(f[1])
@@ -1024,13 +831,13 @@ func _restore(sv: Dictionary) -> void:   # after the land and plants are built: 
 
 
 func _notification(what: int) -> void:   # leaving: to the menu, the app sent to the background, or closed
-	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and player != null and not reloaded:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and view.player != null and not reloaded:
 		save_game()
 
 
 func _exit_tree() -> void:   # off to the menu
 	Engine.time_scale = 1.0   # (the speed-up is only for the site)
-	if player != null and not reloaded: save_game()
+	if view.player != null and not reloaded: save_game()
 
 
 func reset_game() -> void:   # (while developing) start the site over

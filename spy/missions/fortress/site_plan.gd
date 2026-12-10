@@ -13,6 +13,8 @@ var notes: Node                 # the site's notes (set before setup)
 var treasury: Node              # money (set before setup)
 const Ground = preload("res://missions/fortress/ground.gd")
 var ground: Ground              # the land (set before setup)
+const MapPlayer = preload("res://missions/fortress/map_player.gd")
+var view: MapPlayer             # the camera and the map (set before setup)
 var stores: Node3D              # timber, earth (set before setup)
 var walls: Array = []          # {pts: [Vector2], closed: bool, segs: [settings]}: settings per stretch (pts[k] → pts[k+1])
 var parts: Array = []          # {kind: gate / tower / floodgate, x, z, size, mat, king: bool, key, ko}
@@ -98,8 +100,8 @@ func show_bar(map: bool) -> void:   # on the map: the switch; plan mode: this ba
 
 func set_on(v: bool) -> void:
 	on = v; mode_b.text = "작업\nwork" if on else "설계\nplan"
-	site.bar.visible = site.map_view and not on
-	show_bar(site.map_view)
+	site.bar.visible = view.map_view and not on
+	show_bar(view.map_view)
 	if not on: tool = ""; sel = {}; panel.visible = false
 	_marks()
 
@@ -120,11 +122,11 @@ func _marks() -> void:
 # ---------------------------------------------------------------- geometry
 
 func _scr(p: Vector2) -> Vector2:   # a map point on the screen
-	return site.cam.unproject_position(Vector3(p.x, ground.height_at(p.x, p.y), p.y))
+	return view.cam.unproject_position(Vector3(p.x, ground.height_at(p.x, p.y), p.y))
 
 
 func _world(at: Vector2) -> Variant:
-	var g: Variant = site.ground_hit(at)
+	var g: Variant = view.ground_hit(at)
 	return null if g == null else Vector2(g.x, g.z)
 
 
@@ -199,8 +201,8 @@ func _simplify(pts: PackedVector2Array, eps: float) -> Array:   # Ramer–Dougla
 # ---------------------------------------------------------------- input (only on the map, in plan mode)
 
 func input(e: InputEvent) -> bool:   # true if it used the event
-	if not (on and site.map_view) or site.box.visible: return false
-	if site.touches.size() >= 2: sketch.clear(); drag = {}; pressing = false; return false   # (two fingers: zoom / slide)
+	if not (on and view.map_view) or site.box.visible: return false
+	if view.touches.size() >= 2: sketch.clear(); drag = {}; pressing = false; return false   # (two fingers: zoom / slide)
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed: _press(e.position)
 		else: _release(e.position)
@@ -259,7 +261,7 @@ func _release(at: Vector2) -> void:
 
 
 func _finish_sketch() -> void:   # the finger's path becomes a wall: simplified to points, ends snapped, closed if it ends where it began
-	var eps: float = 10.0 * site._m_per_px()
+	var eps: float = 10.0 * view.m_per_px()
 	var pts := _simplify(sketch, maxf(eps, 1.0))
 	sketch.clear(); _draw_sketch()
 	if pts.size() < 2: return
@@ -288,7 +290,7 @@ func _place(kind: String, at: Vector2) -> void:   # tapped on a wall: it sits in
 	if s.is_empty() and not sel.is_empty():   # (something's selected: a tap on empty ground just closes its panel)
 		sel = {}; redraw(); _panel(); return
 	if kind == "floodgate":   # near where a wall crosses the stream: it goes right over the water
-		var best: Variant = null; var bd: float = maxf(15.0, 50.0 * site._m_per_px())
+		var best: Variant = null; var bd: float = maxf(15.0, 50.0 * view.m_per_px())
 		for h in _crosses_stream():
 			if (h as Vector2).distance_to(p) < bd: bd = (h as Vector2).distance_to(p); best = h
 		if best != null: p = best; s = {}
@@ -349,7 +351,7 @@ func _changed() -> void:
 
 func _panel() -> void:
 	for c in panel_box.get_children(): c.queue_free()
-	panel.visible = not sel.is_empty() and on and site.map_view
+	panel.visible = not sel.is_empty() and on and view.map_view
 	if not panel.visible: return
 	if sel.has("part"): _part_panel(parts[sel.part]); return
 	var w: Dictionary = walls[sel.wall]; var s: Dictionary = w.segs[sel.seg]
@@ -691,11 +693,11 @@ func _wall_dir_near(q: Vector2) -> Vector2:   # which way the wall runs where a 
 
 
 func _draw_handles() -> void:   # the points you can drag, sized to stay the same on the screen
-	var r: float = 9.0 * site._m_per_px() if site.map_view else 0.6
+	var r: float = 9.0 * view.m_per_px() if view.map_view else 0.6
 	var pts: Array = []
 	for wi in walls.size():
 		for pi in walls[wi].pts.size(): pts.append([walls[wi].pts[pi], Color(1, 0.85, 0.3) if sel.get("wall", -1) == wi else Color(1, 1, 1), 1.0])
-	if site.map_view:   # the parts, as markers you can find on the map: gold gates, orange towers, blue floodgates; red if off the walls
+	if view.map_view:   # the parts, as markers you can find on the map: gold gates, orange towers, blue floodgates; red if off the walls
 		var kc := {"gate": Color(0.95, 0.75, 0.2), "tower": Color(0.95, 0.5, 0.15), "floodgate": Color(0.25, 0.65, 1.0)}
 		for i in parts.size():
 			var p: Dictionary = parts[i]
@@ -722,7 +724,7 @@ func _draw_sketch() -> void:   # the line under your finger while you draw
 		sketch_mi = MeshInstance3D.new(); var m := StandardMaterial3D.new(); m.albedo_color = Color(1, 0.9, 0.4); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.no_depth_test = true
 		sketch_mi.material_override = m; add_child(sketch_mi)
 	if sketch.size() < 2: sketch_mi.mesh = null; return
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var w: float = 4.0 * site._m_per_px()
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var w: float = 4.0 * view.m_per_px()
 	for i in sketch.size() - 1:
 		var a := sketch[i]; var b := sketch[i + 1]; var d := (b - a).normalized(); var s := Vector2(-d.y, d.x) * w
 		var y := 3.0
