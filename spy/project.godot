@@ -5,13 +5,13 @@ config_version=5
 [application]
 
 config/name="Spy box"
-run/main_scene="res://menu.tscn"
+run/main_scene="res://gui/menu.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
 
 [autoload]
 
-AgentBridge="*res://agent_bridge.gd"
+AgentBridge="*res://core/agent_bridge.gd"
 
 [display]
 

@@ -4,8 +4,8 @@ extends Node3D
 ## someone is, stand next to them and mark them on your phone. Nobody tells you if you're right: you find out in the
 ## debrief, after you leave by the lift. Linger by a group and they notice you: some ask who you are (answer with your
 ## cover pieces), some just glance and carry on. Each person remembers how that went.
-const Cover = preload("res://cover.gd")
-const Lines = preload("res://lines.gd")   # the Korean comes from spy/data/*.json
+const Cover = preload("res://missions/gala/cover.gd")
+const Lines = preload("res://core/lines.gd")   # the Korean comes from spy/data/*.json
 const SPEED := 3.6
 const CAM_OFF := Vector3(0, 15.0, 9.5)
 const ROOM := Vector2(20, 14)

@@ -1,4 +1,4 @@
-"""Builds spy/data/hwaseong.json: the land at Hwaseong (Suwon), a quarter of real size.
+"""Builds spy/missions/fortress/hwaseong.json: the land at Hwaseong (Suwon), a quarter of real size.
 
 Sources (not in the repo; download them to a folder and pass it):
   dem.tif   Copernicus GLO-30 DEM tile N37 E127 (copernicus-dem-30m on AWS open data)
@@ -142,7 +142,7 @@ out = {
     "hill": [round(float(GX.flatten()[h.argmax()]), 1), round(float(GZ.flatten()[h.argmax()]), 1)],
     "gates": GATES,
 }
-json.dump(out, open("spy/data/hwaseong.json", "w", encoding="utf8"), ensure_ascii=False, separators=(",", ":"))
+json.dump(out, open("spy/missions/fortress/hwaseong.json", "w", encoding="utf8"), ensure_ascii=False, separators=(",", ":"))
 print(f"{W} x {H} samples = {W*STEP:.0f} x {H*STEP:.0f} m (real {x1-x0:.0f} x {z1-z0:.0f} m); heights 0..{h.max():.1f} m; hill at {out['hill']}")
 print({k: int((ground == k).sum()) for k in "fmrb"})
 # a quick look

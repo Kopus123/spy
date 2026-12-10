@@ -20,7 +20,7 @@ NAMES = ["SongMyung-Regular.ttf", "GowunBatang-Regular.ttf", "GowunBatang-Bold.t
 
 def game_chars():
     chars = set(chr(c) for c in range(0x20, 0x7F)) | set("·…—–“”‘’→←↑↓✓✕▶▭◯−×")
-    for p in list((ROOT / "spy").glob("*.gd")) + list((ROOT / "spy" / "data").glob("*.json")):
+    for p in [p for p in (ROOT / "spy").rglob("*") if p.suffix in (".gd", ".json") and ".godot" not in p.parts]:
         chars |= set(p.read_text(encoding="utf-8"))
     return "".join(sorted(c for c in chars if c.isprintable() and c not in "\r\n\t"))
 

@@ -101,7 +101,7 @@ var looked: Array = []             # (tester) words you searched
 
 
 func _load_words() -> void:
-	var f := FileAccess.open("res://words.json", FileAccess.READ)
+	var f := FileAccess.open("res://missions/gala/words.json", FileAccess.READ)
 	if f: words = JSON.parse_string(f.get_as_text())
 
 
