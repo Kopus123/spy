@@ -12,8 +12,8 @@ func t_set_timber(v: int) -> void: stores.set_timber(v)
 func t_earth() -> int: return stores.earth()
 func t_add_earth(at: Vector3, n: int) -> void: stores.add_earth(at, n)   # (a mound of n, here)
 func t_rice() -> int: return treasury.rice()
-func t_painted() -> Dictionary: return painted   # cell → job marked on the map, not yet ordered
-func t_queued() -> Dictionary: return queued   # cell → job ordered, waiting for a worker
+func t_painted() -> Dictionary: return groundworks.painted   # cell → job marked on the map, not yet ordered
+func t_queued() -> Dictionary: return groundworks.queued   # cell → job ordered, waiting for a worker
 func t_piles() -> Array: return stores.piles   # log piles by the cutting
 func t_mounds() -> Array: return stores.mounds   # earth mounds
 func t_logs_in_yard() -> int: return stores.logs_shown
@@ -21,8 +21,8 @@ func t_told() -> Dictionary: return told   # what the foreman has already said
 func t_changed() -> Dictionary: return ground.changed   # cell → its ground now
 func t_set_cell(i: int, k: String) -> void: ground.set_cell(i, k)   # ("" = back to the land as it was)
 func t_workers() -> Array: return workers
-func t_floods() -> Dictionary: return floods
-func t_teams() -> Array: return teams   # packing teams
+func t_floods() -> Dictionary: return groundworks.floods
+func t_teams() -> Array: return groundworks.teams   # packing teams
 func t_orders() -> Array: return orders   # the work list's rows
 func t_cut() -> Dictionary: return ground.cut   # cells whose plants are gone
 func t_yard() -> Node3D: return stores.yard
@@ -183,9 +183,9 @@ func _run_test() -> void:
 	var camp := Vector3(W * STEP * CAMP.x, 0, H * STEP * CAMP.y)
 	var bc := _find("b", camp); var bi := int(bc.z / STEP) * W + int(bc.x / STEP)
 	await _finger(tool_bs.cut)
-	for o in [Vector3(0, 0, 0), Vector3(3, 0, 0), Vector3(0, 0, 3), Vector3(3, 0, 3)]: _paint_at(view.cam.unproject_position(bc + o))
+	for o in [Vector3(0, 0, 0), Vector3(3, 0, 0), Vector3(0, 0, 3), Vector3(3, 0, 3)]: groundworks.paint_at(view.cam.unproject_position(bc + o), tool)
 	var n_cut := t_painted().size()
-	_check(n_cut > 4 and t_painted().has(bi) and t_painted().values().all(func(k): return k == "cut") and _cost("cut") > 0, "베기: paint the brush (%d cells, %s냥)" % [n_cut, Treasury.fmt(_cost("cut"))])
+	_check(n_cut > 4 and t_painted().has(bi) and t_painted().values().all(func(k): return k == "cut") and groundworks.cost("cut") > 0, "베기: paint the brush (%d cells, %s냥)" % [n_cut, Treasury.fmt(groundworks.cost("cut"))])
 	await _shot("hwaseong_paint")
 	var m0 := t_money()
 	await _finger(order_b)
@@ -196,7 +196,7 @@ func _run_test() -> void:
 	await _finger(box.choice("베세요"))
 	_check(t_money() == m0 - int(S.confused_cost) and t_painted().size() == n_cut and t_queued().is_empty(), "-세요 to workers: they're confused, −30냥, nothing happens")
 	while box.visible: await _finger(box.next_b)
-	m0 = t_money(); var cost := _cost("cut")
+	m0 = t_money(); var cost := groundworks.cost("cut")
 	await _finger(order_b); await _finger(box.choice("베다")); await get_tree().process_frame; await _finger(box.choice("베어라"))
 	_check(t_money() == m0 - cost and t_painted().is_empty() and t_queued().size() == n_cut, "베어라: 예, 나리! The wages are paid (%s냥)" % Treasury.fmt(cost))
 	_check(t_note_shown("Ordered: cutting"), "a note at the top says it in English: " + str(t_notes().back()))
@@ -226,10 +226,10 @@ func _run_test() -> void:
 		var d := Vector2((i % W) * STEP - camp.x - 40, (i / W) * STEP - camp.z - 40).length()
 		if d < od: od = d; oi = i
 	var other := Vector3((oi % W) * STEP + 1, 0, (oi / W) * STEP + 1); other.y = ground.height_at(other.x, other.z)
-	_paint_at(view.cam.unproject_position(other))
+	groundworks.paint_at(view.cam.unproject_position(other), tool)
 	_check(t_told().has("need_cut") and box.visible and box.ko_text.contains("나무부터") and not t_painted().has(oi), "dig where things still grow: the foreman says cut first")
 	box.skip(); t_painted().clear()
-	_paint_at(view.cam.unproject_position(bc + Vector3(1.5, 0, 1.5)))
+	groundworks.paint_at(view.cam.unproject_position(bc + Vector3(1.5, 0, 1.5)), tool)
 	if box.visible: box.skip()   # (if the patch reaches the mud by the stream, the foreman warns about it)
 	var n_dig := t_painted().size()
 	_check(n_dig > 0 and t_painted().has(bi) and t_painted().values().all(func(k): return k == "dig"), "파기: paint the cleared ground (%d cells)" % n_dig)
@@ -254,12 +254,12 @@ func _run_test() -> void:
 	# packing: teams of four ram the trench with a 달구, using the earth from the mounds
 	if box.visible: box.skip()
 	await _finger(tool_bs.pack)
-	_paint_at(view.cam.unproject_position(other))
+	groundworks.paint_at(view.cam.unproject_position(other), tool)
 	_check(t_told().has("need_dig") and box.visible and box.ko_text.contains("판 곳에서만"), "다지기 where nothing's dug: only dug ground can be packed")
 	box.skip(); t_painted().clear()
-	_paint_at(view.cam.unproject_position(bc + Vector3(1.5, 0, 1.5)))
+	groundworks.paint_at(view.cam.unproject_position(bc + Vector3(1.5, 0, 1.5)), tool)
 	var n_pack := t_painted().size(); var e0 := t_earth(); var m0p := t_money()
-	_check(n_pack > 0 and t_painted().values().all(func(k): return k == "pack") and _cost("pack") == n_pack * int(S.cost.pack), "paint the trench to pack (%d cells, %s냥)" % [n_pack, Treasury.fmt(_cost("pack"))])
+	_check(n_pack > 0 and t_painted().values().all(func(k): return k == "pack") and groundworks.cost("pack") == n_pack * int(S.cost.pack), "paint the trench to pack (%d cells, %s냥)" % [n_pack, Treasury.fmt(groundworks.cost("pack"))])
 	await _finger(order_b)
 	_check(box.ko_text.begins_with("판 땅을") and box.choice("다지다") != null, "판 땅을 ___ : 다지다 (ram down), 파다, 메우다")
 	await _finger(box.choice("다지다")); await get_tree().process_frame; await _finger(box.choice("다져라"))
@@ -288,7 +288,7 @@ func _run_test() -> void:
 	var mp := Vector3((mi_ % W) * STEP + 1, 0, (mi_ / W) * STEP + 1); mp.y = ground.height_at(mp.x, mp.z)
 	view.zoom(0.35); view.map_at = Vector2(mp.x, mp.z); view.place_camera(); await get_tree().process_frame
 	await _finger(tool_bs.dig)
-	_paint_at(view.cam.unproject_position(mp))
+	groundworks.paint_at(view.cam.unproject_position(mp), tool)
 	_check(t_painted().has(mi_) and box.visible and box.ko_text.contains("물이 차서"), "파기 on mud: the foreman warns it'll flood (you can still do it)")
 	box.skip()
 	var mud_cells: Array = t_painted().keys()
@@ -300,16 +300,16 @@ func _run_test() -> void:
 	if box.visible: box.skip()
 	_check(ground.kind_of(mi_) == "d" and t_floods().has(mi_), "they dig it; the water's on its way")
 	for k in int(float(S.flood_time) * 30) + 30: _process(1.0 / 30.0)
-	_check(ground.kind_of(mi_) == "x" and ground.GROUND["x"][0] == "물 찬 구덩이" and flood_mm != null and flood_mm.instance_count >= mud_cells.filter(func(i): return ground.D.ground[i / W][i % W] == "m").size(), "and it floods: 물 찬 구덩이 (%d cells)" % flood_mm.instance_count)
+	_check(ground.kind_of(mi_) == "x" and ground.GROUND["x"][0] == "물 찬 구덩이" and groundworks.flood_mm != null and groundworks.flood_mm.instance_count >= mud_cells.filter(func(i): return ground.D.ground[i / W][i % W] == "m").size(), "and it floods: 물 찬 구덩이 (%d cells)" % groundworks.flood_mm.instance_count)
 	_check(box.visible and box.ko_text.contains("무너졌습니다"), "the foreman: it's flooded, it's all caved in")
 	box.skip()
 	view.toggle_map(); view.player.position = mp + Vector3(8, 0, 8); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position; view.yaw = 0.8; view.pitch = -0.4; view.dist = 18.0; view.place_camera()
 	await get_tree().process_frame; await _shot("hwaseong_flooded"); view.toggle_map(); view.zoom(0.35); view.map_at = Vector2(mp.x, mp.z); view.place_camera(); await get_tree().process_frame
 	if box.visible: box.skip()
-	await _finger(tool_bs.pack); _paint_at(view.cam.unproject_position(mp))
+	await _finger(tool_bs.pack); groundworks.paint_at(view.cam.unproject_position(mp), tool)
 	_check(not t_painted().has(mi_) and box.visible and box.ko_text.contains("물부터"), "you can't pack a flooded pit: drain it first")
 	box.skip(); t_painted().clear()
-	await _finger(tool_bs.drain); _paint_at(view.cam.unproject_position(mp))
+	await _finger(tool_bs.drain); groundworks.paint_at(view.cam.unproject_position(mp), tool)
 	_check(t_told().has("need_mud"), "the brush reaches firm ground too: only the mud and the flooded pit get marked (the foreman says so once)")
 	if box.visible: box.skip()
 	var n_dr := t_painted().size(); var e1 := t_earth()
@@ -322,9 +322,9 @@ func _run_test() -> void:
 		if t_queued().is_empty(): break
 		_process(1.0 / 30.0)
 	if box.visible: box.skip()
-	_check(ground.kind_of(mi_) == "f" and absf(ground.hts[mi_] - float(ground.D.heights[mi_]) / 10.0) < 0.01 and flood_mm.instance_count == 0 and t_earth() == e1 - n_dr * int(S.earth_per_drain),
+	_check(ground.kind_of(mi_) == "f" and absf(ground.hts[mi_] - float(ground.D.heights[mi_]) / 10.0) < 0.01 and groundworks.flood_mm.instance_count == 0 and t_earth() == e1 - n_dr * int(S.earth_per_drain),
 		"빼라: the water's out, the pit filled with earth from the mounds: firm ground (흙 %d → %d)" % [e1, t_earth()])
-	await _finger(tool_bs.dig); _paint_at(view.cam.unproject_position(mp))
+	await _finger(tool_bs.dig); groundworks.paint_at(view.cam.unproject_position(mp), tool)
 	_check(t_painted().has(mi_) and not box.visible, "dig there now: no warning")
 	await _finger(order_b); await _finger(box.choice("파다")); await get_tree().process_frame; await _finger(box.choice("파라"))
 	while box.visible: await _finger(box.next_b)
@@ -341,7 +341,7 @@ func _run_test() -> void:
 		if d < bd: bd = d; pi = i
 	var pp := Vector3((pi % W) * STEP + 1, 0, (pi / W) * STEP + 1); pp.y = ground.height_at(pp.x, pp.z)
 	await _finger(tool_bs.cut)
-	_paint_at(view.cam.unproject_position(pp)); _paint_at(view.cam.unproject_position(pp + Vector3(4, 0, 0)))
+	groundworks.paint_at(view.cam.unproject_position(pp), tool); groundworks.paint_at(view.cam.unproject_position(pp + Vector3(4, 0, 0)), tool)
 	var pine_cells: Array = t_painted().keys().filter(func(i): return ground.has_pine(i))
 	var pines := pine_cells.size()
 	await _finger(order_b)
@@ -383,9 +383,9 @@ func _run_test() -> void:
 	if box.visible: box.skip()
 	await _shot("hwaseong_map_after")
 	_check(ground.plant_mis.all(func(p): return p[0].visibility_range_end == 0.0), "on the map every tree shows, however far")
-	var r_far := roundi(BRUSH_PX * view.m_per_px() / STEP)
+	var r_far := roundi(Groundworks.BRUSH_PX * view.m_per_px() / STEP)
 	view.zoom(0.25); view.map_at = Vector2(hill.x + 30, hill.y); view.place_camera(); await get_tree().process_frame
-	var r_near := roundi(BRUSH_PX * view.m_per_px() / STEP)
+	var r_near := roundi(Groundworks.BRUSH_PX * view.m_per_px() / STEP)
 	_check(view.map_h < 200 and r_near < r_far, "pinch in on the map: the brush stays the same size on screen, so it covers less ground (%d → %d cells)" % [r_far, r_near])
 	await _shot("hwaseong_map_zoom")
 	# planning the fortress: the King's gates are marked; draw the walls through them, set them, place parts, the stonemason's review

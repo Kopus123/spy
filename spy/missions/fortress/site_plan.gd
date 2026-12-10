@@ -16,6 +16,8 @@ const Ground = preload("res://missions/fortress/ground.gd")
 var ground: Ground              # the land (set before setup)
 const MapPlayer = preload("res://missions/fortress/map_player.gd")
 var view: MapPlayer             # the camera and the map (set before setup)
+const Groundworks = preload("res://missions/fortress/groundworks.gd")
+var groundworks: Groundworks     # marking the trench (set before setup)
 var stores: Node3D              # timber, earth (set before setup)
 var walls: Array = []          # {pts: [Vector2], closed: bool, segs: [settings]}: settings per stretch (pts[k] → pts[k+1])
 var parts: Array = []          # {kind: gate / tower / floodgate, x, z, size, mat, king: bool, key, ko}
@@ -595,14 +597,7 @@ func review() -> void:   # the stonemason looks it over; then you can mark the t
 
 
 func mark_trench() -> void:   # along the plan: cut where things grow, drain the mud, dig the rest (you still give each order)
-	var n := {"cut": 0, "drain": 0, "dig": 0}
-	for i in footprint():
-		if site.queued.has(i) or ground.kind_of(i) in ["d", "p"]: continue
-		if ground.has_plants(i): site.painted[i] = "cut"
-		elif ground.kind_of(i) in ["m", "x"]: site.painted[i] = "drain"
-		else: site.painted[i] = "dig"
-		n[site.painted[i]] += 1
-	site.paint_dirty = true
+	var n: Dictionary = groundworks.mark_trench(footprint().keys())
 	set_on(false)   # (back to the work tools to give the orders)
 	site.box.say([{"who": site.S.plan.who, "ko": site.S.plan.review.marked}], "", site.S.gloss, Callable())
 	notes.announce("Trench marked along the plan: cut %d, drain %d, dig %d cells. Now 명령하기 (Order) each job; cut and drain before digging there." % [n.cut, n.drain, n.dig])

@@ -15,7 +15,8 @@ per step (below). Until it's done, this is where things are:
 |---|---|
 | `map_player.gd` | **Map and player** (done): the camera (walking view and map, zoom, slide), the gestures (pinch, two-finger slide, drag to turn, tap to walk), you and the horse, and the land under a point on the screen. The site's tools get touches first and pass the rest on (`gesture`, `pointer`); it announces `map_toggled`, `zoomed`, `ride_changed` |
 | `ground.gd` | **Ground** (done): the terrain (heights, what each cell is now), the land's mesh and colours, trees, bushes, rocks, the stream. Others ask `kind_of`, `height_at`, `has_plants`; change a cell with `set_cell(i, kind)` and cut with `remove_plant(i)` |
-| `hwaseong.gd` | sets up the systems and reacts to them; still runs the HUD and work bar, painting, what a clearing order does once it's understood, the crew (and where its logs and earth go), packing teams, mud and floods, what goes in the work list and the next-step line, saving |
+| `hwaseong.gd` | sets up the systems and reacts to them; still runs the HUD and work bar, the crew (walking, hauling logs), the work list's orders and the next-step line, saving |
+| `groundworks.gd` | **Groundworks** (done): marking cells on the map (`paint_at`, `mark_trench`), ordering them (`order`), the ordered cells, packing teams with their 달구, earth thrown up beside the trench, mud that floods. It hands the crew work (`take_task`, `finish`, `wants_hands`, `busy`) and announces `ordered`, `cell_done`, `work_ordered`, `marks_changed`, `changed`. It still sets fields on the worker dictionaries it's handed; Crew (step 8) gives them an owner |
 | `stores.gd` | **Stores** (done): timber and the yard, the log piles at the cuttings, earth and its mounds. Others ask it to add, take, reserve and find; where things go is decided by whoever asks. Known bug, left for a separate fix: the yard's logs never go down when timber is spent |
 | `treasury.gd` | **Treasury** (done): money and rice. The only thing that changes them: others ask `can_afford(cost)` and `pay(cost)`; `Treasury.fmt(n)` writes an amount (870,000) |
 | `order_talk.gd` | **Orders** (done): calling an order out to the foreman, one flow for every job: `ask(job, frame, heard)` runs the verb, then the ending, in the talk box. A too-polite ending is fined there and nothing happens; otherwise `heard(v, lines)` decides what the order does. `can_pay` and `wrong_word` give the foreman's answer and the note for running short of money and for a wrong verb |
@@ -45,5 +46,5 @@ Each system owns its data; it only asks the layers below it and announces upward
 | owners of state | Ground | heights, cells, trees and brush, the stream |
 | owners of state | Map and player | camera, map view, input, you and the horse |
 
-Order of the steps (done: test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders): test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks,
+Order of the steps (done: test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks): test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks,
 Crew, Construction, Planning, Save; then this map is rewritten to match. Each step keeps old saves loading.
