@@ -89,7 +89,7 @@ def test(args):
         o = e.stdout or ""
         out = (o.decode("utf-8", "replace") if isinstance(o, bytes) else o) + "\nTIMED OUT"
     (BUILD / "test_last.log").write_text(out, encoding="utf-8")
-    keep = [l for l in out.splitlines() if l.startswith(("FAIL", "DONE", "== ", "TIMED")) or "SCRIPT ERROR" in l or "Parse Error" in l]
+    keep = [l for l in out.splitlines() if l.startswith(("FAIL", "DONE", "== ", "TIMED", "NOTE")) or "SCRIPT ERROR" in l or "Parse Error" in l]
     print("\n".join(keep)); print("(%.0f s; full log: build/test_last.log)" % (time.time() - t0))
     return 0 if any(l.startswith("DONE 0 failed") for l in keep) else 1
 

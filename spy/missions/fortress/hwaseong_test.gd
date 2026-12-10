@@ -1,6 +1,30 @@
 extends "res://missions/fortress/hwaseong.gd"
 ## The site's tests (python tools/spy.py test hwaseong): runs as hwaseong_test.tscn, the site with these added.
 
+
+# ---------------------------------------------------------------- what the tests look at
+## The tests read and change the site's state only through these. When a system moves out of the site (the
+## refactor in missions/fortress/README.md), only its helpers here change, not every test line.
+func t_money() -> int: return money
+func t_set_money(v: int) -> void: money = v
+func t_timber() -> int: return timber
+func t_set_timber(v: int) -> void: timber = v
+func t_earth() -> int: return earth
+func t_set_earth(v: int) -> void: earth = v
+func t_rice() -> int: return rice
+func t_painted() -> Dictionary: return painted   # cell → job marked on the map, not yet ordered
+func t_queued() -> Dictionary: return queued   # cell → job ordered, waiting for a worker
+func t_piles() -> Array: return piles   # log piles by the cutting
+func t_mounds() -> Array: return mounds   # earth mounds
+func t_told() -> Dictionary: return told   # what the foreman has already said
+func t_changed() -> Dictionary: return changed   # cell → its ground now
+func t_workers() -> Array: return workers
+func t_floods() -> Dictionary: return floods
+func t_teams() -> Array: return teams   # packing teams
+func t_orders() -> Array: return orders   # the work list's rows
+func t_cut() -> Dictionary: return cut   # cells whose plants are gone
+func t_yard() -> Node3D: return yard
+
 # ---------------------------------------------------------------- tester (python tools/spy.py test hwaseong)
 
 var _fails := 0
@@ -27,6 +51,9 @@ func _finger(b: Control) -> void:   # (tester) a real touch on the middle of a b
 
 func _sketch(pts: Array) -> void:   # (tester) draw with a finger through these map points
 	var sp: Array = pts.map(func(p): return cam.unproject_position(Vector3(p.x, height_at(p.x, p.y), p.y)))
+	var vp := get_viewport().get_visible_rect()
+	if not sp.all(func(s): return vp.has_point(s)):   # (a drawing off the screen draws nothing: say so, so a failure says why)
+		print("NOTE  sketch points off the screen (viewport %s, points %s): the window or camera wasn't as expected" % [vp.size, sp])
 	var d := InputEventMouseButton.new(); d.button_index = MOUSE_BUTTON_LEFT; d.pressed = true; d.position = sp[0]; Input.parse_input_event(d)
 	await get_tree().process_frame
 	for k in range(1, sp.size()):
@@ -66,7 +93,7 @@ func _run_test() -> void:
 		if v == "map": _toggle_map()
 		for k in 5: await get_tree().process_frame
 		print("  perf %s: draw calls %d, objects %d, primitives %d, fps %d" % [v, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Engine.get_frames_per_second()])
-		if v == "map": _toggle_map(); told.erase("intro")
+		if v == "map": _toggle_map(); t_told().erase("intro")
 	box.skip()   # (the foreman's hello: heard properly later)
 	_check(W * H == D.heights.size() and W * STEP > 400 and H * STEP > 400, "the site: %d × %d m, a quarter of real size" % [W * STEP, H * STEP])
 	var hill := Vector2(D.hill[0], D.hill[1])
@@ -137,8 +164,8 @@ func _run_test() -> void:
 	_ride()
 	_check(not riding and rider.position.y == 0.0 and player.position.distance_to(horse.position) > 0.8 and ride_b.text.begins_with("말 타기"), "내리기: you get off beside him; he stays")
 	# site prep: paint on the map, order the crew in Korean
-	told.erase("intro")   # (the earlier map looks skipped his hello)
-	_check(workers.size() == 8 and foreman != null and money == S.money and res_l.text.contains("870,000"), "the crew waits at the camp; 870,000냥, 1,500 sacks of rice, no timber")
+	t_told().erase("intro")   # (the earlier map looks skipped his hello)
+	_check(t_workers().size() == 8 and foreman != null and t_money() == S.money and res_l.text.contains("870,000"), "the crew waits at the camp; 870,000냥, 1,500 sacks of rice, no timber")
 	await _finger(map_b)
 	_check(map_view and bar.visible and box.visible and box.ko_text.begins_with("나리"), "지도: the foreman says paint where to clear; the cut / dig / erase bar")
 	while box.next_b.is_visible_in_tree(): await _finger(box.next_b)
@@ -151,24 +178,24 @@ func _run_test() -> void:
 	var bc := _find("b", camp); var bi := int(bc.z / STEP) * W + int(bc.x / STEP)
 	await _finger(tool_bs.cut)
 	for o in [Vector3(0, 0, 0), Vector3(3, 0, 0), Vector3(0, 0, 3), Vector3(3, 0, 3)]: _paint_at(cam.unproject_position(bc + o))
-	var n_cut := painted.size()
-	_check(n_cut > 4 and painted.has(bi) and painted.values().all(func(k): return k == "cut") and _cost("cut") > 0, "베기: paint the brush (%d cells, %s냥)" % [n_cut, _n(_cost("cut"))])
+	var n_cut := t_painted().size()
+	_check(n_cut > 4 and t_painted().has(bi) and t_painted().values().all(func(k): return k == "cut") and _cost("cut") > 0, "베기: paint the brush (%d cells, %s냥)" % [n_cut, _n(_cost("cut"))])
 	await _shot("hwaseong_paint")
-	var m0 := money
+	var m0 := t_money()
 	await _finger(order_b)
 	_check(box.choices.get_child_count() == 3 and box.choice("베다") != null, "명령하기: three verbs (베다 cut, 심다 plant, 태우다 burn)")
 	await _shot("hwaseong_order")
 	await _finger(box.choice("베다")); await get_tree().process_frame
 	_check(box.choice("베어라") != null and box.choice("베세요") != null, "then the endings, with what each one is")
 	await _finger(box.choice("베세요"))
-	_check(money == m0 - int(S.confused_cost) and painted.size() == n_cut and queued.is_empty(), "-세요 to workers: they're confused, −30냥, nothing happens")
+	_check(t_money() == m0 - int(S.confused_cost) and t_painted().size() == n_cut and t_queued().is_empty(), "-세요 to workers: they're confused, −30냥, nothing happens")
 	while box.visible: await _finger(box.next_b)
-	m0 = money; var cost := _cost("cut")
+	m0 = t_money(); var cost := _cost("cut")
 	await _finger(order_b); await _finger(box.choice("베다")); await get_tree().process_frame; await _finger(box.choice("베어라"))
-	_check(money == m0 - cost and painted.is_empty() and queued.size() == n_cut, "베어라: 예, 나리! The wages are paid (%s냥)" % _n(cost))
+	_check(t_money() == m0 - cost and t_painted().is_empty() and t_queued().size() == n_cut, "베어라: 예, 나리! The wages are paid (%s냥)" % _n(cost))
 	_check(toasts.any(func(t): return (t[0].get_child(0) as Label).text.begins_with("Ordered: cutting")), "a note at the top says it in English: " + (toasts.back()[0].get_child(0) as Label).text)
 	_jobs(); await get_tree().process_frame
-	_check(orders.size() == 1 and jobs_box.get_child_count() >= 1 and (jobs_box.get_child(0).get_child(0).get_child(0) as Label).text.contains("0 / %d" % n_cut), "and the work list shows it: " + (jobs_box.get_child(0).get_child(0).get_child(0) as Label).text)
+	_check(t_orders().size() == 1 and jobs_box.get_child_count() >= 1 and (jobs_box.get_child(0).get_child(0).get_child(0) as Label).text.contains("0 / %d" % n_cut), "and the work list shows it: " + (jobs_box.get_child(0).get_child(0).get_child(0) as Label).text)
 	while box.visible: await _finger(box.next_b)
 	_toggle_map(); player.position = bc + Vector3(10, 0, 10); target = player.position; yaw = 0.7; pitch = -0.4; dist = 22.0; _place_camera()
 	for k in 20: _process(1.0 / 30.0)
@@ -176,10 +203,10 @@ func _run_test() -> void:
 	_jobs(); await get_tree().process_frame
 	await _shot("hwaseong_crew")
 	for k in 3000:
-		if queued.is_empty(): break
+		if t_queued().is_empty(): break
 		_process(1.0 / 30.0)
-	_check(queued.is_empty() and not has_plants(bi) and kind_of(bi) == "f", "the crew cuts it: the brush is gone, firm ground")
-	_check(int(orders[0].done) == n_cut and toasts.any(func(t): return (t[0].get_child(0) as Label).text.begins_with("✓ Done")), "✓ Done: the list fills up and a note says it's finished")
+	_check(t_queued().is_empty() and not has_plants(bi) and kind_of(bi) == "f", "the crew cuts it: the brush is gone, firm ground")
+	_check(int(t_orders()[0].done) == n_cut and toasts.any(func(t): return (t[0].get_child(0) as Label).text.begins_with("✓ Done")), "✓ Done: the list fills up and a note says it's finished")
 	_check(box.visible and box.ko_text.contains("베었습니다"), "the foreman: 다 베었습니다")
 	box.skip()
 	await _shot("hwaseong_cleared")
@@ -194,22 +221,22 @@ func _run_test() -> void:
 		if d < od: od = d; oi = i
 	var other := Vector3((oi % W) * STEP + 1, 0, (oi / W) * STEP + 1); other.y = height_at(other.x, other.z)
 	_paint_at(cam.unproject_position(other))
-	_check(told.has("need_cut") and box.visible and box.ko_text.contains("나무부터") and not painted.has(oi), "dig where things still grow: the foreman says cut first")
-	box.skip(); painted.clear()
+	_check(t_told().has("need_cut") and box.visible and box.ko_text.contains("나무부터") and not t_painted().has(oi), "dig where things still grow: the foreman says cut first")
+	box.skip(); t_painted().clear()
 	_paint_at(cam.unproject_position(bc + Vector3(1.5, 0, 1.5)))
 	if box.visible: box.skip()   # (if the patch reaches the mud by the stream, the foreman warns about it)
-	var n_dig := painted.size()
-	_check(n_dig > 0 and painted.has(bi) and painted.values().all(func(k): return k == "dig"), "파기: paint the cleared ground (%d cells)" % n_dig)
+	var n_dig := t_painted().size()
+	_check(n_dig > 0 and t_painted().has(bi) and t_painted().values().all(func(k): return k == "dig"), "파기: paint the cleared ground (%d cells)" % n_dig)
 	await _finger(order_b); await _finger(box.choice("파다")); await get_tree().process_frame; await _finger(box.choice("파라"))
 	while box.visible: await _finger(box.next_b)
 	for k in 3000:
-		if queued.is_empty(): break
+		if t_queued().is_empty(): break
 		_process(1.0 / 30.0)
-	_check(queued.is_empty() and kind_of(bi) == "d" and GROUND["d"][0] == "파낸 땅", "파라: they dig the trench")
+	_check(t_queued().is_empty() and kind_of(bi) == "d" and GROUND["d"][0] == "파낸 땅", "파라: they dig the trench")
 	var cx := (bi % W) * STEP + STEP / 2; var cz := (bi / W) * STEP + STEP / 2
-	_check(earth == n_dig * int(S.earth_per_dig) and not mounds.is_empty() and mounds.all(func(m): return not kind_of(int(m.z / STEP) * W + int(m.x / STEP)) in ["d", "p"]),
-		"the earth goes up on mounds beside the trench, not in it: 흙 %d" % earth)
-	_check(told.has("pack_hint") and box.visible and box.ko_text.begins_with("나리, 다 팠습니다") , "the foreman: it's dug; then that it has to be packed with a 달구")
+	_check(t_earth() == n_dig * int(S.earth_per_dig) and not t_mounds().is_empty() and t_mounds().all(func(m): return not kind_of(int(m.z / STEP) * W + int(m.x / STEP)) in ["d", "p"]),
+		"the earth goes up on mounds beside the trench, not in it: 흙 %d" % t_earth())
+	_check(t_told().has("pack_hint") and box.visible and box.ko_text.begins_with("나리, 다 팠습니다") , "the foreman: it's dug; then that it has to be packed with a 달구")
 	_check(float(D.heights[bi]) / 10.0 - hts[bi] > TRENCH - 0.01 and chunks.size() > 30, "and the ground really goes down: a %.1f m trench" % TRENCH)
 	if box.visible: box.skip()
 	_toggle_map(); player.position = Vector3(cx + 14, 0, cz + 12); player.position.y = height_at(player.position.x, player.position.z); target = player.position
@@ -222,28 +249,28 @@ func _run_test() -> void:
 	if box.visible: box.skip()
 	await _finger(tool_bs.pack)
 	_paint_at(cam.unproject_position(other))
-	_check(told.has("need_dig") and box.visible and box.ko_text.contains("판 곳에서만"), "다지기 where nothing's dug: only dug ground can be packed")
-	box.skip(); painted.clear()
+	_check(t_told().has("need_dig") and box.visible and box.ko_text.contains("판 곳에서만"), "다지기 where nothing's dug: only dug ground can be packed")
+	box.skip(); t_painted().clear()
 	_paint_at(cam.unproject_position(bc + Vector3(1.5, 0, 1.5)))
-	var n_pack := painted.size(); var e0 := earth; var m0p := money
-	_check(n_pack > 0 and painted.values().all(func(k): return k == "pack") and _cost("pack") == n_pack * int(S.cost.pack), "paint the trench to pack (%d cells, %s냥)" % [n_pack, _n(_cost("pack"))])
+	var n_pack := t_painted().size(); var e0 := t_earth(); var m0p := t_money()
+	_check(n_pack > 0 and t_painted().values().all(func(k): return k == "pack") and _cost("pack") == n_pack * int(S.cost.pack), "paint the trench to pack (%d cells, %s냥)" % [n_pack, _n(_cost("pack"))])
 	await _finger(order_b)
 	_check(box.ko_text.begins_with("판 땅을") and box.choice("다지다") != null, "판 땅을 ___ : 다지다 (ram down), 파다, 메우다")
 	await _finger(box.choice("다지다")); await get_tree().process_frame; await _finger(box.choice("다져라"))
 	while box.visible: await _finger(box.next_b)
-	_check(money == m0p - n_pack * int(S.cost.pack) and queued.size() == n_pack, "다져라: the wages are paid")
+	_check(t_money() == m0p - n_pack * int(S.cost.pack) and t_queued().size() == n_pack, "다져라: the wages are paid")
 	_toggle_map(); player.position = bc + Vector3(9, 0, 9); player.position.y = height_at(player.position.x, player.position.z); target = player.position; yaw = 0.8; pitch = -0.35; dist = 16.0; _place_camera()
 	var saw_team := false; var shot_done := false
 	for k in 9000:
-		if queued.is_empty() and teams.is_empty(): break
+		if t_queued().is_empty() and t_teams().is_empty(): break
 		_process(1.0 / 30.0)
-		if teams.any(func(t): return t.state == "ram" and t.members.size() == 4): saw_team = true
+		if t_teams().any(func(t): return t.state == "ram" and t.members.size() == 4): saw_team = true
 		if saw_team and not shot_done:
 			shot_done = true; await get_tree().process_frame; await _shot("hwaseong_pack")
 	if box.visible: box.skip()
 	var used := n_pack * int(S.earth_per_pack)
 	_check(saw_team and kind_of(bi) == "p" and GROUND["p"][0] == "다진 땅", "four to a 달구, up and down: the trench is packed (다진 땅)")
-	_check(earth == e0 - used, "and the mounds give up their earth: 흙 %d → %d" % [e0, earth])
+	_check(t_earth() == e0 - used, "and the mounds give up their earth: 흙 %d → %d" % [e0, t_earth()])
 	_toggle_map(); await get_tree().process_frame
 	if box.visible: box.skip()
 	# mud: dig it undrained and it floods; drain it and it's firm
@@ -256,16 +283,16 @@ func _run_test() -> void:
 	_zoom(0.35); map_at = Vector2(mp.x, mp.z); _place_camera(); await get_tree().process_frame
 	await _finger(tool_bs.dig)
 	_paint_at(cam.unproject_position(mp))
-	_check(painted.has(mi_) and box.visible and box.ko_text.contains("물이 차서"), "파기 on mud: the foreman warns it'll flood (you can still do it)")
+	_check(t_painted().has(mi_) and box.visible and box.ko_text.contains("물이 차서"), "파기 on mud: the foreman warns it'll flood (you can still do it)")
 	box.skip()
-	var mud_cells: Array = painted.keys()
+	var mud_cells: Array = t_painted().keys()
 	await _finger(order_b); await _finger(box.choice("파다")); await get_tree().process_frame; await _finger(box.choice("파라"))
 	while box.visible: await _finger(box.next_b)
 	for k in 6000:
-		if queued.is_empty(): break
+		if t_queued().is_empty(): break
 		_process(1.0 / 30.0)
 	if box.visible: box.skip()
-	_check(kind_of(mi_) == "d" and floods.has(mi_), "they dig it; the water's on its way")
+	_check(kind_of(mi_) == "d" and t_floods().has(mi_), "they dig it; the water's on its way")
 	for k in int(float(S.flood_time) * 30) + 30: _process(1.0 / 30.0)
 	_check(kind_of(mi_) == "x" and GROUND["x"][0] == "물 찬 구덩이" and flood_mm != null and flood_mm.instance_count >= mud_cells.filter(func(i): return D.ground[i / W][i % W] == "m").size(), "and it floods: 물 찬 구덩이 (%d cells)" % flood_mm.instance_count)
 	_check(box.visible and box.ko_text.contains("무너졌습니다"), "the foreman: it's flooded, it's all caved in")
@@ -274,32 +301,32 @@ func _run_test() -> void:
 	await get_tree().process_frame; await _shot("hwaseong_flooded"); _toggle_map(); _zoom(0.35); map_at = Vector2(mp.x, mp.z); _place_camera(); await get_tree().process_frame
 	if box.visible: box.skip()
 	await _finger(tool_bs.pack); _paint_at(cam.unproject_position(mp))
-	_check(not painted.has(mi_) and box.visible and box.ko_text.contains("물부터"), "you can't pack a flooded pit: drain it first")
-	box.skip(); painted.clear()
+	_check(not t_painted().has(mi_) and box.visible and box.ko_text.contains("물부터"), "you can't pack a flooded pit: drain it first")
+	box.skip(); t_painted().clear()
 	await _finger(tool_bs.drain); _paint_at(cam.unproject_position(mp))
-	_check(told.has("need_mud"), "the brush reaches firm ground too: only the mud and the flooded pit get marked (the foreman says so once)")
+	_check(t_told().has("need_mud"), "the brush reaches firm ground too: only the mud and the flooded pit get marked (the foreman says so once)")
 	if box.visible: box.skip()
-	var n_dr := painted.size(); var e1 := earth
-	_check(painted.has(mi_) and painted.values().all(func(k): return k == "drain"), "물 빼기: paint the flooded pit and the mud round it (%d cells)" % n_dr)
+	var n_dr := t_painted().size(); var e1 := t_earth()
+	_check(t_painted().has(mi_) and t_painted().values().all(func(k): return k == "drain"), "물 빼기: paint the flooded pit and the mud round it (%d cells)" % n_dr)
 	await _finger(order_b)
 	_check(box.ko_text.begins_with("물을") and box.choice("빼다") != null, "물을 ___ : 빼다 (drain), 붓다 (pour), 막다 (block)")
 	await _finger(box.choice("빼다")); await get_tree().process_frame; await _finger(box.choice("빼라"))
 	while box.visible: await _finger(box.next_b)
 	for k in 6000:
-		if queued.is_empty(): break
+		if t_queued().is_empty(): break
 		_process(1.0 / 30.0)
 	if box.visible: box.skip()
-	_check(kind_of(mi_) == "f" and absf(hts[mi_] - float(D.heights[mi_]) / 10.0) < 0.01 and flood_mm.instance_count == 0 and earth == e1 - n_dr * int(S.earth_per_drain),
-		"빼라: the water's out, the pit filled with earth from the mounds: firm ground (흙 %d → %d)" % [e1, earth])
+	_check(kind_of(mi_) == "f" and absf(hts[mi_] - float(D.heights[mi_]) / 10.0) < 0.01 and flood_mm.instance_count == 0 and t_earth() == e1 - n_dr * int(S.earth_per_drain),
+		"빼라: the water's out, the pit filled with earth from the mounds: firm ground (흙 %d → %d)" % [e1, t_earth()])
 	await _finger(tool_bs.dig); _paint_at(cam.unproject_position(mp))
-	_check(painted.has(mi_) and not box.visible, "dig there now: no warning")
+	_check(t_painted().has(mi_) and not box.visible, "dig there now: no warning")
 	await _finger(order_b); await _finger(box.choice("파다")); await get_tree().process_frame; await _finger(box.choice("파라"))
 	while box.visible: await _finger(box.next_b)
 	for k in 6000:
-		if queued.is_empty(): break
+		if t_queued().is_empty(): break
 		_process(1.0 / 30.0)
 	if box.visible: box.skip()
-	_check(kind_of(mi_) == "d" and not floods.has(mi_), "and it stays dry")
+	_check(kind_of(mi_) == "d" and not t_floods().has(mi_), "and it stays dry")
 	_zoom(10.0); map_at = Vector2(W, H) * STEP / 2; _place_camera()
 	# pines on the hill give timber; burning them gives none
 	var pi: int = -1; var bd := INF
@@ -309,32 +336,32 @@ func _run_test() -> void:
 	var pp := Vector3((pi % W) * STEP + 1, 0, (pi / W) * STEP + 1); pp.y = height_at(pp.x, pp.z)
 	await _finger(tool_bs.cut)
 	_paint_at(cam.unproject_position(pp)); _paint_at(cam.unproject_position(pp + Vector3(4, 0, 0)))
-	var pine_cells: Array = painted.keys().filter(func(i): return pine_at.has(i))
+	var pine_cells: Array = t_painted().keys().filter(func(i): return pine_at.has(i))
 	var pines := pine_cells.size()
 	await _finger(order_b)
 	_check(box.ko_text.begins_with("나무를"), "on the hill it's 나무를 ___ (the trees)")
 	await _finger(box.choice("베다")); await get_tree().process_frame; await _finger(box.choice("베어라"))
 	while box.visible: await _finger(box.next_b)
 	var near_cut := INF
-	if not piles.is_empty():
-		for i in pine_cells: near_cut = minf(near_cut, piles[0].pos.distance_to(Vector3((i % W) * STEP, piles[0].pos.y, (i / W) * STEP)))
-	_check(piles.size() == 1 and near_cut < piles[0].pos.distance_to(yard.position) and kind_of(int(piles[0].pos.z / STEP) * W + int(piles[0].pos.x / STEP)) != "r",
-		"the logs will be stacked at the foot of the hill (%.0f m from the nearest felled tree, %.0f m from the yard)" % [near_cut, piles[0].pos.distance_to(yard.position)] if not piles.is_empty() else "a pile near the cutting")
+	if not t_piles().is_empty():
+		for i in pine_cells: near_cut = minf(near_cut, t_piles()[0].pos.distance_to(Vector3((i % W) * STEP, t_piles()[0].pos.y, (i / W) * STEP)))
+	_check(t_piles().size() == 1 and near_cut < t_piles()[0].pos.distance_to(t_yard().position) and kind_of(int(t_piles()[0].pos.z / STEP) * W + int(t_piles()[0].pos.x / STEP)) != "r",
+		"the logs will be stacked at the foot of the hill (%.0f m from the nearest felled tree, %.0f m from the yard)" % [near_cut, t_piles()[0].pos.distance_to(t_yard().position)] if not t_piles().is_empty() else "a pile near the cutting")
 	var saw_jige := false; var most := 0; var hauled_during := false
 	for k in 12000:
-		if queued.is_empty() and piles.is_empty() and workers.all(func(w): return w.get("logs", 0) == 0): break
-		if not piles.is_empty(): most = maxi(most, int(piles[0].logs))
-		if not queued.is_empty() and workers.any(func(w): return w.state == "haul"): hauled_during = true
+		if t_queued().is_empty() and t_piles().is_empty() and t_workers().all(func(w): return w.get("logs", 0) == 0): break
+		if not t_piles().is_empty(): most = maxi(most, int(t_piles()[0].logs))
+		if not t_queued().is_empty() and t_workers().any(func(w): return w.state == "haul"): hauled_during = true
 		_process(1.0 / 30.0)
-		if workers.any(func(w): return w.node.get_node("jige").visible): saw_jige = true
-		if not piles.is_empty() and int(piles[0].logs) >= 12 and not told.has("_shot"):
-			told["_shot"] = true
-			player.position = piles[0].pos + Vector3(6, 0, 9); target = player.position; yaw = 0.8; pitch = -0.35; dist = 16.0
+		if t_workers().any(func(w): return w.node.get_node("jige").visible): saw_jige = true
+		if not t_piles().is_empty() and int(t_piles()[0].logs) >= 12 and not t_told().has("_shot"):
+			t_told()["_shot"] = true
+			player.position = t_piles()[0].pos + Vector3(6, 0, 9); target = player.position; yaw = 0.8; pitch = -0.35; dist = 16.0
 			_toggle_map(); await get_tree().process_frame; await _shot("hwaseong_haul"); _toggle_map()
 	_check(saw_jige and most > 0 and not hauled_during, "logs go on 지게 to the pile while they chop (%d at most); nobody crosses the map until the cutting's done" % most)
-	told.erase("_shot")
-	_check(logs_shown > 0 and piles.is_empty(), "then they carry the pile to the timber yard (%d logs there)" % logs_shown)
-	_check(pines > 0 and timber == pines * int(S.timber_per_pine) and not pine_at.has(pi), "the pines come down: %d timber" % timber)
+	t_told().erase("_shot")
+	_check(logs_shown > 0 and t_piles().is_empty(), "then they carry the pile to the timber yard (%d logs there)" % logs_shown)
+	_check(pines > 0 and t_timber() == pines * int(S.timber_per_pine) and not pine_at.has(pi), "the pines come down: %d timber" % t_timber())
 	await _finger(speed_b)
 	_check(Engine.time_scale == 10.0 and speed_b.text == "10×", "the speed button: 10×")
 	await _finger(speed_b); await _finger(speed_b)
@@ -343,8 +370,8 @@ func _run_test() -> void:
 	save_game()
 	var copy: Node3D = load("res://missions/fortress/hwaseong.tscn").instantiate(); copy.reloaded = true; get_tree().root.add_child(copy)
 	await get_tree().process_frame
-	_check(copy.timber == timber and copy.money == money and copy.kind_of(bi) == kind_of(bi) and copy.earth == earth and copy.mounds.size() == mounds.size() and copy.cut.size() == cut.size() and not copy.pine_at.has(pi) and copy.logs_shown == logs_shown,
-		"saved: come back and the money, timber, earth mounds, cut trees, packed trench and log pile are as you left them (%d cells cut)" % cut.size())
+	_check(copy.timber == t_timber() and copy.money == t_money() and copy.kind_of(bi) == kind_of(bi) and copy.earth == t_earth() and copy.mounds.size() == t_mounds().size() and copy.cut.size() == t_cut().size() and not copy.pine_at.has(pi) and copy.logs_shown == logs_shown,
+		"saved: come back and the money, timber, earth mounds, cut trees, packed trench and log pile are as you left them (%d cells cut)" % t_cut().size())
 	_check(absf(copy.hts[bi] - hts[bi]) < 0.01 and copy.player.position.distance_to(player.position) < 0.5, "and the trench is still dug, you're where you were")
 	copy.queue_free(); await get_tree().process_frame
 	if box.visible: box.skip()
@@ -408,14 +435,14 @@ func _run_test() -> void:
 	await _finger(box.choice("더 고칠게요"))
 	_check(not box.visible and plan.bar.visible, "검토 → 더 고칠게요 · keep planning: the box goes away, the plan tools are back")
 	# review → mark the trench
-	var n_before := painted.size()
+	var n_before := t_painted().size()
 	plan.review()
 	_check(box.visible and box.who_l.text == "석수", "검토: the stonemason looks it over")
 	while box.next_b.is_visible_in_tree(): await _finger(box.next_b)
 	await _finger(box.choice("이대로 파기"))
 	var fp: Dictionary = plan.footprint()
-	_check(not plan.on and bar.visible and painted.size() > n_before and fp.keys().all(func(i): return painted.has(i) or queued.has(i) or kind_of(i) in ["d", "p"]), "이대로 파기: the trench along the walls is marked (%d cells: cut where things grow, drain the mud, dig the rest)" % (painted.size() - n_before))
-	_check(painted.values().has("cut") and painted.values().has("dig"), "…cutting and digging, ready to order")
+	_check(not plan.on and bar.visible and t_painted().size() > n_before and fp.keys().all(func(i): return t_painted().has(i) or t_queued().has(i) or kind_of(i) in ["d", "p"]), "이대로 파기: the trench along the walls is marked (%d cells: cut where things grow, drain the mud, dig the rest)" % (t_painted().size() - n_before))
+	_check(t_painted().values().has("cut") and t_painted().values().has("dig"), "…cutting and digging, ready to order")
 	_process(0.6)
 	_check(next_l.text.contains("명령하기"), "next step: " + next_l.text)
 	if box.visible: box.skip()
@@ -433,11 +460,11 @@ func _run_test() -> void:
 	await get_tree().process_frame
 	if box.visible: box.skip()
 	var wl: Dictionary = plan.walls[0]
-	for i in build._seg_cells(wl, 0): changed[i] = "p"; _sink(i)
-	for i in build._seg_cells(wl, 1): if not changed.get(i, "") in ["p"]: changed[i] = "d"; _sink(i)
-	painted.clear(); queued.clear()
-	for i in build._seg_cells(wl, 2): if changed.get(i, "") in ["d", "p"]: changed.erase(i)
-	money = 2000000; var tb0 := timber
+	for i in build._seg_cells(wl, 0): t_changed()[i] = "p"; _sink(i)
+	for i in build._seg_cells(wl, 1): if not t_changed().get(i, "") in ["p"]: t_changed()[i] = "d"; _sink(i)
+	t_painted().clear(); t_queued().clear()
+	for i in build._seg_cells(wl, 2): if t_changed().get(i, "") in ["d", "p"]: t_changed().erase(i)
+	t_set_money(2000000); var tb0 := t_timber()
 	await _finger(tool_bs.build)
 	for k in 3:
 		var ee: Array = plan.seg_ends(wl, k); var best_q := Vector2.ZERO; var best_d := -1.0
@@ -449,15 +476,15 @@ func _run_test() -> void:
 	_check(build.selected.size() == 3 and cost_l.text.contains("쌓기 3구간"), "쌓기: tap three stretches of the plan to pick them (%s)" % cost_l.text.split("
 ")[-1])
 	await _shot("hwaseong_build_pick")
-	var mb := money
+	var mb := t_money()
 	await _finger(order_b)
 	_check(box.ko_text.begins_with("성벽을") and box.choice("쌓다") != null, "명령하기: 성벽을 ___ : 쌓다 (build), 허물다 (tear down), 옮기다 (move)")
 	await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
 	var heard_b := ""
 	while box.visible: heard_b += box.ko_text; await _finger(box.next_b)
 	_check(build.jobs.size() == 2 and wl.segs[0].b.state == "building" and wl.segs[1].b.state == "building" and not wl.segs[2].has("b"), "two stretches start; the undug one can't (the trench isn't there)")
-	_check(heard_b.contains("기초부터") and heard_b.contains("금이 갑니다") and money == mb - build.seg_cost(wl, 0) - build.seg_cost(wl, 1) and timber == tb0 - build.timber_need(wl, 0) - build.timber_need(wl, 1),
-		"the foreman: dig the foundation first there; the unpacked one will crack. Paid for two (and %d timber for the brick stretch)" % (tb0 - timber))
+	_check(heard_b.contains("기초부터") and heard_b.contains("금이 갑니다") and t_money() == mb - build.seg_cost(wl, 0) - build.seg_cost(wl, 1) and t_timber() == tb0 - build.timber_need(wl, 0) - build.timber_need(wl, 1),
+		"the foreman: dig the foundation first there; the unpacked one will crack. Paid for two (and %d timber for the brick stretch)" % (tb0 - t_timber()))
 	_check(build.carts.size() >= 2, "ox carts set off from the quarry with stone (%d)" % build.carts.size())
 	_toggle_map(); var mid0: Array = plan.seg_ends(wl, 0); var mp0: Vector2 = ((mid0[0] as Vector2) + (mid0[1] as Vector2)) / 2
 	player.position = Vector3(mp0.x + 12, 0, mp0.y + 12); player.position.y = height_at(player.position.x, player.position.z); target = player.position; yaw = 0.7; pitch = -0.3; dist = 22.0; _place_camera()
@@ -483,20 +510,20 @@ func _run_test() -> void:
 	plan.parts.append({"kind": "gate", "x": G.north.x + 30.0, "z": G.north.y + 70.0, "size": 1.0, "mat": "stone", "king": false})
 	var gl: Dictionary = plan.parts.back(); plan.redraw()
 	for q in [gn, gl]:
-		for i in build.part_cells(q): changed[i] = "p"; _sink(i)
-	timber = 200; money = 2000000
+		for i in build.part_cells(q): t_changed()[i] = "p"; _sink(i)
+	t_set_timber(200); t_set_money(2000000)
 	if tool != "build": await _finger(tool_bs.build)
 	await _tap_world(G.north); await _tap_world(Vector2(gl.x, gl.z))
 	_check(build.psel.size() == 2 and cost_l.text.contains("문 2"), "쌓기: tap two gates to pick them (%s)" % cost_l.text.split("
 ")[-1])
-	var mg := money; var tg := timber
+	var mg := t_money(); var tg := t_timber()
 	await _finger(order_b)
 	_check(box.ko_text.begins_with("성벽과 성문을") and box.choice("쌓다") != null, "명령하기 with the gates (and the undug stretch still picked): 성벽과 성문을 ___")
 	await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
 	var heard_g := ""
 	while box.visible: heard_g += box.ko_text; await _finger(box.next_b)
-	_check(gn.has("b") and gl.has("b") and build.jobs.filter(func(j): return j.has("part")).size() == 2 and money == mg - build.part_cost(gn) - build.part_cost(gl) and timber == tg - build.gate_timber(gn) - build.gate_timber(gl),
-		"both gates start; paid %s냥 and %d timber" % [_n(mg - money), tg - timber])
+	_check(gn.has("b") and gl.has("b") and build.jobs.filter(func(j): return j.has("part")).size() == 2 and t_money() == mg - build.part_cost(gn) - build.part_cost(gl) and t_timber() == tg - build.gate_timber(gn) - build.gate_timber(gl),
+		"both gates start; paid %s냥 and %d timber" % [_n(mg - t_money()), tg - t_timber()])
 	_check(heard_g.contains("목재를") and heard_g.contains("혼자 서면 무너집니다"), "the foreman: stone and timber are coming; the gate off the walls will fall")
 	_toggle_map()
 	player.position = Vector3(G.north.x + 10, 0, G.north.y + 14); player.position.y = height_at(player.position.x, player.position.z); target = player.position; yaw = 0.5; pitch = -0.28; dist = 20.0; _place_camera()
@@ -540,17 +567,17 @@ func _run_test() -> void:
 	_check(not plan.problems().has(S.plan.review.tower_low) and plan.problems().has(S.plan.review.flat_windows), "flat-topped windows: he warns they'll crack")
 	_check(plan.part_cost(t1) > plan.part_cost(t2), "the taller tower with a pavilion costs more (%s냥 vs %s냥)" % [_n(plan.part_cost(t1)), _n(plan.part_cost(t2))])
 	for q in [t1, t2]:
-		for i in build.part_cells(q): changed[i] = "p"; _sink(i)
-	timber = 200; money = 2000000; plan.redraw()
+		for i in build.part_cells(q): t_changed()[i] = "p"; _sink(i)
+	t_set_timber(200); t_set_money(2000000); plan.redraw()
 	if tool != "build": await _finger(tool_bs.build)
 	await _tap_world(tq1); await _tap_world(tq2)
 	_check(build.psel.size() == 2 and cost_l.text.contains("망루 2"), "쌓기: tap two watchtowers to pick them (%s)" % cost_l.text.replace("\n", " "))
-	var tt := timber
+	var tt := t_timber()
 	await _finger(order_b)
 	_check(box.ko_text.begins_with("망루를") and box.choice("쌓다") != null, "명령하기: 망루를 ___")
 	await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
 	while box.visible: await _finger(box.next_b)
-	_check(t1.has("b") and t2.has("b") and timber == tt - build.part_timber(t1) - build.part_timber(t2), "both start; timber paid: the pavilion's, and the kilns for the brick one (%d)" % (tt - timber))
+	_check(t1.has("b") and t2.has("b") and t_timber() == tt - build.part_timber(t1) - build.part_timber(t2), "both start; timber paid: the pavilion's, and the kilns for the brick one (%d)" % (tt - t_timber()))
 	_toggle_map()
 	var rt: Array = build.part_rect(t1); var tc: Vector2 = rt[0]; var tout: Vector2 = tc - tq1
 	var mid_t: Vector2 = (tq1 + tq2) / 2 + tout.normalized() * 2.0
@@ -597,8 +624,8 @@ func _run_test() -> void:
 	for c in plan.panel_box.get_children(): c.free()
 	_check(ftexts.contains("물길 · water passages") and ftexts.contains("홍예") and ftexts.contains("쇠창살") and ftexts.contains("누각"), "a floodgate's settings: how many passages, arched or flat, iron grates, a pavilion")
 	_check(plan.problems().has(S.plan.review.no_grates) and plan.problems().has(S.plan.review.flood_flat) and not plan.problems().has(S.plan.review.stream), "no grates and flat tops: the stonemason warns about both (and the crossings are covered)")
-	mounds.append({"x": f1.x + 12.0, "z": f1.z + 12.0, "amt": 80}); earth += 80; mounds_dirty = true
-	money = 2000000; timber = 200; var fe0 := earth
+	t_mounds().append({"x": f1.x + 12.0, "z": f1.z + 12.0, "amt": 80}); t_set_earth(t_earth() + (80)); mounds_dirty = true
+	t_set_money(2000000); t_set_timber(200); var fe0 := t_earth()
 	if tool != "build": await _finger(tool_bs.build)
 	await _tap_world(Vector2(f1.x, f1.z)); await _tap_world(Vector2(f2.x, f2.z))
 	_check(build.psel.size() == 2 and cost_l.text.contains("수문 2"), "쌓기: tap both floodgates (%s)" % cost_l.text.replace("\n", " "))
@@ -619,7 +646,7 @@ func _run_test() -> void:
 		if f2.b.get("stage", "") == "wood": f2_wood = true
 		if not shot_dam and f1.b.get("stage", "") == "stone" and int(f1.b.done) > build.gate_stone(f1) / 2: shot_dam = true; await get_tree().process_frame; await _shot("hwaseong_flood_building")
 		if f1.b.state != "building" and f2.b.state != "building": break
-	_check(earth <= fe0 - 2 * int(S.build.dam_units) * int(S.build.dam_earth), "the dams take earth from the mounds (%d used)" % (fe0 - earth))
+	_check(t_earth() <= fe0 - 2 * int(S.build.dam_units) * int(S.build.dam_earth), "the dams take earth from the mounds (%d used)" % (fe0 - t_earth()))
 	_check(f1.b.state == "done" and f1.b.get("dam_gone", false) and int(f1.b.wood) == build.gate_timber(f1), "dam, then piers and arches, then the pavilion; the dam comes down: built")
 	_check(not f2_wood and f2.b.state in ["done", "cracked"], "no pavilion: the second is done when its stone is")
 	var hud_f: CanvasItem = order_b.get_parent().get_parent() as CanvasItem
@@ -639,7 +666,7 @@ func _run_test() -> void:
 	var wsp := Vector2(wsl[wsi][0], wsl[wsi][1]); var wsd := (Vector2(wsl[wsi + 1][0], wsl[wsi + 1][1]) - wsp).normalized(); var wsx := Vector2(-wsd.y, wsd.x)
 	plan.walls.append({"pts": [wsp - wsx * 9.0, wsp + wsx * 9.0], "closed": false, "segs": [plan.DEFAULT.duplicate()]})
 	var wx: Dictionary = plan.walls.back(); var wxi: int = plan.walls.size() - 1
-	for i in build._seg_cells(wx, 0): changed[i] = "p"; _sink(i)
+	for i in build._seg_cells(wx, 0): t_changed()[i] = "p"; _sink(i)
 	plan.redraw(); build.selected.clear(); build.psel.clear(); build.selected.append([wxi, 0])
 	await _finger(order_b); await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
 	var heard_w := ""
@@ -664,5 +691,40 @@ func _run_test() -> void:
 	_check(copy2.plan.walls.size() == plan.walls.size() and copy2.plan.walls[0].pts.size() == plan.walls[0].pts.size() and copy2.plan.parts.size() == plan.parts.size() and copy2.plan.walls[0].closed, "the plan is saved: walls, their settings, the parts")
 	copy2.queue_free(); await get_tree().process_frame
 	_toggle_map()
+	await _old_save_check()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
+
+
+# ---------------------------------------------------------------- old saves still load
+## A save from 3.20 (test_saves/save_3_20.json: everything built, plus work under way) is loaded into a fresh
+## site and saved straight back: it must come out the same. Every refactor step has to pass this, so the
+## progress on the phone survives.
+func _old_save_check() -> void:
+	var fixture := "res://missions/fortress/test_saves/save_3_20.json"
+	var into := "user://hwaseong_test_save.json"   # (where a test copy of the site loads from)
+	var f := FileAccess.open(into, FileAccess.WRITE); f.store_string(FileAccess.get_file_as_string(fixture)); f.close()
+	var site3: Node3D = load("res://missions/fortress/hwaseong.tscn").instantiate(); site3.reloaded = true; get_tree().root.add_child(site3)
+	await get_tree().process_frame
+	site3.save_path = "user://hwaseong_roundtrip.json"; site3.save_game()
+	var before: Variant = JSON.parse_string(FileAccess.get_file_as_string(fixture))
+	var after: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://hwaseong_roundtrip.json"))
+	var diff: Array = []
+	_json_diff(before, after, "", diff)
+	_check(diff.is_empty(), "a 3.20 save (built walls, gates, towers, floodgates; jobs, logs, a flood and a wall under way) loads and saves back unchanged%s" % ("" if diff.is_empty() else ": " + ", ".join(diff.slice(0, 8))))
+	site3.queue_free(); await get_tree().process_frame
+
+
+func _json_diff(a: Variant, b: Variant, path: String, out: Array) -> void:   # where two saves differ (numbers within 0.5: a frame passes between load and save)
+	if (a is float or a is int) and (b is float or b is int):
+		if absf(float(a) - float(b)) > 0.5: out.append("%s: %s → %s" % [path, a, b])
+		return
+	if typeof(a) != typeof(b): out.append("%s: %s → %s" % [path, type_string(typeof(a)), type_string(typeof(b))]); return
+	if a is Dictionary:
+		for k in a: if not b.has(k): out.append(path + "/" + str(k) + " lost")
+		for k in b: if not a.has(k): out.append(path + "/" + str(k) + " added")
+		for k in a: if b.has(k): _json_diff(a[k], b[k], path + "/" + str(k), out)
+	elif a is Array:
+		if a.size() != b.size(): out.append("%s: %d items → %d" % [path, a.size(), b.size()]); return
+		for i in a.size(): _json_diff(a[i], b[i], "%s[%d]" % [path, i], out)
+	elif a != b: out.append("%s: %s → %s" % [path, a, b])
