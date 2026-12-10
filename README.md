@@ -131,14 +131,38 @@ A mistake log brings back the endings you get wrong.
   - The mission shouldn't be possible to finish without knowing some Korean.
 - **A UI overhaul** as the mission grows.
 
+## Where things are
+
+Each mission and minigame keeps its scripts, scenes and data (its Korean lines and glosses, as .json) together in its own folder. New code goes in the folder of the thing it belongs to, never loose in `spy/`.
+
+```
+spy/                       the Godot project
+  project.godot            settings; the game starts at gui/menu.tscn
+  gui/                     shared screens: main menu, pause menu, the dialogue box (talk_box.gd)
+  core/                    shared code: lines.gd (loads every data file; its WHERE list says where each one is),
+                           agent_bridge.gd (the playtest remote control, only with --agent)
+  missions/
+    gala/                  mission 1: cover (the car briefing), gala (the party; built from spy_src/gala/),
+                           gala_test (its tests), gala.json, cover.json, words.json
+    fortress/              mission 2: court (the King's council), the site: site_land.gd (the terrain, trees, stream;
+                           every variable) → hwaseong.gd (you, the map, the crew, orders, saving) →
+                           hwaseong_test.gd (its tests, run as hwaseong_test.tscn), site_plan.gd (planning),
+                           site_build.gd (building walls, gates, towers, floodgates), fortress.gd (level 1, on hold),
+                           court.json, site.json, hwaseong.json (terrain), fortress.json
+  minigames/               the Endings games; progress.gd is the shared mistake log
+    intercept/ slip/ parts/ night/ say/    each game's script, scene and data
+  art/ fonts/ ui/ voice/   images, fonts, button images, recorded lines
+spy_src/gala/              the party's code in numbered parts (edit these, not missions/gala/gala.gd)
+tools/                     the helper scripts below
+```
+
 ## Working on it
 
-- `spy/` is the Godot project, and `spy/data/` holds the lines, glosses and terrain.
-- `spy_src/gala/` holds the party's code in parts. `python tools/spy.py join` builds `spy/gala.gd` from them.
+- `spy_src/gala/` holds the party's code in parts. `python tools/spy.py join` builds `spy/missions/gala/gala.gd` from them.
 - `python tools/spy.py test NAME` runs a scene's tests, for example `hwaseong`, `court` or `menu`.
 - `python tools/spy.py ship VERSION "message"` exports the APK, installs it on the phone, then commits and pushes. Versions go MAJOR.FEATURE.FIX.
 - `python tools/subset_fonts.py` cuts the fonts down to the characters the game uses. The full fonts go in `fonts_full/`, which isn't in git.
-- `python tools/hwaseong_terrain.py` builds `spy/data/hwaseong.json` from elevation and map data.
+- `python tools/hwaseong_terrain.py` builds `spy/missions/fortress/hwaseong.json` from elevation and map data.
 - `python tools/play.py` plays the game from the command line, for playtesting agents. It only works when the game is started with `--agent`.
 
 Split out of Kopus123/tal on 2026-11-28; the history before that is kept.
