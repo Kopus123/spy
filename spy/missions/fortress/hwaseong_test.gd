@@ -492,6 +492,28 @@ func _run_test() -> void:
 	_check(heard_b.contains("기초부터") and heard_b.contains("금이 갑니다") and t_money() == mb - build.seg_cost(wl, 0) - build.seg_cost(wl, 1) and t_timber() == tb0 - build.timber_need(wl, 0) - build.timber_need(wl, 1),
 		"the foreman: dig the foundation first there; the unpacked one will crack. Paid for two (and %d timber for the brick stretch)" % (tb0 - t_timber()))
 	_check(build.carts.size() >= 2, "ox carts set off from the quarry with stone (%d)" % build.carts.size())
+	# what's being built is locked in the plan: its line, its settings; undo leaves it alone
+	var ptool: String = plan.tool; var pts0: Array = wl.pts.duplicate(); var picks0: Array = build.selected.duplicate(); var nseg0: int = wl.segs.size()
+	var em: Vector2 = ((plan.seg_ends(wl, 0)[0] as Vector2) + (plan.seg_ends(wl, 0)[1] as Vector2)) / 2
+	plan.tool = "wall"; plan._press(plan._scr(wl.pts[0])); plan._release(plan._scr(wl.pts[0]) + Vector2(80, 0))
+	_check(plan.drag.is_empty() and wl.pts == pts0 and t_note_shown("That wall is being built"), "a wall being built: its points can't be dragged")
+	plan._press(plan._scr(em)); plan._release(plan._scr(em))
+	_check(wl.pts == pts0 and wl.segs.size() == nseg0, "or split with a new point (that gave two stretches one building record)")
+	plan.tool = "delete"; plan._press(plan._scr(em)); plan._release(plan._scr(em))
+	_check(plan.walls.any(func(x): return is_same(x, wl)), "or deleted")
+	plan.tool = ptool
+	plan.sel = {"wall": plan.walls.find(wl), "seg": 0}; var lh := int(wl.segs[0].h); var lt2 := int(wl.segs[2].t)
+	plan._apply_set(wl.segs[0], "h", lh + 3)
+	_check(int(wl.segs[0].h) == lh and t_note_shown("That's being built (or built): its settings stay"), "a stretch being built: its height can't change (the stone wall would change with it)")
+	plan.scope_all = true; plan._apply_set(wl.segs[0], "t", lt2 + 2); plan.scope_all = false
+	_check(int(wl.segs[0].t) != lt2 + 2 and int(wl.segs[1].t) != lt2 + 2 and int(wl.segs[2].t) == lt2 + 2, "the whole wall at once: only the stretch not built changes")
+	var lb0: Dictionary = wl.segs[0].b; var walls0: Array = plan.walls.duplicate()
+	plan._undo()
+	_check(plan.walls.any(func(x): return is_same(x, wl)) and is_same(wl.segs[0].b, lb0) and int(wl.segs[2].t) == lt2 and build.jobs.all(func(j): return plan.walls.any(func(x): return is_same(x, j.wall))), "undo: the setting goes back; the wall being built is the same one the crew is building")
+	plan.history.append(var_to_str({"walls": [], "parts": plan.parts}))   # (a step saved before this wall was drawn)
+	plan._undo()
+	_check(plan.walls.size() == 1 and is_same(plan.walls[0], wl) and wl.pts == pts0, "undo back past drawing it: the wall being built stays (it was dropped before)")
+	plan.walls = walls0; plan.sel = {}; build.selected = picks0; plan.redraw(); _cost_text()
 	view.toggle_map(); var mid0: Array = plan.seg_ends(wl, 0); var mp0: Vector2 = ((mid0[0] as Vector2) + (mid0[1] as Vector2)) / 2
 	view.player.position = Vector3(mp0.x + 12, 0, mp0.y + 12); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position; view.yaw = 0.7; view.pitch = -0.3; view.dist = 22.0; view.place_camera()
 	var shot_mid := false
@@ -513,7 +535,7 @@ func _run_test() -> void:
 	await get_tree().process_frame
 	if box.visible: box.skip()
 	var gn: Dictionary = plan.parts.filter(func(p): return p.king and p.key == "north")[0]
-	plan.parts.append({"kind": "gate", "x": G.north.x + 30.0, "z": G.north.y + 70.0, "size": 1.0, "mat": "stone", "king": false})
+	plan.parts.append({"id": plan._new_id(), "kind": "gate", "x": G.north.x + 30.0, "z": G.north.y + 70.0, "size": 1.0, "mat": "stone", "king": false})
 	var gl: Dictionary = plan.parts.back(); plan.redraw()
 	for q in [gn, gl]:
 		for i in build.part_cells(q): t_set_cell(i, "p")
@@ -557,8 +579,8 @@ func _run_test() -> void:
 	build.selected.clear(); build.psel.clear()
 	var ew: Array = plan.seg_ends(plan.walls[0], 0)
 	var tq1: Vector2 = (ew[0] as Vector2).lerp(ew[1], 0.35); var tq2: Vector2 = (ew[0] as Vector2).lerp(ew[1], 0.7)
-	plan.parts.append({"kind": "tower", "x": tq1.x, "z": tq1.y, "size": 1.0, "mat": "stone", "king": false}); var t1: Dictionary = plan.parts.back(); t1.merge(plan.TOWER.duplicate())
-	plan.parts.append({"kind": "tower", "x": tq2.x, "z": tq2.y, "size": 1.0, "mat": "brick", "king": false}); var t2: Dictionary = plan.parts.back(); t2.merge(plan.TOWER.duplicate())
+	plan.parts.append({"id": plan._new_id(), "kind": "tower", "x": tq1.x, "z": tq1.y, "size": 1.0, "mat": "stone", "king": false}); var t1: Dictionary = plan.parts.back(); t1.merge(plan.TOWER.duplicate())
+	plan.parts.append({"id": plan._new_id(), "kind": "tower", "x": tq2.x, "z": tq2.y, "size": 1.0, "mat": "brick", "king": false}); var t2: Dictionary = plan.parts.back(); t2.merge(plan.TOWER.duplicate())
 	t1.win = 2.0; t1.h = 9.0; t2.win = 2.0; t2.win_top = "flat"; t2.roof = "no"
 	for c in plan.panel_box.get_children(): c.free()
 	plan._part_panel(t1)
@@ -682,7 +704,7 @@ func _run_test() -> void:
 	if box.visible: box.skip()
 	var wsl: Array = ground.D.stream[0]; var wsi := 110
 	var wsp := Vector2(wsl[wsi][0], wsl[wsi][1]); var wsd := (Vector2(wsl[wsi + 1][0], wsl[wsi + 1][1]) - wsp).normalized(); var wsx := Vector2(-wsd.y, wsd.x)
-	plan.walls.append({"pts": [wsp - wsx * 9.0, wsp + wsx * 9.0], "closed": false, "segs": [plan.DEFAULT.duplicate()]})
+	plan.walls.append({"id": plan._new_id(), "pts": [wsp - wsx * 9.0, wsp + wsx * 9.0], "closed": false, "segs": [plan.DEFAULT.duplicate()]})
 	var wx: Dictionary = plan.walls.back(); var wxi: int = plan.walls.size() - 1
 	for i in build._seg_cells(wx, 0): t_set_cell(i, "p")
 	plan.redraw(); build.selected.clear(); build.psel.clear(); build.selected.append([wxi, 0])

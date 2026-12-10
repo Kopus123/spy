@@ -49,6 +49,10 @@ func _b(job: Dictionary) -> Dictionary:   # the build state of whatever this job
 	return job.part.b if job.has("part") else job.wall.segs[job.seg].b
 
 
+func drop_picks() -> void:   # (the plan's walls and parts changed places: nothing stays picked)
+	selected = []; psel = []; site._cost_text()
+
+
 func has_picks() -> bool:
 	return not selected.is_empty() or not psel.is_empty()
 

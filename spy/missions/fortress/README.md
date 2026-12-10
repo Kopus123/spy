@@ -23,7 +23,7 @@ per step (below). Until it's done, this is where things are:
 | `order_talk.gd` | **Orders** (done): calling an order out to the foreman, one flow for every job: `ask(job, frame, heard)` runs the verb, then the ending, in the talk box. A too-polite ending is fined there and nothing happens; otherwise `heard(v, lines)` decides what the order does. `can_pay` and `wrong_word` give the foreman's answer and the note for running short of money and for a wrong verb |
 | `notes.gd` | **Notes** (done): the notes at the top, the 기록 log, the next-step line and the work list. Everyone calls `notes.announce(text, warn, key)`; the site hands it the next-step text and the work list's rows |
 | `hwaseong_test.gd` | extends hwaseong: the end-to-end test (`python tools/spy.py test hwaseong`) |
-| `site_plan.gd` | planning: walls, parts, settings, costs, the stonemason's review, marking the trench |
+| `site_plan.gd` | planning: walls, parts, settings, costs, the stonemason's review, marking the trench. What's being built or built is locked (its line, its settings, deleting it); undo changes the plan, never the building: walls and parts carry an in-memory `id` so undo keeps the live ones |
 | `site_build.gd` | building: picking, what a building order does once it's understood, ox carts, the crew's building jobs, cracking and collapse, the meshes for walls, gates, towers, floodgates |
 | `../../gui/talk_box.gd` | the dialogue box (only the Fortress uses it) |
 
