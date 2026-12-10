@@ -523,7 +523,33 @@
   "성문을": "the gate",
   "틀었습니다": "have set (the arch)",
   "올립니다": "we'll raise",
-  "홍예를": "the stone arch"
+  "홍예를": "the stone arch",
+  "갈라집니다": "will split (crack)",
+  "거기서는": "from there",
+  "낮은": "low (lower)",
+  "넓게": "wide",
+  "누각을": "the pavilion (the wooden hall on top)",
+  "돌이": "the stone",
+  "뚫으면": "if you cut (an opening)",
+  "뚫은": "cut through (opened)",
+  "망루": "watchtower",
+  "망루가": "a watchtower",
+  "망루는": "the watchtower",
+  "망루를": "the watchtower(s)",
+  "망루에": "in the watchtower",
+  "몸체를": "the body (the main part)",
+  "못합니다": "can't",
+  "밖이": "the outside",
+  "버티지": "hold up",
+  "보이지": "be seen (보이지 않습니다: can't be seen)",
+  "성문과": "the gates and",
+  "성벽보다": "than the wall",
+  "세웠습니다": "have put up (built)",
+  "아치": "arch",
+  "없이": "without",
+  "위가": "the top (above)",
+  "창문": "window",
+  "창문을": "windows"
  },
  "earth_per_dig": 4,
  "earth_per_pack": 3,
@@ -567,7 +593,9 @@
    "good": "좋습니다, 나리. 이대로 지으면 튼튼하겠습니다.",
    "go": "이대로 파기 · mark the trench",
    "keep": "더 고칠게요 · keep planning",
-   "marked": "기초를 팔 곳을 표시했습니다. 나무가 있는 곳은 먼저 베고, 진흙은 물을 빼야 합니다."
+   "marked": "기초를 팔 곳을 표시했습니다. 나무가 있는 곳은 먼저 베고, 진흙은 물을 빼야 합니다.",
+   "tower_low": "성벽보다 낮은 망루가 있습니다. 거기서는 밖이 보이지 않습니다.",
+   "flat_windows": "아치 없이 창문을 넓게 뚫은 망루가 있습니다. 창문 위가 갈라집니다."
   },
   "cost": {
    "stone": 3.4,
@@ -576,7 +604,9 @@
    "gate": 20000,
    "gate_big": 30000,
    "tower": 8000,
-   "floodgate": 15000
+   "floodgate": 15000,
+   "tower_window": 400,
+   "tower_roof": 3000
   }
  },
  "nothing_marked": "나리, 아직 칠한 곳이 없습니다. 지도에서 시킬 일을 칠해 주십시오.",
@@ -592,7 +622,7 @@
   "done": "나리, 그 구간을 다 쌓았습니다!",
   "cracked": "나리! 성벽에 금이 갔습니다! 다지지 않은 기초가 내려앉고 있습니다.",
   "fallen": "나리! 성벽이 무너졌습니다! 기초를 안 다진 곳입니다.",
-  "pick_hint": "Tap stretches of your planned wall, or a gate, to pick them, then 명령하기.",
+  "pick_hint": "Tap stretches of your planned wall, gates or watchtowers to pick them, then 명령하기.",
   "brick_units_per_timber": 4,
   "gate_stone": 20,
   "gate_ong": 14,
@@ -606,6 +636,20 @@
   "gate_fell_loose": "나리! 성벽에 붙지 않은 성문이 무너졌습니다!",
   "gate_cracked": "나리! 성문에 금이 갔습니다! 다지지 않은 기초가 내려앉고 있습니다.",
   "gate_fallen": "나리! 성문이 무너졌습니다! 기초를 안 다진 곳입니다.",
-  "no_timber_gate": "나리, 문루를 올리려면 목재가 더 있어야 합니다."
+  "no_timber_gate": "나리, 문루를 올리려면 목재가 더 있어야 합니다.",
+  "tower_stone": 10,
+  "tower_timber": 6,
+  "nouns": {
+   "wall": "성벽",
+   "gate": "성문",
+   "tower": "망루"
+  },
+  "tower_body": "나리, 망루 몸체를 다 쌓았습니다. 이제 누각을 올립니다.",
+  "tower_done": "나리, 망루를 다 세웠습니다!",
+  "tower_flat": "나리! 망루 창문 위에 금이 갔습니다. 아치 없이 넓게 뚫으면 돌이 버티지 못합니다.",
+  "tower_cracked": "나리! 망루에 금이 갔습니다! 다지지 않은 기초가 내려앉고 있습니다.",
+  "tower_fallen": "나리! 망루가 무너졌습니다! 기초를 안 다진 곳입니다.",
+  "tower_fell_loose": "나리! 성벽에 붙지 않은 망루가 무너졌습니다!",
+  "tower_loose": "나리, 그 망루는 성벽에 붙어 있지 않습니다. 혼자 서면 무너집니다."
  }
 }

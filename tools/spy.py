@@ -4,7 +4,7 @@
   python tools/spy.py test [SECTIONS]   party tests (all, or e.g. items,mission); car tests: test car; the menu: test menu; Fix the slip: test slip; Who's listening: test say; One night: test night; Build it: test parts; Intercept: test intercept; Fortress (3D test): test fortress; the Hwaseong site (terrain): test hwaseong; the King's council: test court
   python tools/spy.py voices            record every "voice" line in spy/data/*.json that's missing or changed
   python tools/spy.py ship VERSION "commit message"
-                                        set the version, export, install on the phone (must be plugged in),
+                                        cut the fonts if there's new text, set the version, export, install on the phone (must be plugged in),
                                         launch, check for script errors, then commit and push
 
 Sections: core chat heat gun english items mission danger sneak eric shuffle entrance exit (see spy/gala_test.gd).
@@ -19,7 +19,6 @@ GODOT = pathlib.Path.home() / "Downloads/Godot_v4.7.2-stable_win64.exe/Godot_v4.
 ADB = pathlib.Path.home() / "AppData/Local/Android/Sdk/platform-tools/adb.exe"
 APK = BUILD / "spy.apk"
 PKG = "com.kopus123.spy"
-COAUTHOR = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 # who sounds like what (edge-tts): voice, pitch, rate
 IJ, HS, SH = "ko-KR-InJoonNeural", "ko-KR-HyunsuMultilingualNeural", "ko-KR-SunHiNeural"
@@ -50,7 +49,9 @@ def join(args=None):   # the party's code lives in parts; Godot gets them joined
         print("spy/gala.gd was changed by hand since the last join: move that change into spy_src/gala/ first"); return 1
     parts = sorted(SRC.glob("*.gd"))
     text = HEAD + "\n\n".join(f.read_text(encoding="utf-8").rstrip("\n") for f in parts) + "\n"
-    gd.write_text(text, encoding="utf-8")
+    old = gd.read_bytes().replace(b"\r\n", b"\n") if gd.exists() else b""
+    if old != text.encode("utf-8"):   # (only when the parts changed, and with plain \n line ends: rewriting it as \r\n made the whole file show as changed)
+        with open(gd, "w", encoding="utf-8", newline="\n") as f: f.write(text)
     STAMP.write_text(hashlib.md5(gd.read_bytes()).hexdigest())
     return 0
 
@@ -129,29 +130,38 @@ def voices(args):
 def ship(args):
     if len(args) < 2: print('usage: ship VERSION "commit message"'); return 1
     ver, msg = args[0], args[1]
+    t0 = [time.time()]
+    def took(what):   # how long each step took (so a slow install shows where the time goes)
+        now = time.time(); print("  (%s: %d s)" % (what, now - t0[0])); t0[0] = now
     if join(): return 1
+    sys.path.insert(0, str(ROOT / "tools")); import subset_fonts
+    subset_fonts.cut()   # (re-cuts and re-imports the fonts only if there's new Korean text)
+    took("fonts")
     p = SPY / "export_presets.cfg"
     p.write_text(re.sub(r'version/name="[^"]*"', 'version/name="%s"' % ver, p.read_text(encoding="utf-8")), encoding="utf-8")
     print("exporting", ver, "…")
     r = run([GODOT, "--headless", "--path", SPY, "--export-debug", "Android", APK], timeout=600, quiet=True)
     if not APK.exists() or time.time() - APK.stat().st_mtime > 120: print("export failed:\n", r.stdout[-1500:], r.stderr[-1500:]); return 1
+    took("export, %d MB" % (APK.stat().st_size // 1048576))
     env = dict(os.environ, MSYS_NO_PATHCONV="1")
     devs = [l for l in run([ADB, "devices"], quiet=True).stdout.splitlines()[1:] if l.strip().endswith("device")]
     if not devs: print("no phone connected: plug it in and run ship again"); return 1
     print("installing on", devs[0].split()[0], "…")
     if "Success" not in run([ADB, "install", "-r", APK], timeout=300, quiet=True).stdout: print("install failed"); return 1
+    took("install")
     run([ADB, "logcat", "-c"], quiet=True)
     run([ADB, "shell", "am", "start", "-n", PKG + "/com.godot.game.GodotAppLauncher"], quiet=True)
     time.sleep(7)
     got = re.search(r"versionName=(\S+)", run([ADB, "shell", "dumpsys", "package", PKG], quiet=True).stdout)
     log = run([ADB, "logcat", "-d"], quiet=True).stdout
     errs = [l for l in log.splitlines() if "SCRIPT ERROR" in l]
-    print("on the phone:", got.group(1) if got else "?", "·", len(errs), "script error(s)")
+    print("on the phone:", got.group(1) if got else "?", "·", len(errs), "script error(s)"); took("launch and check")
     for l in errs[:5]: print("  ", l.split("godot   :")[-1].strip())
     run(["git", "-C", ROOT, "add", "-A", "spy", "spy_src", "tools"], quiet=True)
-    c = run(["git", "-C", ROOT, "commit", "-q", "-m", msg + "\n\n" + COAUTHOR], quiet=True)
+    c = run(["git", "-C", ROOT, "commit", "-q", "-m", msg], quiet=True)
     if c.returncode == 0:
         run(["git", "-C", ROOT, "push", "-q", "origin", "main"], timeout=120, quiet=True)
+        took("commit and push")
         print("committed and pushed:", run(["git", "-C", ROOT, "log", "--oneline", "-1"], quiet=True).stdout.strip())
     else: print("nothing new to commit")
     return 0 if not errs else 2

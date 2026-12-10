@@ -34,6 +34,7 @@ var on := false                # plan mode (vs. the work tools)
 const SNAP_PX := 28.0
 const DEFAULT := {"h": 5, "t": 6, "mat": "stone", "pattern": 0, "parapet": "out", "gap": 3}   # real metres
 const Q := 0.25                # real → game metres (a quarter of real size)
+const TOWER := {"h": 8.0, "win": 0.0, "win_top": "arch", "guns": 3.0, "roof": "yes"}   # a watchtower's own settings (real metres; per face)
 
 
 func setup(s: Node3D, cl: Control, work_bar: Control) -> void:
@@ -290,6 +291,7 @@ func _place(kind: String, at: Vector2) -> void:   # tapped on a wall: it sits in
 		var t := clampf(((p as Vector2) - a).dot(b - a) / maxf((b - a).length_squared(), 0.0001), 0, 1); p = a + (b - a) * t
 	_save_undo()
 	parts.append({"kind": kind, "x": p.x, "z": p.y, "size": 1.0, "mat": "stone", "king": false})
+	if kind == "tower": parts.back().merge(TOWER.duplicate())
 	sel = {"part": parts.size() - 1}; redraw(); _changed(); _panel()
 
 
@@ -364,6 +366,13 @@ func _part_panel(p: Dictionary) -> void:
 	_line("성벽에 붙음 · on a wall" if _on_wall(p) else "성벽에 안 붙음: 무너짐 · not on a wall: it will fall")
 	_stepper("크기 · size", p, "size", 0.6, 2.0, "×", 0.2)
 	_options("재료 · material", p, "mat", [["돌", "stone", "stone"], ["벽돌", "brick", "brick"]])
+	if p.kind == "tower":   # the watchtower's own settings (the user's list: height, material, windows, embrasures, a pavilion on top)
+		_stepper("높이 · height", p, "h", 5, 14, "m")
+		_stepper("총안 · gun holes (a face)", p, "guns", 0, 6, "")
+		_stepper("창 · windows (a face)", p, "win", 0, 3, "")
+		if float(p.win) > 0: _options("창 위 · window tops", p, "win_top", [["아치", "arch", "arch"], ["평평", "flat", "flat"]])
+		_options("누각 · pavilion on top", p, "roof", [["있음", "yes", "yes"], ["없음", "none", "no"]])
+	_line("예상 비용 · estimate: %s냥" % site._n(part_cost(p)))
 
 
 func _title(t: String) -> void:   # the heading, and ✕ to close the panel
@@ -386,7 +395,8 @@ func _stepper(name: String, d: Dictionary, key: String, lo: float, hi: float, un
 		b.pressed.connect(func(): _apply_set(d, key, clampf(float(d[key]) + sgn * step, lo, hi)))
 		row.add_child(b)
 		if sgn < 0:
-			var v := Label.new(); v.text = "%s %s" % [str(snappedf(float(d[key]), 0.1)), unit]; v.custom_minimum_size.x = 70; v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var x := snappedf(float(d[key]), 0.1)
+			var v := Label.new(); v.text = ("%d %s" % [int(x), unit] if is_equal_approx(x, roundf(x)) else "%s %s" % [str(x), unit]).strip_edges(); v.custom_minimum_size.x = 70; v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			v.add_theme_font_size_override("font_size", 20); v.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); row.add_child(v)
 
 
@@ -422,12 +432,18 @@ func _wall_cost(w: Dictionary) -> float:   # real metres × height × thickness 
 	return t
 
 
+func part_cost(p: Dictionary) -> int:   # a gate (the King's north and south ones are the big kind), a watchtower (taller costs more; windows and a pavilion add), a floodgate
+	var c: Dictionary = site.S.plan.cost; var sz := float(p.size)
+	match p.kind:
+		"gate": return roundi(float(c.gate_big if p.get("king", false) and p.get("key", "") in ["north", "south"] else c.gate) * sz)
+		"tower": return roundi(float(c.tower) * sz * float(p.get("h", 8.0)) / 8.0 + float(c.tower_window) * float(p.get("win", 0.0)) * 3 * sz + (float(c.tower_roof) * sz if p.get("roof", "yes") == "yes" else 0.0))
+	return roundi(float(c[p.kind]) * sz)
+
+
 func total_cost() -> int:
-	var c: Dictionary = site.S.plan.cost; var t := 0.0
+	var t := 0.0
 	for w in walls: t += _wall_cost(w)
-	for p in parts:
-		if p.king: t += float(c.gate_big if p.key == "north" else c.gate) * float(p.size)
-		else: t += float(c[p.kind]) * float(p.size)
+	for p in parts: t += part_cost(p)
 	return roundi(t)
 
 
@@ -436,6 +452,24 @@ func _info() -> void:
 	var n := 0.0
 	for w in walls: n += _wall_len(w)
 	info_l.text = "성벽 %d m (실제) · 문 %d\n예상 %s냥\nwall %d m, %d gates · estimate" % [roundi(n / Q), parts.filter(func(p): return p.kind == "gate").size(), site._n(total_cost()), roundi(n / Q), parts.filter(func(p): return p.kind == "gate").size()]   # (the King's gates count from the start)
+
+
+func wall_h_near(q: Vector2) -> float:   # the planned height of the wall where a part sits (real metres)
+	var best := 0.0; var bd := 3.0
+	for w in walls:
+		for k in seg_count(w):
+			var e := seg_ends(w, k); var d := _dist_seg(q, e[0], e[1])
+			if d < bd: bd = d; best = float(w.segs[k].h)
+	return best
+
+
+func seg_near(q: Vector2) -> Dictionary:   # the stretch a part sits on (its settings), or {}
+	var best := {}; var bd := 3.0
+	for w in walls:
+		for k in seg_count(w):
+			var e := seg_ends(w, k); var d := _dist_seg(q, e[0], e[1])
+			if d < bd: bd = d; best = w.segs[k]
+	return best
 
 
 func _on_wall(p: Dictionary) -> bool:   # a part touching some wall
@@ -483,7 +517,7 @@ func footprint() -> Dictionary:   # cells under the walls (the trench is a littl
 					if _dist_seg(Vector2(c * site.STEP + site.STEP / 2, r * site.STEP + site.STEP / 2), a, b) <= half: cells[r * site.W + c] = true
 	if site.build != null:   # and under the gates on the walls: their bases are wider than the wall
 		for p in parts:
-			if p.kind == "gate" and _on_wall(p):
+			if p.kind in ["gate", "tower"] and _on_wall(p):
 				for i in site.build.part_cells(p): cells[i] = true
 	return cells
 
@@ -503,6 +537,8 @@ func problem_list() -> Array:   # [english, korean]
 	if cross.any(func(h): return not parts.any(func(p): return p.kind == "floodgate" and Vector2(p.x, p.z).distance_to(h) < 3.3 * float(p.size) + 2.0)): out.append(["no floodgate where the wall crosses the stream", R.stream])   # (its arches have to span the water)
 	if footprint().keys().any(func(i): return site.kind_of(i) == "m"): out.append(["the wall runs over mud: drain it first", R.mud])
 	if walls.any(func(w): return w.segs.any(func(s): return float(s.h) > float(s.t) * 1.3)): out.append(["a stretch is too tall for how thick it is: it could fall over", R.thin])
+	if parts.any(func(p): return p.kind == "tower" and _on_wall(p) and float(p.get("h", 8.0)) <= wall_h_near(Vector2(p.x, p.z))): out.append(["a watchtower is no taller than the wall beside it: you can't see over the wall from it", R.tower_low])
+	if parts.any(func(p): return p.kind == "tower" and float(p.get("win", 0.0)) > 0 and p.get("win_top", "arch") == "flat"): out.append(["a watchtower has flat-topped windows with no arch: the stone over them will crack", R.flat_windows])
 	if total_cost() > site.money: out.append(["it costs more than you have (%s냥)" % site._n(total_cost()), R.broke])
 	return out
 
@@ -599,7 +635,11 @@ func redraw() -> void:
 			"gate":
 				for sgn in [-1, 1]: _box(st, c + Vector3(-dir.y, 0, dir.x) * 0.0 + Vector3(dir.x, 0, dir.y) * sgn * 1.6 * sz, Vector3(dir.x, 0, dir.y) * 1.6 * sz, 3.0 * sz, 2.2 * sz, col)
 				_box(st, c + Vector3(0, 2.2 * sz, 0), Vector3(dir.x, 0, dir.y) * 4.8 * sz, 3.2 * sz, 1.0 * sz, col.darkened(0.25))   # (the gatehouse roof)
-			"tower": _box(st, c, Vector3(dir.x, 0, dir.y) * 3.0 * sz, 3.0 * sz, 3.2 * sz, col)
+			"tower":   # jutting out from the wall's outer face, as tall as it's set
+				var tc := c
+				if site.build != null:
+					var rr: Array = site.build.part_rect(p); tc = Vector3(rr[0].x, c.y, rr[0].y)
+				_box(st, tc, Vector3(dir.x, 0, dir.y) * 3.0 * sz, 2.8 * sz, float(p.get("h", 8.0)) * 0.6, col)
 			"floodgate":
 				for q in 4: _box(st, c + Vector3(dir.x, 0, dir.y) * (q - 1.5) * 1.6 * sz, Vector3(dir.x, 0, dir.y) * 0.5 * sz, 2.4 * sz, 1.6 * sz, col)
 				_box(st, c + Vector3(0, 1.6 * sz, 0), Vector3(dir.x, 0, dir.y) * 6.6 * sz, 2.4 * sz, 0.5 * sz, col)
@@ -665,7 +705,10 @@ func to_save() -> Dictionary:
 	for w in walls: ws.append({"pts": w.pts.map(func(p): return [p.x, p.y]), "closed": w.closed, "segs": w.segs})
 	var ps: Array = []
 	for p in parts:
-		if not p.king: ps.append({"kind": p.kind, "x": p.x, "z": p.z, "size": p.size, "mat": p.mat, "b": p.get("b", {})})
+		if not p.king:
+			ps.append({"kind": p.kind, "x": p.x, "z": p.z, "size": p.size, "mat": p.mat, "b": p.get("b", {})})
+			if p.kind == "tower":
+				for k in TOWER: ps.back()[k] = p.get(k, TOWER[k])
 	var kg: Array = []
 	for p in parts:
 		if p.king: kg.append({"key": p.key, "size": p.size, "mat": p.mat, "b": p.get("b", {})})
@@ -681,6 +724,8 @@ func from_save(d: Dictionary) -> void:
 		walls.append({"pts": w.pts.map(func(p): return Vector2(p[0], p[1])), "closed": w.closed, "segs": segs})
 	for p in d.get("parts", []):
 		parts.append({"kind": p.kind, "x": float(p.x), "z": float(p.z), "size": float(p.size), "mat": p.mat, "king": false})
+		if p.kind == "tower":
+			for k in TOWER: parts.back()[k] = p.get(k, TOWER[k])
 		if not p.get("b", {}).is_empty(): parts.back().b = p.b
 	for k in d.get("king", []):
 		for p in parts:

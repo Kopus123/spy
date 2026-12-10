@@ -81,7 +81,7 @@ var flood_batch := 0                       # cells flooded in the last moment (o
 var flood_note_t := 0.0
 var flood_total := 0
 var jobs_t := 0.0
-const JOB_EN := {"cut": "베기 · cutting brush & trees", "dig": "파기 · digging the trench", "pack": "다지기 · packing the trench", "drain": "물 빼기 · draining the mud", "build": "쌓기 · building the wall", "gate": "문 · building a gate"}
+const JOB_EN := {"cut": "베기 · cutting brush & trees", "dig": "파기 · digging the trench", "pack": "다지기 · packing the trench", "drain": "물 빼기 · draining the mud", "build": "쌓기 · building the wall", "gate": "문 · building a gate", "tower": "망루 · building a watchtower"}
 var next_t := 0.0
 var dirty_tex := false
 var paint_dirty := false
@@ -1250,7 +1250,7 @@ func _order_done(kind: String) -> void:   # one cell of this kind finished: coun
 			o.done += 1
 			if int(o.done) == int(o.total):
 				o.at_done = Time.get_ticks_msec()
-				toast("✓ Done: %s (%d %s)%s" % [String(JOB_EN[kind]).split(" · ")[1], o.total, "sections" if kind == "build" else ("loads" if kind == "gate" else "cells"), ", no timber (burned)" if o.burn else ""])
+				toast("✓ Done: %s (%d %s)%s" % [String(JOB_EN[kind]).split(" · ")[1], o.total, "sections" if kind == "build" else ("loads" if kind in ["gate", "tower"] else "cells"), ", no timber (burned)" if o.burn else ""])
 			return
 
 
@@ -1270,7 +1270,7 @@ func _jobs() -> void:   # the work list
 		if j.has("part") and j.part.b.stage == "wood": wood_at += int(j.part.b.stone)
 		else: at_piles += int(build._b(j).stone)
 		on_carts += maxi(int(j.due), 0)
-	if not build.jobs.is_empty(): rows.append(["돌 · stone at the work: %d loads%s%s" % [at_piles, (", timber at the gates: %d" % wood_at) if wood_at > 0 else "", (", %d more on the ox carts" % on_carts) if on_carts > 0 else ""], -1.0, false])
+	if not build.jobs.is_empty(): rows.append(["돌 · stone at the work: %d loads%s%s" % [at_piles, (", timber at the gates and towers: %d" % wood_at) if wood_at > 0 else "", (", %d more on the ox carts" % on_carts) if on_carts > 0 else ""], -1.0, false])
 	if build.has_picks(): rows.append(["쌓기 · picked to build, not ordered yet: %s" % build.picks_en(), -1.0, false])
 	if not floods.is_empty():
 		var soon := 99.0
@@ -1307,9 +1307,9 @@ func _next_step() -> String:   # what to do now, so there's never a dead end
 		for k in plan.seg_count(w):
 			all += 1
 			if not (w.segs[k].has("b") and w.segs[k].b.state in ["done", "cracked", "building"]): left += 1
-	var gates: Array = plan.parts.filter(func(p): return p.kind == "gate"); var g_left: int = gates.filter(func(p): return not (p.has("b") and p.b.state in ["done", "cracked", "building"])).size()
-	if left > 0 or g_left > 0: return "쌓기 → 성벽 구간이나 문을 고르고 명령하기 · Build: pick stretches or gates on the map, then Order (%d of %d stretches, %d of %d gates left)" % [left, all, g_left, gates.size()]
-	return "성벽과 문이 다 섰습니다 · the walls and gates are up. 망루·수문 · towers, floodgates: coming next"
+	var gates: Array = plan.parts.filter(func(p): return p.kind in ["gate", "tower"]); var g_left: int = gates.filter(func(p): return not (p.has("b") and p.b.state in ["done", "cracked", "building"])).size()
+	if left > 0 or g_left > 0: return "쌓기 → 고르고 명령하기 · Build: pick stretches, gates or watchtowers on the map, then Order (%d of %d stretches, %d of %d gates and towers left)" % [left, all, g_left, gates.size()]
+	return "성벽, 문, 망루가 다 섰습니다 · the walls, gates and towers are up. 수문 · floodgates: coming next"
 
 
 func _deliver(n: int) -> void:   # logs into the yard: timber you can use, stacked where you can see it
@@ -1970,6 +1970,70 @@ func _run_test() -> void:
 		if gl.b.state == "fallen": break
 	_check(gl.b.state == "fallen" and gn.b.state == "done", "the gate standing on its own falls; the King's gate on the wall stands")
 	_toggle_map()
+	# watchtowers: their settings; one with arched windows and a pavilion; a brick one with flat-topped windows and no pavilion (it cracks over them)
+	if not map_view: _toggle_map()
+	await get_tree().process_frame
+	if box.visible: box.skip()
+	build.selected.clear(); build.psel.clear()
+	var ew: Array = plan.seg_ends(plan.walls[0], 0)
+	var tq1: Vector2 = (ew[0] as Vector2).lerp(ew[1], 0.35); var tq2: Vector2 = (ew[0] as Vector2).lerp(ew[1], 0.7)
+	plan.parts.append({"kind": "tower", "x": tq1.x, "z": tq1.y, "size": 1.0, "mat": "stone", "king": false}); var t1: Dictionary = plan.parts.back(); t1.merge(plan.TOWER.duplicate())
+	plan.parts.append({"kind": "tower", "x": tq2.x, "z": tq2.y, "size": 1.0, "mat": "brick", "king": false}); var t2: Dictionary = plan.parts.back(); t2.merge(plan.TOWER.duplicate())
+	t1.win = 2.0; t1.h = 9.0; t2.win = 2.0; t2.win_top = "flat"; t2.roof = "no"
+	for c in plan.panel_box.get_children(): c.free()
+	plan._part_panel(t1)
+	var texts := ""
+	for c in plan.panel_box.find_children("*", "", true, false):
+		if c is Label or c is Button: texts += c.text + " | "
+	_check(texts.contains("높이") and texts.contains("총안") and texts.contains("창 · windows") and texts.contains("창 위") and texts.contains("누각"), "a watchtower's settings: height, gun holes, windows, arched or flat window tops, a pavilion on top")
+	for c in plan.panel_box.get_children(): c.free()
+	t1.h = 4.0
+	_check(plan.problems().has(S.plan.review.tower_low), "a watchtower lower than the wall: the stonemason says you can't see over it")
+	t1.h = 9.0
+	_check(not plan.problems().has(S.plan.review.tower_low) and plan.problems().has(S.plan.review.flat_windows), "flat-topped windows: he warns they'll crack")
+	_check(plan.part_cost(t1) > plan.part_cost(t2), "the taller tower with a pavilion costs more (%s냥 vs %s냥)" % [_n(plan.part_cost(t1)), _n(plan.part_cost(t2))])
+	for q in [t1, t2]:
+		for i in build.part_cells(q): changed[i] = "p"; _sink(i)
+	timber = 200; money = 2000000; plan.redraw()
+	if tool != "build": await _finger(tool_bs.build)
+	await _tap_world(tq1); await _tap_world(tq2)
+	_check(build.psel.size() == 2 and cost_l.text.contains("망루 2"), "쌓기: tap two watchtowers to pick them (%s)" % cost_l.text.replace("\n", " "))
+	var tt := timber
+	await _finger(order_b)
+	_check(box.ko_text.begins_with("망루를") and box.choice("쌓다") != null, "명령하기: 망루를 ___")
+	await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
+	while box.visible: await _finger(box.next_b)
+	_check(t1.has("b") and t2.has("b") and timber == tt - build.part_timber(t1) - build.part_timber(t2), "both start; timber paid: the pavilion's, and the kilns for the brick one (%d)" % (tt - timber))
+	_toggle_map()
+	var rt: Array = build.part_rect(t1); var tc: Vector2 = rt[0]; var tout: Vector2 = tc - tq1
+	var mid_t: Vector2 = (tq1 + tq2) / 2 + tout.normalized() * 2.0
+	player.position = Vector3(mid_t.x, 0, mid_t.y); player.position.y = height_at(mid_t.x, mid_t.y); target = player.position
+	yaw = atan2(tout.x, tout.y) + 0.5; pitch = -0.32; dist = 30.0; _place_camera()   # (from outside the wall, looking along it at both towers)
+	var saw_t := false; var t2_wood := false
+	for k in 60000:
+		_process(1.0 / 30.0)
+		if talk_box_open(): box.skip()
+		if t2.b.get("stage", "") == "wood": t2_wood = true
+		if not saw_t and t1.b.get("stage", "") == "wood": saw_t = true; await get_tree().process_frame; await _shot("hwaseong_tower_body")
+		if t1.b.state != "building" and t2.b.state != "building": break
+	_check(saw_t and t1.b.state == "done" and int(t1.b.wood) == build.gate_timber(t1), "the body rises, then the pavilion goes up on top: built")
+	_check(not t2_wood and t2.b.state in ["done", "cracked"], "no pavilion: the brick tower is done when its body is")
+	var hud_c: CanvasItem = order_b.get_parent().get_parent() as CanvasItem
+	var to2 := tout.normalized(); var al2: Vector2 = ((ew[1] as Vector2) - (ew[0] as Vector2)).normalized()
+	for vv in [[t1, 1.0], [t2, -1.0]]:   # (each tower up close from outside, a little to one side; the HUD hidden for the picture)
+		var rq: Array = build.part_rect(vv[0]); var cq: Vector2 = rq[0]
+		player.position = Vector3(cq.x, height_at(cq.x, cq.y), cq.y); target = player.position
+		var cam_dir: Vector2 = (to2 + al2 * 0.6 * float(vv[1])).normalized(); yaw = atan2(cam_dir.x, cam_dir.y); pitch = -0.22; dist = 12.0; _place_camera()
+		if hud_c: hud_c.visible = false
+		await get_tree().process_frame; await _shot("hwaseong_tower_built" if vv[1] > 0 else "hwaseong_tower_flat")
+		if hud_c: hud_c.visible = true
+	for k in 1500:
+		_process(1.0 / 30.0)
+		if talk_box_open(): box.skip()
+		if t2.b.state == "cracked": break
+	_check(t2.b.state == "cracked" and t2.b.get("why", "") == "flat" and t1.b.state == "done", "the flat-topped windows crack over the top; the arched ones hold")
+	await get_tree().process_frame; await _shot("hwaseong_tower_cracked")
+	_toggle_map()
 	_toggle_map()
 	# saved with everything else
 	save_game()
@@ -1977,6 +2041,7 @@ func _run_test() -> void:
 	await get_tree().process_frame
 	_check(copy2.plan.walls[0].segs[0].has("b") and copy2.plan.walls[0].segs[0].b.state == "done", "the built wall is saved too")
 	_check(copy2.plan.parts.any(func(p): return p.king and p.key == "north" and p.has("b") and p.b.state == "done"), "and the built gate")
+	_check(copy2.plan.parts.any(func(p): return p.kind == "tower" and p.get("win_top", "") == "flat" and p.get("roof", "") == "no" and p.has("b") and p.b.state == "cracked"), "and the towers, with their settings")
 	_check(copy2.plan.walls.size() == plan.walls.size() and copy2.plan.walls[0].pts.size() == plan.walls[0].pts.size() and copy2.plan.parts.size() == plan.parts.size() and copy2.plan.walls[0].closed, "the plan is saved: walls, their settings, the parts")
 	copy2.queue_free(); await get_tree().process_frame
 	_toggle_map()
