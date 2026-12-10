@@ -210,7 +210,9 @@
      "kind": "waste",
      "says": "나리, 돌을 이리저리 옮기기만 했습니다."
     }
-   ]
+   ],
+   "frame_gate": "성문을 ___",
+   "frame_both": "성벽과 성문을 ___"
   }
  },
  "ask_verb": "What should the workers do?",
@@ -506,7 +508,22 @@
   "갔습니다": "has formed",
   "내려앉고": "sinking",
   "다진": "packed",
-  "기초가": "the foundation"
+  "기초가": "the foundation",
+  "서면": "if it stands",
+  "지었습니다": "have built",
+  "달았습니다": "have hung",
+  "성문이": "the gate",
+  "성문에": "in the gate",
+  "성벽과": "the walls and",
+  "문짝도": "the door leaves too",
+  "문루를": "the gate pavilion (the wooden hall on top)",
+  "돌과": "stone and",
+  "올리려면": "to raise",
+  "목재를": "timber",
+  "성문을": "the gate",
+  "틀었습니다": "have set (the arch)",
+  "올립니다": "we'll raise",
+  "홍예를": "the stone arch"
  },
  "earth_per_dig": 4,
  "earth_per_pack": 3,
@@ -575,7 +592,20 @@
   "done": "나리, 그 구간을 다 쌓았습니다!",
   "cracked": "나리! 성벽에 금이 갔습니다! 다지지 않은 기초가 내려앉고 있습니다.",
   "fallen": "나리! 성벽이 무너졌습니다! 기초를 안 다진 곳입니다.",
-  "pick_hint": "Tap stretches of your planned wall to pick them, then 명령하기.",
-  "brick_units_per_timber": 4
+  "pick_hint": "Tap stretches of your planned wall, or a gate, to pick them, then 명령하기.",
+  "brick_units_per_timber": 4,
+  "gate_stone": 20,
+  "gate_ong": 14,
+  "gate_timber": 10,
+  "gate_timber_big": 6,
+  "timber_per_cart": 8,
+  "gate_carts": "돌과 목재를 실은 수레가 곧 옵니다.",
+  "gate_arch": "나리, 홍예를 다 틀었습니다. 이제 문루를 올립니다.",
+  "gate_done": "나리, 성문을 다 지었습니다! 문짝도 달았습니다.",
+  "gate_loose": "나리, 그 문은 성벽에 붙어 있지 않습니다. 혼자 서면 무너집니다.",
+  "gate_fell_loose": "나리! 성벽에 붙지 않은 성문이 무너졌습니다!",
+  "gate_cracked": "나리! 성문에 금이 갔습니다! 다지지 않은 기초가 내려앉고 있습니다.",
+  "gate_fallen": "나리! 성문이 무너졌습니다! 기초를 안 다진 곳입니다.",
+  "no_timber_gate": "나리, 문루를 올리려면 목재가 더 있어야 합니다."
  }
 }

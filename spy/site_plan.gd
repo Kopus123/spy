@@ -288,6 +288,7 @@ func _place(kind: String, at: Vector2) -> void:   # tapped on a wall: it sits in
 func _delete_at(at: Vector2) -> void:   # a part (not the King's gates), a point, or a whole wall
 	var pk := _hit_part(at)
 	if pk >= 0 and parts[pk].king: return   # (tapping the King's gate does nothing: not the gate, not the wall corner on it)
+	if pk >= 0 and parts[pk].has("b") and parts[pk].b.state != "fallen": site.toast("That's being built (or built): it stays."); return
 	var h := _hit_handle(at)
 	if not h.is_empty():
 		_save_undo(); var w: Dictionary = walls[h.wall]
@@ -468,6 +469,10 @@ func footprint() -> Dictionary:   # cells under the walls (the trench is a littl
 			for r in range(maxi(r0, 0), mini(r1, site.H - 1) + 1):
 				for c in range(maxi(c0, 0), mini(c1, site.W - 1) + 1):
 					if _dist_seg(Vector2(c * site.STEP + site.STEP / 2, r * site.STEP + site.STEP / 2), a, b) <= half: cells[r * site.W + c] = true
+	if site.build != null:   # and under the gates on the walls: their bases are wider than the wall
+		for p in parts:
+			if p.kind == "gate" and _on_wall(p):
+				for i in site.build.part_cells(p): cells[i] = true
 	return cells
 
 
@@ -574,7 +579,8 @@ func redraw() -> void:
 							_box(st, Vector3(mid.x + off.x, y + h, mid.y + off.y), Vector3(dd.x, 0, dd.y) * gap * 0.6, 0.18, 0.35, col.darkened(0.1))
 	for i in parts.size():   # parts: a gate is a block with a passage, a tower a taller block, a floodgate a low block of arches
 		var p: Dictionary = parts[i]; var c := Vector3(p.x, site.height_at(p.x, p.z) - 0.2, p.z)
-		var col := Color(1, 0.85, 0.3, 0.5) if sel.get("part", -1) == i else (Color(0.5, 0.72, 1.0, 0.3) if _on_wall(p) else Color(0.95, 0.2, 0.15, 0.5))
+		if p.has("b") and p.b.state != "fallen": continue   # (being built, or built: the real thing stands there)
+		var col := Color(1, 0.85, 0.3, 0.5) if sel.get("part", -1) == i else (Color(1, 0.55, 0.1, 0.5) if site.build != null and site.build.psel.has(p) else (Color(0.5, 0.72, 1.0, 0.3) if _on_wall(p) else Color(0.95, 0.2, 0.15, 0.5)))
 		var sz := float(p.size)
 		var dir := _wall_dir_near(Vector2(p.x, p.z))
 		match p.kind:
@@ -642,10 +648,10 @@ func to_save() -> Dictionary:
 	for w in walls: ws.append({"pts": w.pts.map(func(p): return [p.x, p.y]), "closed": w.closed, "segs": w.segs})
 	var ps: Array = []
 	for p in parts:
-		if not p.king: ps.append({"kind": p.kind, "x": p.x, "z": p.z, "size": p.size, "mat": p.mat})
+		if not p.king: ps.append({"kind": p.kind, "x": p.x, "z": p.z, "size": p.size, "mat": p.mat, "b": p.get("b", {})})
 	var kg: Array = []
 	for p in parts:
-		if p.king: kg.append({"key": p.key, "size": p.size, "mat": p.mat})
+		if p.king: kg.append({"key": p.key, "size": p.size, "mat": p.mat, "b": p.get("b", {})})
 	return {"walls": ws, "parts": ps, "king": kg}
 
 
@@ -656,8 +662,12 @@ func from_save(d: Dictionary) -> void:
 		var segs: Array = []
 		for s in w.segs: var x: Dictionary = DEFAULT.duplicate(); x.merge(s, true); segs.append(x)
 		walls.append({"pts": w.pts.map(func(p): return Vector2(p[0], p[1])), "closed": w.closed, "segs": segs})
-	for p in d.get("parts", []): parts.append({"kind": p.kind, "x": float(p.x), "z": float(p.z), "size": float(p.size), "mat": p.mat, "king": false})
+	for p in d.get("parts", []):
+		parts.append({"kind": p.kind, "x": float(p.x), "z": float(p.z), "size": float(p.size), "mat": p.mat, "king": false})
+		if not p.get("b", {}).is_empty(): parts.back().b = p.b
 	for k in d.get("king", []):
 		for p in parts:
-			if p.king and p.key == k.key: p.size = float(k.size); p.mat = k.mat
+			if p.king and p.key == k.key:
+				p.size = float(k.size); p.mat = k.mat
+				if not k.get("b", {}).is_empty(): p.b = k.b
 	redraw()

@@ -76,7 +76,7 @@ var flood_batch := 0                       # cells flooded in the last moment (o
 var flood_note_t := 0.0
 var flood_total := 0
 var jobs_t := 0.0
-const JOB_EN := {"cut": "베기 · cutting brush & trees", "dig": "파기 · digging the trench", "pack": "다지기 · packing the trench", "drain": "물 빼기 · draining the mud", "build": "쌓기 · building the wall"}
+const JOB_EN := {"cut": "베기 · cutting brush & trees", "dig": "파기 · digging the trench", "pack": "다지기 · packing the trench", "drain": "물 빼기 · draining the mud", "build": "쌓기 · building the wall", "gate": "문 · building a gate"}
 var next_t := 0.0
 var dirty_tex := false
 var paint_dirty := false
@@ -671,7 +671,7 @@ func _cost_text() -> void:
 	var lines: Array = []
 	for k in ["cut", "dig", "pack", "drain"]:
 		if n[k] > 0: lines.append("%s %d칸 · %s냥" % [{"cut": "베기", "dig": "파기", "pack": "다지기", "drain": "물 빼기"}[k], n[k], _n(_cost(k))])
-	if build != null and not build.selected.is_empty(): lines.append("쌓기 %d구간 · %s냥" % [build.selected.size(), _n(build.picked_cost())])
+	if build != null and build.has_picks(): lines.append("쌓기 %s · %s냥" % [build.picks_text(), _n(build.picked_cost())])
 	cost_l.text = "\n".join(lines) if not lines.is_empty() else "칠한 곳 없음\nnothing marked"
 	cost_l.add_theme_font_size_override("font_size", 17)
 
@@ -755,7 +755,7 @@ func _redraw_paint() -> void:   # marked cells tinted on the ground: amber to cu
 
 
 func _order() -> void:   # what's marked, said to the foreman: the verb, then the ending
-	if tool == "build" or (painted.is_empty() and not build.selected.is_empty()): build.order(); return
+	if tool == "build" or (painted.is_empty() and build.has_picks()): build.order(); return
 	var kind := tool if tool in ["cut", "dig", "pack", "drain"] else ""
 	if kind == "" or not painted.values().has(kind):
 		kind = ""
@@ -1200,7 +1200,7 @@ func _order_done(kind: String) -> void:   # one cell of this kind finished: coun
 			o.done += 1
 			if int(o.done) == int(o.total):
 				o.at_done = Time.get_ticks_msec()
-				toast("✓ Done: %s (%d %s)%s" % [String(JOB_EN[kind]).split(" · ")[1], o.total, "sections" if kind == "build" else "cells", ", no timber (burned)" if o.burn else ""])
+				toast("✓ Done: %s (%d %s)%s" % [String(JOB_EN[kind]).split(" · ")[1], o.total, "sections" if kind == "build" else ("loads" if kind == "gate" else "cells"), ", no timber (burned)" if o.burn else ""])
 			return
 
 
@@ -1215,9 +1215,13 @@ func _jobs() -> void:   # the work list
 	for w in workers: waiting += int(w.get("logs", 0))
 	if waiting > 0: rows.append(["목재 운반 · logs waiting to be hauled to the yard: %d" % (waiting * int(S.timber_per_pine)), -1.0, false])
 	var at_piles := 0; var on_carts := 0
-	for j in build.jobs: at_piles += int(j.wall.segs[j.seg].b.stone); on_carts += maxi(int(j.due), 0)
-	if not build.jobs.is_empty(): rows.append(["돌 · stone at the walls: %d sections%s" % [at_piles, (", %d more on the ox carts" % on_carts) if on_carts > 0 else ""], -1.0, false])
-	if not build.selected.is_empty(): rows.append(["쌓기 · picked to build, not ordered yet: %d stretch%s" % [build.selected.size(), "" if build.selected.size() == 1 else "es"], -1.0, false])
+	var wood_at := 0
+	for j in build.jobs:
+		if j.has("part") and j.part.b.stage == "wood": wood_at += int(j.part.b.stone)
+		else: at_piles += int(build._b(j).stone)
+		on_carts += maxi(int(j.due), 0)
+	if not build.jobs.is_empty(): rows.append(["돌 · stone at the work: %d loads%s%s" % [at_piles, (", timber at the gates: %d" % wood_at) if wood_at > 0 else "", (", %d more on the ox carts" % on_carts) if on_carts > 0 else ""], -1.0, false])
+	if build.has_picks(): rows.append(["쌓기 · picked to build, not ordered yet: %s" % build.picks_en(), -1.0, false])
 	if not floods.is_empty():
 		var soon := 99.0
 		for i in floods: soon = minf(soon, floods[i])
@@ -1253,8 +1257,9 @@ func _next_step() -> String:   # what to do now, so there's never a dead end
 		for k in plan.seg_count(w):
 			all += 1
 			if not (w.segs[k].has("b") and w.segs[k].b.state in ["done", "cracked", "building"]): left += 1
-	if left > 0: return "쌓기 → 성벽 구간을 고르고 명령하기 · Build: pick stretches on the map, then Order (%d of %d left)" % [left, all]
-	return "성벽이 다 섰습니다 · the walls are up. 문·망루·수문 · gates, towers, floodgates: coming next"
+	var gates: Array = plan.parts.filter(func(p): return p.kind == "gate"); var g_left: int = gates.filter(func(p): return not (p.has("b") and p.b.state in ["done", "cracked", "building"])).size()
+	if left > 0 or g_left > 0: return "쌓기 → 성벽 구간이나 문을 고르고 명령하기 · Build: pick stretches or gates on the map, then Order (%d of %d stretches, %d of %d gates left)" % [left, all, g_left, gates.size()]
+	return "성벽과 문이 다 섰습니다 · the walls and gates are up. 망루·수문 · towers, floodgates: coming next"
 
 
 func _deliver(n: int) -> void:   # logs into the yard: timber you can use, stacked where you can see it
@@ -1828,7 +1833,12 @@ func _run_test() -> void:
 	money = 2000000; var tb0 := timber
 	await _finger(tool_bs.build)
 	for k in 3:
-		var ee: Array = plan.seg_ends(wl, k); await _tap_world(((ee[0] as Vector2) + (ee[1] as Vector2)) / 2)
+		var ee: Array = plan.seg_ends(wl, k); var best_q := Vector2.ZERO; var best_d := -1.0
+		for fr in [0.5, 0.35, 0.65, 0.2, 0.8]:   # (a spot on the stretch clear of gates and floodgates: tapping those picks them instead)
+			var q: Vector2 = (ee[0] as Vector2).lerp(ee[1], fr); var dmin := INF
+			for part_q in plan.parts: dmin = minf(dmin, q.distance_to(Vector2(part_q.x, part_q.z)))
+			if dmin > best_d: best_d = dmin; best_q = q
+		await _tap_world(best_q)
 	_check(build.selected.size() == 3 and cost_l.text.contains("쌓기 3구간"), "쌓기: tap three stretches of the plan to pick them (%s)" % cost_l.text.split("
 ")[-1])
 	await _shot("hwaseong_build_pick")
@@ -1858,12 +1868,55 @@ func _run_test() -> void:
 		if talk_box_open(): box.skip()
 		if wl.segs[1].b.state == "fallen": break
 	_check(wl.segs[0].b.state == "done" and wl.segs[1].b.state == "fallen", "the stretch on unpacked trench cracks, then falls; the packed one stands")
+	# gates: the King's north gate (big: an urn wall, a two-storey pavilion) on packed ground; a gate off the walls falls once it's up
+	if not map_view: _toggle_map()
+	await get_tree().process_frame
+	if box.visible: box.skip()
+	var gn: Dictionary = plan.parts.filter(func(p): return p.king and p.key == "north")[0]
+	plan.parts.append({"kind": "gate", "x": G.north.x + 30.0, "z": G.north.y + 70.0, "size": 1.0, "mat": "stone", "king": false})
+	var gl: Dictionary = plan.parts.back(); plan.redraw()
+	for q in [gn, gl]:
+		for i in build.part_cells(q): changed[i] = "p"; _sink(i)
+	timber = 200; money = 2000000
+	if tool != "build": await _finger(tool_bs.build)
+	await _tap_world(G.north); await _tap_world(Vector2(gl.x, gl.z))
+	_check(build.psel.size() == 2 and cost_l.text.contains("문 2"), "쌓기: tap two gates to pick them (%s)" % cost_l.text.split("
+")[-1])
+	var mg := money; var tg := timber
+	await _finger(order_b)
+	_check(box.ko_text.begins_with("성벽과 성문을") and box.choice("쌓다") != null, "명령하기 with the gates (and the undug stretch still picked): 성벽과 성문을 ___")
+	await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
+	var heard_g := ""
+	while box.visible: heard_g += box.ko_text; await _finger(box.next_b)
+	_check(gn.has("b") and gl.has("b") and build.jobs.filter(func(j): return j.has("part")).size() == 2 and money == mg - build.part_cost(gn) - build.part_cost(gl) and timber == tg - build.gate_timber(gn) - build.gate_timber(gl),
+		"both gates start; paid %s냥 and %d timber" % [_n(mg - money), tg - timber])
+	_check(heard_g.contains("목재를") and heard_g.contains("혼자 서면 무너집니다"), "the foreman: stone and timber are coming; the gate off the walls will fall")
+	_toggle_map()
+	player.position = Vector3(G.north.x + 10, 0, G.north.y + 14); player.position.y = height_at(player.position.x, player.position.z); target = player.position; yaw = 0.5; pitch = -0.28; dist = 20.0; _place_camera()
+	var shot_arch := false; var saw_wood := false
+	for k in 60000:
+		_process(1.0 / 30.0)
+		if talk_box_open(): box.skip()
+		if gn.b.get("stage", "") == "wood": saw_wood = true
+		if not shot_arch and saw_wood: shot_arch = true; await get_tree().process_frame; await _shot("hwaseong_gate_base")
+		if gn.b.state != "building" and gl.b.state != "building": break
+	_check(saw_wood and gn.b.state == "done" and int(gn.b.done) == build.gate_stone(gn) and int(gn.b.wood) == build.gate_timber(gn), "the stone base and arch go up, then timber comes from the yard for the pavilion: the north gate is built (%d stone, %d timber)" % [int(gn.b.done), int(gn.b.wood)])
+	player.position = Vector3(gn.x, height_at(gn.x, gn.z), gn.z); target = player.position; dist = 30.0; pitch = -0.32
+	for yy in [0.3, 0.3 + PI]:   # (from inside, then from outside: the urn wall)
+		yaw = yy; _place_camera(); await get_tree().process_frame; await _shot("hwaseong_gate_built" if yy < 1 else "hwaseong_gate_outside")
+	for k in 1200:
+		_process(1.0 / 30.0)
+		if talk_box_open(): box.skip()
+		if gl.b.state == "fallen": break
+	_check(gl.b.state == "fallen" and gn.b.state == "done", "the gate standing on its own falls; the King's gate on the wall stands")
+	_toggle_map()
 	_toggle_map()
 	# saved with everything else
 	save_game()
 	var copy2: Node3D = load("res://hwaseong.tscn").instantiate(); copy2.reloaded = true; get_tree().root.add_child(copy2)
 	await get_tree().process_frame
 	_check(copy2.plan.walls[0].segs[0].has("b") and copy2.plan.walls[0].segs[0].b.state == "done", "the built wall is saved too")
+	_check(copy2.plan.parts.any(func(p): return p.king and p.key == "north" and p.has("b") and p.b.state == "done"), "and the built gate")
 	_check(copy2.plan.walls.size() == plan.walls.size() and copy2.plan.walls[0].pts.size() == plan.walls[0].pts.size() and copy2.plan.parts.size() == plan.parts.size() and copy2.plan.walls[0].closed, "the plan is saved: walls, their settings, the parts")
 	copy2.queue_free(); await get_tree().process_frame
 	_toggle_map()
