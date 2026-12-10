@@ -175,6 +175,42 @@
      "says": "나리, 물길을 막았습니다. 물은 그대로 있습니다."
     }
    ]
+  },
+  "build": {
+   "frame": "성벽을 ___",
+   "right": {
+    "stem": "쌓다",
+    "en": "build up (stack)",
+    "forms": [
+     "쌓아라",
+     "쌓으세요",
+     "쌓으십시오"
+    ]
+   },
+   "wrong": [
+    {
+     "stem": "허물다",
+     "en": "tear down",
+     "forms": [
+      "허물어라",
+      "허무세요",
+      "허무십시오"
+     ],
+     "kind": "waste",
+     "says": "나리, 허물 것이 아직 없는데요… 품삯만 나갔습니다."
+    },
+    {
+     "stem": "옮기다",
+     "en": "move",
+     "forms": [
+      "옮겨라",
+      "옮기세요",
+      "옮기십시오"
+     ],
+     "kind": "waste",
+     "says": "나리, 돌을 이리저리 옮기기만 했습니다."
+    }
+   ]
   }
  },
  "ask_verb": "What should the workers do?",
@@ -214,7 +250,7 @@
   "가마에": "in the kilns",
   "쓸": "use",
   "수": "(can)",
-  "있습니다": "there is",
+  "있습니다": "is (…ing)",
   "땅을": "the ground",
   "파는": "digging",
   "것은": "(the thing)",
@@ -283,12 +319,12 @@
   "다지십시오": "ram down (formal)",
   "나": "I",
   "___": "(blank)",
-  "쌓다": "stack",
-  "쌓아라": "stack (to workers)",
-  "쌓으세요": "stack (polite)",
-  "쌓으십시오": "stack (formal)",
+  "쌓다": "stack, build up",
+  "쌓아라": "build (to workers)",
+  "쌓으세요": "build (polite)",
+  "쌓으십시오": "build (formal)",
   "쌓을": "to stack",
-  "것이": "something",
+  "것이": "anything",
   "판": "dug",
   "이미": "already",
   "곳을": "the places",
@@ -299,12 +335,12 @@
   "도로": "back (as it was)",
   "메웠습니다": "we filled it in",
   "다지지는": "packing (it)",
-  "않았습니다": "(are) not",
+  "않았습니다": "(we) didn't",
   "다지는": "packing",
   "곳에서만": "only in places",
   "할": "do",
-  "흙이": "the earth",
-  "파야": "(we) must dig",
+  "흙이": "earth",
+  "파야": "must dig",
   "다질": "pack",
   "기초를": "the foundation",
   "놓을": "lay",
@@ -345,12 +381,12 @@
   "메워야": "must fill in",
   "곳에": "at the place",
   "찼습니다": "has filled",
-  "무너졌습니다": "it's caved in",
+  "무너졌습니다": "has collapsed",
   "뺄": "to drain",
   "진흙이나": "mud or",
   "물": "water",
   "찬": "filled",
-  "곳입니다": "are (the places)",
+  "곳입니다": "is the place",
   "뺐습니다": "we've drained",
   "단단합니다": "it's firm",
   "없습니다": "there isn't",
@@ -372,7 +408,7 @@
   "문들을": "the gates",
   "이어": "connect",
   "손가락으로": "with your finger",
-  "성벽을": "the walls",
+  "성벽을": "the wall",
   "그리시면": "if you draw",
   "됩니다": "that's it / it works",
   "점을": "the points",
@@ -392,7 +428,7 @@
   "둘러야": "must surround",
   "한다고": "(that it) must",
   "하셨습니다": "(He) said",
-  "성벽에": "to the wall",
+  "성벽에": "in the wall",
   "붙어": "attached",
   "있지": "is",
   "않습니다": "not",
@@ -431,7 +467,46 @@
   "지도에서": "on the map",
   "시킬": "to have (us) do",
   "일을": "the work",
-  "곳이": "a place"
+  "곳이": "a place",
+  "허물다": "tear down",
+  "허물어라": "tear down (to workers)",
+  "허무세요": "tear down (polite)",
+  "허무십시오": "tear down (formal)",
+  "허물": "to tear down",
+  "옮기다": "move",
+  "옮겨라": "move (to workers)",
+  "옮기세요": "move (polite)",
+  "옮기십시오": "move (formal)",
+  "돌을": "the stone",
+  "이리저리": "here and there",
+  "옮기기만": "only moving",
+  "했습니다": "(we) did",
+  "그": "that",
+  "구간은": "stretch",
+  "파지": "dig",
+  "기초부터": "the foundation first",
+  "파고": "dig, and",
+  "다지지": "pack",
+  "위에": "on top",
+  "쌓으면": "if (we) build",
+  "금이": "a crack",
+  "갑니다": "goes (forms)",
+  "벽돌을": "the bricks",
+  "구우려면": "to fire (bake)",
+  "있어야": "must have",
+  "실은": "loaded with",
+  "수레가": "carts",
+  "곧": "soon",
+  "옵니다": "are coming",
+  "성벽": "the wall",
+  "뒤를": "behind",
+  "채울": "to fill",
+  "구간을": "the stretch",
+  "쌓았습니다": "we've built",
+  "갔습니다": "has formed",
+  "내려앉고": "sinking",
+  "다진": "packed",
+  "기초가": "the foundation"
  },
  "earth_per_dig": 4,
  "earth_per_pack": 3,
@@ -487,5 +562,20 @@
    "floodgate": 15000
   }
  },
- "nothing_marked": "나리, 아직 칠한 곳이 없습니다. 지도에서 시킬 일을 칠해 주십시오."
+ "nothing_marked": "나리, 아직 칠한 곳이 없습니다. 지도에서 시킬 일을 칠해 주십시오.",
+ "build": {
+  "unit_m": 4,
+  "stone_per_cart": 10,
+  "earth_per_unit": 1,
+  "need_trench": "나리, 그 구간은 아직 기초를 파지 않았습니다. 기초부터 파고 다져야 합니다.",
+  "weak_warn": "나리, 다지지 않은 곳이 있습니다. 그 위에 쌓으면 나중에 금이 갑니다.",
+  "no_timber": "나리, 벽돌을 구우려면 목재가 더 있어야 합니다.",
+  "carts": "돌을 실은 수레가 곧 옵니다.",
+  "no_earth": "나리, 성벽 뒤를 채울 흙이 모자랍니다. 더 파야 합니다.",
+  "done": "나리, 그 구간을 다 쌓았습니다!",
+  "cracked": "나리! 성벽에 금이 갔습니다! 다지지 않은 기초가 내려앉고 있습니다.",
+  "fallen": "나리! 성벽이 무너졌습니다! 기초를 안 다진 곳입니다.",
+  "pick_hint": "Tap stretches of your planned wall to pick them, then 명령하기.",
+  "brick_units_per_timber": 4
+ }
 }

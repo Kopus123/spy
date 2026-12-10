@@ -9,6 +9,8 @@ var D: Dictionary = Lines.data("hwaseong")
 var S: Dictionary = Lines.data("site")          # site prep: the foreman, orders, costs
 const TalkBox = preload("res://talk_box.gd")
 const SitePlan = preload("res://site_plan.gd")
+const SiteBuild = preload("res://site_build.gd")
+var build: Node3D                           # building the walls: stretches, stone carts, the crew
 var plan: Node3D                            # planning the fortress: walls, gates, towers, floodgates
 const GROUND := {"f": ["단단한 땅", "firm ground", 1.0], "m": ["진흙", "mud: soft, it sinks walls", 0.45], "r": ["바위", "rock: the hill", 0.7], "b": ["덤불", "brush: needs clearing", 0.6], "d": ["파낸 땅", "dug: the trench, not packed yet", 0.5], "p": ["다진 땅", "packed: ready for the foundation", 0.8], "x": ["물 찬 구덩이", "flooded: dug in mud that was never drained", 0.4]}
 var changed := {}                          # cell index → its ground now (cleared brush is firm; dug is d)
@@ -57,7 +59,7 @@ var mounds: Array = []                     # {x, z, amt}
 var mound_mm: MultiMesh
 var mounds_dirty := false
 var teams: Array = []
-const TOOLS := ["cut", "dig", "pack", "drain", "erase"]
+const TOOLS := ["cut", "dig", "pack", "drain", "build", "erase"]
 var floods := {}                           # dug-in-mud cell → seconds until the water's in
 var flood_mm: MultiMesh
 var water_dirty := false
@@ -74,7 +76,7 @@ var flood_batch := 0                       # cells flooded in the last moment (o
 var flood_note_t := 0.0
 var flood_total := 0
 var jobs_t := 0.0
-const JOB_EN := {"cut": "베기 · cutting brush & trees", "dig": "파기 · digging the trench", "pack": "다지기 · packing the trench", "drain": "물 빼기 · draining the mud"}
+const JOB_EN := {"cut": "베기 · cutting brush & trees", "dig": "파기 · digging the trench", "pack": "다지기 · packing the trench", "drain": "물 빼기 · draining the mud", "build": "쌓기 · building the wall"}
 var next_t := 0.0
 var dirty_tex := false
 var paint_dirty := false
@@ -436,6 +438,7 @@ func _hud() -> void:
 	res_l = Label.new(); res_l.add_theme_font_size_override("font_size", 22); res_l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12)); res_l.add_theme_font_override("font", F_SONG); rt.add_child(res_l)
 	_prep_bar(cl)
 	plan = SitePlan.new(); add_child(plan); plan.setup(self, cl, bar)
+	build = SiteBuild.new(); add_child(build); build.setup(self, plan)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
 	box = TalkBox.new(); cl.add_child(box)
@@ -450,9 +453,9 @@ func _layout() -> void:
 	toast_w = toast_box.size.x
 	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258)
 	bar.position = Vector2(0, r.y - 120); bar.size = Vector2(r.x, 120)
-	var x := maxf(128.0, (r.x - (TOOLS.size() * 150 - 10 + 24 + 160 + 24 + 220)) / 2.0)   # (right of the plan / work switch)
-	for k in TOOLS: tool_bs[k].position = Vector2(x, 12); x += 150
-	x += 14; cost_l.position = Vector2(x, 10); x += 160 + 24
+	var x := maxf(124.0, (r.x - (TOOLS.size() * 124 - 4 + 14 + 150 + 16 + 220)) / 2.0)   # (right of the plan / work switch)
+	for k in TOOLS: tool_bs[k].position = Vector2(x, 12); x += 124
+	x += 10; cost_l.position = Vector2(x, 10); x += 150 + 16
 	order_b.position = Vector2(x, 12)
 	if plan != null: plan.layout(r, bar)
 
@@ -529,6 +532,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: _zoom(1.1)
 		elif e.button_index == MOUSE_BUTTON_LEFT:
 			if box.visible: return
+			if map_view and tool == "build" and touches.size() < 2:   # building: tap stretches of the plan to pick them
+				if e.pressed: build.toggle_pick(e.position)
+				return
 			if map_view and tool != "" and touches.size() < 2:   # painting: press, drag, let go
 				painting = e.pressed
 				if e.pressed: _paint_at(e.position)
@@ -537,7 +543,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			else:
 				if pressed and not dragging and touches.size() < 2: _tap(e.position)
 				pressed = false
-	elif e is InputEventMouseMotion and painting and map_view and tool != "" and touches.size() < 2:
+	elif e is InputEventMouseMotion and painting and map_view and tool != "" and tool != "build" and touches.size() < 2:
 		_paint_at(e.position)
 	elif e is InputEventMouseMotion and pressed and touches.size() < 2:
 		if not dragging and e.position.distance_to(press_at) > 12.0: dragging = true
@@ -592,6 +598,7 @@ func _process(dt: float) -> void:
 	rider.position.y = (1.3 + absf(sin(gait)) * 0.08) if riding else 0.0
 	for w in workers: _work(w, dt)
 	_teams(dt)
+	build.tick(dt)
 	_flood(dt)
 	if water_dirty: water_dirty = false; _draw_flood()
 	if mounds_dirty: mounds_dirty = false; _draw_mounds()
@@ -635,7 +642,7 @@ func _prep_bar(cl: Control) -> void:   # on the map: cut, dig, erase, what it co
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]: st.set_texture_margin(side, 40)
 	bg.add_theme_stylebox_override("panel", st); bg.set_anchors_preset(Control.PRESET_FULL_RECT); bar.add_child(bg)
 	for k in TOOLS:
-		var b := _button(bar, {"cut": "베기\ncut", "dig": "파기\ndig", "pack": "다지기\npack", "drain": "물 빼기\ndrain", "erase": "지우기\nerase"}[k], 22, Vector2(140, 96))
+		var b := _button(bar, {"cut": "베기\ncut", "dig": "파기\ndig", "pack": "다지기\npack", "drain": "물 빼기\ndrain", "build": "쌓기\nbuild", "erase": "지우기\nerase"}[k], 21, Vector2(120, 96))
 		b.pressed.connect(func(): tool = "" if tool == k else k; _tool_marks()); tool_bs[k] = b
 	cost_l = Label.new(); cost_l.add_theme_font_size_override("font_size", 20); cost_l.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82))
 	cost_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); cost_l.add_theme_constant_override("outline_size", 4); bar.add_child(cost_l)
@@ -650,7 +657,7 @@ func _prep_bar(cl: Control) -> void:   # on the map: cut, dig, erase, what it co
 
 func _tool_marks() -> void:   # the chosen tool lit; the cost of what's marked
 	for k in tool_bs:
-		var name := "btn_140x96%s.png" % ("_sel" if k == tool else "")
+		var name := "btn_120x96%s.png" % ("_sel" if k == tool else "")
 		var st: StyleBox
 		if ResourceLoader.exists("res://ui/" + name): var t := StyleBoxTexture.new(); t.texture = load("res://ui/" + name); st = t
 		else: st = _sb("btn_sel.png" if k == tool else "btn.png", 16)
@@ -664,6 +671,7 @@ func _cost_text() -> void:
 	var lines: Array = []
 	for k in ["cut", "dig", "pack", "drain"]:
 		if n[k] > 0: lines.append("%s %d칸 · %s냥" % [{"cut": "베기", "dig": "파기", "pack": "다지기", "drain": "물 빼기"}[k], n[k], _n(_cost(k))])
+	if build != null and not build.selected.is_empty(): lines.append("쌓기 %d구간 · %s냥" % [build.selected.size(), _n(build.picked_cost())])
 	cost_l.text = "\n".join(lines) if not lines.is_empty() else "칠한 곳 없음\nnothing marked"
 	cost_l.add_theme_font_size_override("font_size", 17)
 
@@ -747,6 +755,7 @@ func _redraw_paint() -> void:   # marked cells tinted on the ground: amber to cu
 
 
 func _order() -> void:   # what's marked, said to the foreman: the verb, then the ending
+	if tool == "build" or (painted.is_empty() and not build.selected.is_empty()): build.order(); return
 	var kind := tool if tool in ["cut", "dig", "pack", "drain"] else ""
 	if kind == "" or not painted.values().has(kind):
 		kind = ""
@@ -864,11 +873,14 @@ func _walk(w: Dictionary, goal: Vector3, dt: float) -> bool:   # a step towards 
 
 func _work(w: Dictionary, dt: float) -> void:   # the crew: work the nearest ordered patch; logs go on the pile at the foot of the work, and to the yard once the cutting's done
 	var n: Node3D = w.node
+	if String(w.state).begins_with("b_"): build.work(w, dt); return   # (carrying stone for the walls)
 	match w.state:
 		"pick":
-			if queued.is_empty():   # nothing left to cut or dig: carry what's piled up to the yard, then home
+			if queued.is_empty():   # nothing left to cut or dig: carry what's piled up to the yard, build the walls, then home
 				var p := _pile_to_fetch(n.position)
-				if p.is_empty(): w.state = "home"; return
+				if p.is_empty():
+					if build.assign(w): return
+					w.state = "home"; return
 				var take := mini(3, int(p.logs) - int(p.reserved)); p.reserved += take; w.fetch = take; w.pile = p; w.state = "fetch"; return
 			var best := -1; var bd := INF
 			for i in queued:
@@ -924,7 +936,7 @@ func _work(w: Dictionary, dt: float) -> void:   # the crew: work the nearest ord
 			if _walk(w, spot, dt): w.state = "team"; n.look_at(Vector3(t.center.x, n.position.y, t.center.z), Vector3.UP); n.rotate_y(PI)
 		"team": pass   # (the team does the work together: _teams)
 		"home":
-			if queued.keys().any(func(i): return not queued[i].get("taken", false)) or not _pile_to_fetch(n.position).is_empty() or teams.any(func(t): return t.state == "forming" and t.members.size() < _team_size()):
+			if queued.keys().any(func(i): return not queued[i].get("taken", false)) or not _pile_to_fetch(n.position).is_empty() or teams.any(func(t): return t.state == "forming" and t.members.size() < _team_size()) or (queued.is_empty() and build.has_work()):
 				w.state = "pick"; return
 			if _walk(w, w.home, dt): w.state = "idle"
 
@@ -1188,7 +1200,7 @@ func _order_done(kind: String) -> void:   # one cell of this kind finished: coun
 			o.done += 1
 			if int(o.done) == int(o.total):
 				o.at_done = Time.get_ticks_msec()
-				toast("✓ Done: %s (%d cells)%s" % [String(JOB_EN[kind]).split(" · ")[1], o.total, ", no timber (burned)" if o.burn else ""])
+				toast("✓ Done: %s (%d %s)%s" % [String(JOB_EN[kind]).split(" · ")[1], o.total, "sections" if kind == "build" else "cells", ", no timber (burned)" if o.burn else ""])
 			return
 
 
@@ -1202,6 +1214,10 @@ func _jobs() -> void:   # the work list
 	for p in piles: waiting += int(p.logs)
 	for w in workers: waiting += int(w.get("logs", 0))
 	if waiting > 0: rows.append(["목재 운반 · logs waiting to be hauled to the yard: %d" % (waiting * int(S.timber_per_pine)), -1.0, false])
+	var at_piles := 0; var on_carts := 0
+	for j in build.jobs: at_piles += int(j.wall.segs[j.seg].b.stone); on_carts += maxi(int(j.due), 0)
+	if not build.jobs.is_empty(): rows.append(["돌 · stone at the walls: %d sections%s" % [at_piles, (", %d more on the ox carts" % on_carts) if on_carts > 0 else ""], -1.0, false])
+	if not build.selected.is_empty(): rows.append(["쌓기 · picked to build, not ordered yet: %d stretch%s" % [build.selected.size(), "" if build.selected.size() == 1 else "es"], -1.0, false])
 	if not floods.is_empty():
 		var soon := 99.0
 		for i in floods: soon = minf(soon, floods[i])
@@ -1231,8 +1247,14 @@ func _next_step() -> String:   # what to do now, so there's never a dead end
 	var fp: Dictionary = plan.footprint()
 	if fp.keys().any(func(i): return not kind_of(i) in ["d", "p", "x"]): return "설계 → 검토 → 이대로 파기: 석수에게 보이세요 · show the stonemason the plan (Review), then mark the trench"
 	if fp.keys().any(func(i): return kind_of(i) == "x"): return "물 빼기: 물 찬 곳을 빼세요 · drain the flooded pits"
-	if fp.keys().any(func(i): return kind_of(i) == "d"): return "다지기: 판 곳을 다지세요 · pack the trench"
-	return "기초가 다 됐습니다 · the foundation trench is ready. 성벽 쌓기 · building the walls: coming next"
+	if fp.keys().any(func(i): return kind_of(i) == "d") and not told.has("built_any"): return "다지기: 판 곳을 다지세요 · pack the trench (or build on it unpacked, and it cracks)"
+	var left := 0; var all := 0
+	for w in plan.walls:
+		for k in plan.seg_count(w):
+			all += 1
+			if not (w.segs[k].has("b") and w.segs[k].b.state in ["done", "cracked", "building"]): left += 1
+	if left > 0: return "쌓기 → 성벽 구간을 고르고 명령하기 · Build: pick stretches on the map, then Order (%d of %d left)" % [left, all]
+	return "성벽이 다 섰습니다 · the walls are up. 문·망루·수문 · gates, towers, floodgates: coming next"
 
 
 func _deliver(n: int) -> void:   # logs into the yard: timber you can use, stacked where you can see it
@@ -1349,6 +1371,7 @@ func _restore(sv: Dictionary) -> void:   # after the land and plants are built: 
 		if sv.get("riding", false): _mount()
 	earth = int(sv.get("earth", 0))
 	plan.from_save(sv.get("plan", {}))
+	build.restore()
 	for f in sv.get("floods", []): floods[int(f[0])] = float(f[1])
 	water_dirty = true
 	for m in sv.get("mounds", []): mounds.append({"x": float(m.x), "z": float(m.z), "amt": int(m.amt)})
@@ -1415,6 +1438,10 @@ func _tap_world(p: Vector2) -> void:   # (tester) a tap on the map here
 	for down in [true, false]:
 		var b := InputEventMouseButton.new(); b.button_index = MOUSE_BUTTON_LEFT; b.pressed = down; b.position = at; Input.parse_input_event(b)
 		await get_tree().process_frame
+
+
+func talk_box_open() -> bool:
+	return box.visible
 
 
 func _find(kind: String, near: Vector3) -> Vector3:   # (tester) the nearest cell of this ground
@@ -1789,10 +1816,54 @@ func _run_test() -> void:
 	yaw = 0.9; pitch = -0.25; dist = 9.0; _place_camera(); await get_tree().process_frame
 	await _shot("hwaseong_plan_close")
 	_toggle_map()
+	# building: stretch 0 on packed trench, stretch 1 on unpacked trench, stretch 2 not dug at all
+	if not map_view: _toggle_map()
+	await get_tree().process_frame
+	if box.visible: box.skip()
+	var wl: Dictionary = plan.walls[0]
+	for i in build._seg_cells(wl, 0): changed[i] = "p"; _sink(i)
+	for i in build._seg_cells(wl, 1): if not changed.get(i, "") in ["p"]: changed[i] = "d"; _sink(i)
+	painted.clear(); queued.clear()
+	for i in build._seg_cells(wl, 2): if changed.get(i, "") in ["d", "p"]: changed.erase(i)
+	money = 2000000; var tb0 := timber
+	await _finger(tool_bs.build)
+	for k in 3:
+		var ee: Array = plan.seg_ends(wl, k); await _tap_world(((ee[0] as Vector2) + (ee[1] as Vector2)) / 2)
+	_check(build.selected.size() == 3 and cost_l.text.contains("쌓기 3구간"), "쌓기: tap three stretches of the plan to pick them (%s)" % cost_l.text.split("
+")[-1])
+	await _shot("hwaseong_build_pick")
+	var mb := money
+	await _finger(order_b)
+	_check(box.ko_text.begins_with("성벽을") and box.choice("쌓다") != null, "명령하기: 성벽을 ___ : 쌓다 (build), 허물다 (tear down), 옮기다 (move)")
+	await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
+	var heard_b := ""
+	while box.visible: heard_b += box.ko_text; await _finger(box.next_b)
+	_check(build.jobs.size() == 2 and wl.segs[0].b.state == "building" and wl.segs[1].b.state == "building" and not wl.segs[2].has("b"), "two stretches start; the undug one can't (the trench isn't there)")
+	_check(heard_b.contains("기초부터") and heard_b.contains("금이 갑니다") and money == mb - build.seg_cost(wl, 0) - build.seg_cost(wl, 1) and timber == tb0 - build.timber_need(wl, 0) - build.timber_need(wl, 1),
+		"the foreman: dig the foundation first there; the unpacked one will crack. Paid for two (and %d timber for the brick stretch)" % (tb0 - timber))
+	_check(build.carts.size() >= 2, "ox carts set off from the quarry with stone (%d)" % build.carts.size())
+	_toggle_map(); var mid0: Array = plan.seg_ends(wl, 0); var mp0: Vector2 = ((mid0[0] as Vector2) + (mid0[1] as Vector2)) / 2
+	player.position = Vector3(mp0.x + 12, 0, mp0.y + 12); player.position.y = height_at(player.position.x, player.position.z); target = player.position; yaw = 0.7; pitch = -0.3; dist = 22.0; _place_camera()
+	var shot_mid := false
+	for k in 40000:
+		_process(1.0 / 30.0)
+		if talk_box_open(): box.skip()
+		if not shot_mid and int(wl.segs[0].b.done) > build.units_of(wl, 0) / 2: shot_mid = true; await get_tree().process_frame; await _shot("hwaseong_build_rising")
+		if wl.segs[0].b.state != "building" and wl.segs[1].b.state != "building": break
+	_check(wl.segs[0].b.state == "done" and int(wl.segs[0].b.done) == build.units_of(wl, 0), "the crew carries the stone up and the wall rises section by section: built (%d sections)" % int(wl.segs[0].b.done))
+	_check(build.wall_mi.mesh != null and build.wall_mi.mesh.get_surface_count() > 0, "a real wall stands there now, earth bank behind it")
+	await get_tree().process_frame; await _shot("hwaseong_built")
+	for k in 3000:
+		_process(1.0 / 30.0)
+		if talk_box_open(): box.skip()
+		if wl.segs[1].b.state == "fallen": break
+	_check(wl.segs[0].b.state == "done" and wl.segs[1].b.state == "fallen", "the stretch on unpacked trench cracks, then falls; the packed one stands")
+	_toggle_map()
 	# saved with everything else
 	save_game()
 	var copy2: Node3D = load("res://hwaseong.tscn").instantiate(); copy2.reloaded = true; get_tree().root.add_child(copy2)
 	await get_tree().process_frame
+	_check(copy2.plan.walls[0].segs[0].has("b") and copy2.plan.walls[0].segs[0].b.state == "done", "the built wall is saved too")
 	_check(copy2.plan.walls.size() == plan.walls.size() and copy2.plan.walls[0].pts.size() == plan.walls[0].pts.size() and copy2.plan.parts.size() == plan.parts.size() and copy2.plan.walls[0].closed, "the plan is saved: walls, their settings, the parts")
 	copy2.queue_free(); await get_tree().process_frame
 	_toggle_map()

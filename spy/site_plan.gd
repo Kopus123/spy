@@ -541,6 +541,9 @@ func redraw() -> void:
 		for k in seg_count(w):
 			var s: Dictionary = w.segs[k]; var e := seg_ends(w, k); var a: Vector2 = e[0]; var b: Vector2 = e[1]
 			var picked: bool = sel.get("wall", -1) == wi and (scope_all or sel.get("seg", -1) == k)
+			var to_build: bool = site.build != null and site.build.selected.has([wi, k])
+			var f0 := 0.0   # (the part already built shows as wall, not plan)
+			if s.has("b") and s.b.state in ["building", "done", "cracked"]: f0 = 1.0 if s.b.state != "building" else float(s.b.done) / maxf(site.build.units_of(w, k), 1)
 			var ns := maxi(1, ceili(a.distance_to(b) / 5.0))
 			for j in ns + 1:   # a stake every 5 m, string between them at knee height
 				var q := a.lerp(b, float(j) / ns); var qy: float = site.height_at(q.x, q.y)
@@ -552,10 +555,11 @@ func redraw() -> void:
 					_box(sv, mid3, Vector3(q2.x - q.x, 0, q2.y - q.y), 0.035, 0.035, Color(0.93, 0.9, 0.8))
 			var n := maxi(1, ceili(a.distance_to(b) / 3.0))
 			for j in n:   # in short pieces that follow the ground
+				if (j + 0.5) / n < f0: continue
 				var p0 := a.lerp(b, float(j) / n); var p1 := a.lerp(b, float(j + 1) / n); var m := (p0 + p1) / 2
 				var y := minf(site.height_at(p0.x, p0.y), site.height_at(p1.x, p1.y)) - 0.2
-				var h := float(s.h) * Q; var t := float(s.t) * Q
-				var col: Color = Color(1, 0.85, 0.3, 0.45) if picked else cols[s.mat]
+				var h := float(s.h) * 0.6; var t := float(s.t) * Q   # (heights at human scale: see site_build.HQ)
+				var col: Color = Color(1, 0.85, 0.3, 0.45) if picked else (Color(1, 0.55, 0.1, 0.5) if to_build else cols[s.mat])
 				var along := Vector3(p1.x - p0.x, 0, p1.y - p0.y)
 				if s.mat == "both" and not picked:
 					_box(st, Vector3(m.x, y, m.y), along, t, h * 0.55, cols.stone); _box(st, Vector3(m.x, y + h * 0.55, m.y), along, t, h * 0.45, cols.brick)
