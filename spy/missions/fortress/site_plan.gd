@@ -9,6 +9,7 @@ extends Node3D
 ## trench can be marked along it (cut where things grow, drain the mud, dig the rest).
 
 var site: Node3D
+var notes: Node                 # the site's notes (set before setup)
 var walls: Array = []          # {pts: [Vector2], closed: bool, segs: [settings]}: settings per stretch (pts[k] → pts[k+1])
 var parts: Array = []          # {kind: gate / tower / floodgate, x, z, size, mat, king: bool, key, ko}
 var tool := ""                 # "", wall, gate, tower, floodgate, delete
@@ -300,7 +301,7 @@ func _place(kind: String, at: Vector2) -> void:   # tapped on a wall: it sits in
 func _delete_at(at: Vector2) -> void:   # a part (not the King's gates), a point, or a whole wall
 	var pk := _hit_part(at)
 	if pk >= 0 and parts[pk].king: return   # (tapping the King's gate does nothing: not the gate, not the wall corner on it)
-	if pk >= 0 and parts[pk].has("b") and parts[pk].b.state != "fallen": site.toast("That's being built (or built): it stays."); return
+	if pk >= 0 and parts[pk].has("b") and parts[pk].b.state != "fallen": notes.announce("That's being built (or built): it stays."); return
 	var h := _hit_handle(at)
 	if not h.is_empty():
 		_save_undo(); var w: Dictionary = walls[h.wall]
@@ -574,9 +575,9 @@ func review() -> void:   # the stonemason looks it over; then you can mark the t
 	var who: String = site.S.plan.who; var R: Dictionary = site.S.plan.review
 	var found := problems()
 	var pl := problem_list()
-	if walls.is_empty(): site.toast("Stonemason: draw the walls first (성벽).", true)
-	elif pl.is_empty(): site.toast("Stonemason: no problems. You can mark the trench along it.")
-	else: site.toast("Stonemason: %d problem%s — %s." % [pl.size(), "" if pl.size() == 1 else "s", "; ".join(pl.map(func(p): return p[0]))], true)
+	if walls.is_empty(): notes.announce("Stonemason: draw the walls first (성벽).", true)
+	elif pl.is_empty(): notes.announce("Stonemason: no problems. You can mark the trench along it.")
+	else: notes.announce("Stonemason: %d problem%s — %s." % [pl.size(), "" if pl.size() == 1 else "s", "; ".join(pl.map(func(p): return p[0]))], true)
 	var lines: Array = []
 	for t in found: lines.append({"who": who, "ko": t})
 	if found.is_empty(): lines.append({"who": who, "ko": R.good})
@@ -597,7 +598,7 @@ func mark_trench() -> void:   # along the plan: cut where things grow, drain the
 	site.paint_dirty = true
 	set_on(false)   # (back to the work tools to give the orders)
 	site.box.say([{"who": site.S.plan.who, "ko": site.S.plan.review.marked}], "", site.S.gloss, Callable())
-	site.toast("Trench marked along the plan: cut %d, drain %d, dig %d cells. Now 명령하기 (Order) each job; cut and drain before digging there." % [n.cut, n.drain, n.dig])
+	notes.announce("Trench marked along the plan: cut %d, drain %d, dig %d cells. Now 명령하기 (Order) each job; cut and drain before digging there." % [n.cut, n.drain, n.dig])
 
 
 # ---------------------------------------------------------------- drawing it: a see-through model of the plan, in place

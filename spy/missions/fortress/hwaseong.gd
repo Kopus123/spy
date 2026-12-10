@@ -129,10 +129,7 @@ func _hud() -> void:
 	map_b = _button(cl, "지도\nmap", 16, Vector2(116, 52)); map_b.pressed.connect(_toggle_map)
 	ride_b = _button(cl, "말 타기\nride", 16, Vector2(116, 52)); ride_b.pressed.connect(_ride)
 	log_b = _button(cl, "기록
-log", 16, Vector2(116, 52)); log_b.pressed.connect(_show_log)   # the notes so far (at 20× they go by fast)
-	log_pc = PanelContainer.new(); log_pc.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(18, 12, 18, 12))); log_pc.visible = false; log_pc.z_index = 30; cl.add_child(log_pc)
-	log_l = Label.new(); log_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; log_l.custom_minimum_size.x = 560; log_l.add_theme_font_size_override("font_size", 17); log_l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); log_pc.add_child(log_l)
-	log_pc.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: log_pc.visible = false)
+log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())   # the notes so far (at 20× they go by fast)
 	speed_b = _button(cl, "1×", 22, Vector2(116, 52))   # (while developing: run the site 1×, 10× or 20× as fast)
 	speed_b.pressed.connect(func():
 		Engine.time_scale = {1.0: 10.0, 10.0: 20.0}.get(Engine.time_scale, 1.0); speed_b.text = "%d×" % int(Engine.time_scale))
@@ -141,14 +138,11 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(_show_log)   # the notes so f
 		if reset_b.text == "RESET": reset_b.text = "SURE?\ntap again"; reset_b.add_theme_font_size_override("font_size", 16); get_tree().create_timer(6.0, true, false, true).timeout.connect(func(): if is_instance_valid(reset_b): reset_b.text = "RESET"; reset_b.add_theme_font_size_override("font_size", 20))
 		else: reset_game())
 	var rt := PanelContainer.new(); rt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); rt.position = Vector2(20, 112); rt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(rt)
-	nt = PanelContainer.new(); nt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); nt.position = Vector2(20, 154); nt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(nt)
-	next_l = Label.new(); next_l.add_theme_font_size_override("font_size", 19); next_l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); nt.add_child(next_l)   # what to do next
-	jobs_box = VBoxContainer.new(); jobs_box.position = Vector2(20, 198); jobs_box.add_theme_constant_override("separation", 4); jobs_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(jobs_box)
-	toast_box = VBoxContainer.new(); toast_box.add_theme_constant_override("separation", 6); toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; toast_box.z_index = 20; cl.add_child(toast_box)
+	notes = Notes.new(); notes.name = "Notes"; add_child(notes); notes.setup(cl, _sb)   # the notes, the log, the next-step line, the work list
 	res_l = Label.new(); res_l.add_theme_font_size_override("font_size", 22); res_l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12)); res_l.add_theme_font_override("font", F_SONG); rt.add_child(res_l)
 	_prep_bar(cl)
-	plan = SitePlan.new(); add_child(plan); plan.setup(self, cl, bar)
-	build = SiteBuild.new(); add_child(build); build.setup(self, plan)
+	plan = SitePlan.new(); plan.notes = notes; add_child(plan); plan.setup(self, cl, bar)
+	build = SiteBuild.new(); build.notes = notes; add_child(build); build.setup(self, plan)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
 	box = TalkBox.new(); cl.add_child(box)
@@ -156,34 +150,10 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(_show_log)   # the notes so f
 	get_viewport().size_changed.connect(_layout); _layout()
 
 
-func _show_log(keep := false) -> void:   # 기록: the notes so far, newest first; tap it (or 기록 again) to close
-	if log_pc.visible and not keep: log_pc.visible = false; return
-	var r := get_viewport().get_visible_rect().size
-	var lines: Array = log_lines.map(func(x): return "• " + String(x[0])); lines.reverse()
-	log_l.text = "기록 · notes so far (newest first)
-
-" + ("
-".join(lines) if not lines.is_empty() else "(nothing yet)")
-	log_pc.visible = true; log_pc.reset_size(); log_pc.position = Vector2(r.x - 150 - 600, 14)
-
-
-func _set_next(t: String) -> void:   # the next-step line: wrapped short of the buttons on the right; the work list and notes go under it
-	var r := get_viewport().get_visible_rect().size; var maxw := r.x - 20 - 150 - 32
-	if next_l.text != t:
-		next_l.text = t
-		var w := next_l.get_theme_font("font").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
-		next_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if w > maxw else TextServer.AUTOWRAP_OFF
-		next_l.custom_minimum_size.x = maxw if w > maxw else 0.0
-		nt.reset_size()
-	var below := nt.position.y + nt.size.y + 8
-	jobs_box.position.y = below; toast_box.position.y = below
-
-
 func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
 	fps_l.position = Vector2(r.x - 250, 22)
-	toast_box.position = Vector2(470, 198); toast_box.size.x = r.x - 470 - 150   # (under the next-step line, right of the work list, left of the buttons)
-	toast_w = toast_box.size.x
+	notes.layout(r)
 	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320)
 	bar.position = Vector2(0, r.y - 120); bar.size = Vector2(r.x, 120)
 	var x := maxf(124.0, (r.x - (TOOLS.size() * 124 - 4 + 14 + 150 + 16 + 220)) / 2.0)   # (right of the plan / work switch)
@@ -348,16 +318,16 @@ func _process(dt: float) -> void:
 	for ck in dirty_chunks: _chunk(ck.x, ck.y)
 	dirty_chunks.clear()
 	fps_l.text = "FPS %d" % Engine.get_frames_per_second()
-	_toasts_tick(dt)
+	notes.tick(dt)
 	if flood_batch > 0:
 		flood_note_t -= dt
 		if flood_note_t <= 0 or floods.is_empty():
 			flood_total += flood_batch; flood_batch = 0
-			toast("⚠ Flooded: %d cells dug in mud without draining filled with water and caved in. Drain them (물 빼기), then dig again." % flood_total, true, "flood")
+			notes.announce("⚠ Flooded: %d cells dug in mud without draining filled with water and caved in. Drain them (물 빼기), then dig again." % flood_total, true, "flood")
 	jobs_t -= dt
 	if jobs_t <= 0.0: jobs_t = 0.25; _jobs()
 	next_t -= dt
-	if next_t <= 0.0: next_t = 0.5; _set_next("다음 · next:  " + _next_step())
+	if next_t <= 0.0: next_t = 0.5; notes.set_next("다음 · next:  " + _next_step())
 	save_t += dt
 	if save_t > 5.0:   # every few seconds, if anything changed
 		save_t = 0.0
@@ -472,14 +442,14 @@ func _paint_at(at: Vector2) -> void:   # a round brush, the same size on the scr
 	if mud_marked and not mud_warned:   # the warning: digging in mud floods (you can still do it)
 		mud_warned = true; painting = false
 		box.say([{"who": "십장 · the foreman", "ko": S.mud_warn}], "", S.gloss, Callable())
-		toast("⚠ That's mud: dug without draining it floods and caves in. Drain it first (물 빼기), or dig anyway.", true, "mud")
+		notes.announce("⚠ That's mud: dug without draining it floods and caves in. Drain it first (물 빼기), or dig anyway.", true, "mud")
 	if flood_refused:
-		toast("Flooded pits can't be packed: drain them first (물 빼기).", true, "no_pack_flood")
+		notes.announce("Flooded pits can't be packed: drain them first (물 빼기).", true, "no_pack_flood")
 		if not told.has("no_pack_flood"):
 			told.no_pack_flood = true; painting = false
 			box.say([{"who": "십장 · the foreman", "ko": S.no_pack_flood}], "", S.gloss, Callable())
 	var why: String = {"dig": "need_cut", "pack": "need_dig", "drain": "need_mud"}.get(tool, "need_cut")
-	if refused: toast({"need_cut": "Can't dig there yet: trees or brush in the way. Cut it first (베기).", "need_dig": "Packing (다지기) only works on ground that's been dug: some of that wasn't marked.", "need_mud": "Draining (물 빼기) only works on mud or flooded pits: some of that wasn't marked."}[why], true, why)
+	if refused: notes.announce({"need_cut": "Can't dig there yet: trees or brush in the way. Cut it first (베기).", "need_dig": "Packing (다지기) only works on ground that's been dug: some of that wasn't marked.", "need_mud": "Draining (물 빼기) only works on mud or flooded pits: some of that wasn't marked."}[why], true, why)
 	if refused and not told.has(why):
 		told[why] = true; painting = false
 		box.say([{"who": "십장 · the foreman", "ko": S[why]}], "", S.gloss, Callable())
@@ -526,11 +496,11 @@ func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you 
 	var cost := _cost(kind); var F := "십장 · the foreman"
 	if f != 0:   # -세요 / -십시오 to workers: they don't know what to do with it
 		money -= int(S.confused_cost); lines.append({"who": F, "ko": S.confused})
-		toast("They didn't follow: %s is too polite for workers (use -아라/-어라). −%d냥, nothing done." % [v.forms[f], int(S.confused_cost)], true)
+		notes.announce("They didn't follow: %s is too polite for workers (use -아라/-어라). −%d냥, nothing done." % [v.forms[f], int(S.confused_cost)], true)
 	elif cost > money:
-		lines.append({"who": F, "ko": S.broke}); toast("Not enough money: that costs %s냥, you have %s냥." % [_n(cost), _n(money)], true)
+		lines.append({"who": F, "ko": S.broke}); notes.announce("Not enough money: that costs %s냥, you have %s냥." % [_n(cost), _n(money)], true)
 	elif kind == "drain" and (v.get("right", false)) and earth < painted.values().count("drain") * int(S.earth_per_drain):   # filling takes earth from the mounds
-		lines.append({"who": F, "ko": S.no_earth}); toast("Not enough earth to fill the mud (needs %d 흙, you have %d). Dig somewhere dry first." % [painted.values().count("drain") * int(S.earth_per_drain), earth], true)
+		lines.append({"who": F, "ko": S.no_earth}); notes.announce("Not enough earth to fill the mud (needs %d 흙, you have %d). Dig somewhere dry first." % [painted.values().count("drain") * int(S.earth_per_drain), earth], true)
 	elif v.get("right", false) or v.get("kind", "") == "burn":
 		money -= cost
 		lines.append({"who": F, "ko": S.yes})
@@ -539,15 +509,15 @@ func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you 
 			_new_pile(_pile_spot(ordered.filter(func(i): return pine_at.has(i))))
 		for i in ordered: queued[i] = {"kind": kind, "burn": v.get("kind", "") == "burn"}; painted.erase(i)
 		orders.append({"kind": kind, "total": ordered.size(), "done": 0, "burn": v.get("kind", "") == "burn", "at_done": 0})
-		if v.get("kind", "") == "burn": toast("태우다 = burn: they'll burn it. It gets cleared, but you get no timber. Paid %s냥." % _n(cost), true)
-		else: toast("Ordered: %s, %d cells. Paid %s냥 in wages." % [String(JOB_EN[kind]).split(" · ")[1], ordered.size(), _n(cost)])
+		if v.get("kind", "") == "burn": notes.announce("태우다 = burn: they'll burn it. It gets cleared, but you get no timber. Paid %s냥." % _n(cost), true)
+		else: notes.announce("Ordered: %s, %d cells. Paid %s냥 in wages." % [String(JOB_EN[kind]).split(" · ")[1], ordered.size(), _n(cost)])
 		for w in workers:
 			if w.state == "idle": w.state = "pick"
 		if v.get("kind", "") == "burn": told["burn_pending"] = true
 		mud_warned = false   # (a new dig in mud gets the warning again)
 	else:   # the wrong job, done properly: the wages are gone
 		money -= cost; lines.append({"who": F, "ko": v.says})   # (no "yes sir, right away" first: he's reporting what they did)
-		toast("Wrong word: %s means \"%s\", so that's what they did. −%s냥 wasted%s. Mark it again to have it done right." % [v.stem, v.en, _n(cost), "; the trench is filled back in" if v.get("kind", "") == "fill" else ""], true)
+		notes.announce("Wrong word: %s means \"%s\", so that's what they did. −%s냥 wasted%s. Mark it again to have it done right." % [v.stem, v.en, _n(cost), "; the trench is filled back in" if v.get("kind", "") == "fill" else ""], true)
 		for i in painted.keys():
 			if painted[i] != kind: continue
 			painted.erase(i)
@@ -674,7 +644,7 @@ func _work(w: Dictionary, dt: float) -> void:   # the crew: work the nearest ord
 			if _walk(w, yard.position + Vector3(randf_range(-2, 2), 0, 2.6), dt):
 				_deliver(int(w.logs)); w.logs = 0; n.get_node("jige").visible = false; w.state = "pick"
 				_drop_empty_piles()
-				if piles.is_empty() and not workers.any(func(x): return int(x.get("logs", 0)) > 0): toast("✓ All the logs are in the yard: timber %d." % timber)
+				if piles.is_empty() and not workers.any(func(x): return int(x.get("logs", 0)) > 0): notes.announce("✓ All the logs are in the yard: timber %d." % timber)
 		"team_go":   # to their place round the 달구
 			var t: Dictionary = w.team
 			var k: int = t.members.find(w)
@@ -836,7 +806,7 @@ func _join_team(w: Dictionary, cell: int) -> void:   # packing takes four round 
 		w.state = "home"
 		if not told.has("no_earth") and not box.visible: told.no_earth = true; box.say([{"who": "십장 · the foreman", "ko": S.no_earth}], "", S.gloss, Callable())
 		if not told.has("no_earth_toast"):
-			told.no_earth_toast = true; toast("⚠ Packing stopped: not enough earth on the mounds (each cell needs %d 흙). Dig more trench to get earth." % int(S.earth_per_pack), true)
+			told.no_earth_toast = true; notes.announce("⚠ Packing stopped: not enough earth on the mounds (each cell needs %d 흙). Dig more trench to get earth." % int(S.earth_per_pack), true)
 			get_tree().create_timer(8.0).timeout.connect(func(): told.erase("no_earth_toast"))
 		return
 	for i in cells: queued[i].taken = true
@@ -895,7 +865,7 @@ func _flood(dt: float) -> void:
 			if queued.has(i) and queued[i].kind == "pack": queued.erase(i)
 	if not now.is_empty():
 		if flood_batch == 0: flood_note_t = 1.5
-		if not toasts.any(func(t): return t.size() > 2 and t[2] == "flood"): flood_total = 0   # (a new flood counts from zero)
+		if not notes.is_showing("flood"): flood_total = 0   # (a new flood counts from zero)
 		flood_batch += now.size()
 	if not now.is_empty() and not told.has("flooded_now"):
 		told.flooded_now = true
@@ -923,39 +893,17 @@ func _sink(i: int) -> void:   # a dug cell: its four corners go down (a trench w
 		if v < W * H: hts[v] = minf(hts[v], float(D.heights[v]) / 10.0 - TRENCH)
 
 
-func toast(text: String, warn := false, key := "") -> void:   # a short note at the top: what just happened, in English (even if you skip every Korean line)
-	if key != "" and not log_lines.is_empty() and log_lines.back()[1] == key: log_lines.back()[0] = ("⚠ " if warn else "") + text
-	elif log_lines.is_empty() or log_lines.back()[0] != ("⚠ " if warn else "") + text: log_lines.append([("⚠ " if warn else "") + text, key])   # (not the same note twice in a row)
-	if log_lines.size() > 14: log_lines.pop_front()
-	if log_pc != null and log_pc.visible: _show_log(true)
-	for t in toasts:   # (the same kind of note, or the very same note, still showing: update it rather than stack another)
-		if (key != "" and t.size() > 2 and t[2] == key) or (t[0].get_child(0) as Label).text == text: (t[0].get_child(0) as Label).text = text; t[1] = 5.0; t[0].modulate.a = 1.0; return
-	var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 6, 16, 6))); pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var l := Label.new(); l.text = text; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = toast_w - 32; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 20); l.add_theme_color_override("font_color", Color(0.6, 0.1, 0.06) if warn else Color(0.137, 0.09, 0.063)); pc.add_child(l)
-	toast_box.add_child(pc); toasts.append([pc, 5.0 if warn else 4.0, key])
-	while toasts.size() > 3: toasts[0][0].queue_free(); toasts.pop_front()
-
-
-func _toasts_tick(dt: float) -> void:
-	for t in toasts.duplicate():
-		t[1] -= dt / maxf(Engine.time_scale, 1.0)   # (real seconds, even at 20×)
-		if t[1] < 0.6: t[0].modulate.a = maxf(t[1] / 0.6, 0.0)
-		if t[1] <= 0: t[0].queue_free(); toasts.erase(t)
-
-
 func _order_done(kind: String) -> void:   # one cell of this kind finished: count it on its order
 	for o in orders:
 		if o.kind == kind and int(o.done) < int(o.total):
 			o.done += 1
 			if int(o.done) == int(o.total):
 				o.at_done = Time.get_ticks_msec()
-				toast("✓ Done: %s (%d %s)%s" % [String(JOB_EN[kind]).split(" · ")[1], o.total, "sections" if kind == "build" else ("loads" if kind in ["gate", "tower", "floodgate"] else "cells"), ", no timber (burned)" if o.burn else ""])
+				notes.announce("✓ Done: %s (%d %s)%s" % [String(JOB_EN[kind]).split(" · ")[1], o.total, "sections" if kind == "build" else ("loads" if kind in ["gate", "tower", "floodgate"] else "cells"), ", no timber (burned)" if o.burn else ""])
 			return
 
 
-func _jobs() -> void:   # the work list
-	for c in jobs_box.get_children(): c.queue_free()
+func _jobs() -> void:   # the work list's rows, from the jobs under way (Notes shows them)
 	var now := Time.get_ticks_msec()
 	orders = orders.filter(func(o): return int(o.get("at_done", 0)) == 0 or now - int(o.at_done) < 5000)
 	var rows: Array = []
@@ -982,16 +930,7 @@ func _jobs() -> void:   # the work list
 		var parts: Array = []
 		for k in n: parts.append("%s %d" % [String(JOB_EN[k]).split(" · ")[0], n[k]])
 		rows.append(["칠함 · marked, not ordered yet: " + ", ".join(parts), -1.0, false])
-	for r in rows:
-		var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(14, 3, 14, 5))); pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 2); pc.add_child(v)
-		var l := Label.new(); l.text = r[0]; l.add_theme_font_size_override("font_size", 17); l.add_theme_color_override("font_color", Color(0.6, 0.1, 0.06) if r[2] else Color(0.137, 0.09, 0.063)); v.add_child(l)
-		if r[1] >= 0.0:
-			var bar_ := ProgressBar.new(); bar_.show_percentage = false; bar_.custom_minimum_size = Vector2(360, 8); bar_.value = r[1] * 100.0
-			var bg := StyleBoxFlat.new(); bg.bg_color = Color(0.3, 0.22, 0.14, 0.35); bar_.add_theme_stylebox_override("background", bg)
-			var fg := StyleBoxFlat.new(); fg.bg_color = Color(0.36, 0.55, 0.25) if r[1] >= 1.0 else Color(0.62, 0.42, 0.16); bar_.add_theme_stylebox_override("fill", fg)
-			v.add_child(bar_)
-		jobs_box.add_child(pc)
+	notes.set_rows(rows)
 
 
 func _next_step() -> String:   # what to do now, so there's never a dead end

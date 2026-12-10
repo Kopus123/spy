@@ -10,6 +10,7 @@ extends Node3D
 ## Each piece is paid for when you order it.
 
 var site: Node3D
+var notes: Node                 # the site's notes (set before setup)
 var plan: Node3D
 var selected: Array = []        # [wall index, stretch] picked to build
 var psel: Array = []            # gates picked to build (the plan's part dictionaries)
@@ -77,14 +78,14 @@ func toggle_pick(at: Vector2) -> void:   # tap a gate or a stretch: picked / not
 	var pi: int = plan._hit_part(at)
 	if pi >= 0:
 		var p: Dictionary = plan.parts[pi]
-		if p.has("b") and p.b.state in ["building", "done", "cracked"]: site.toast("That %s is already %s." % [{"gate": "gate", "tower": "watchtower", "floodgate": "floodgate"}[p.kind], "being built" if p.b.state == "building" else "built"]); return
+		if p.has("b") and p.b.state in ["building", "done", "cracked"]: notes.announce("That %s is already %s." % [{"gate": "gate", "tower": "watchtower", "floodgate": "floodgate"}[p.kind], "being built" if p.b.state == "building" else "built"]); return
 		if psel.has(p): psel.erase(p)
 		else: psel.append(p)
 		plan.redraw(); site._cost_text(); return
 	var s: Dictionary = plan._hit_seg(at)
-	if s.is_empty(): site.toast("Tap a stretch of your planned wall (the blue line with stakes) or a gate. Draw the plan first in 설계."); return
+	if s.is_empty(): notes.announce("Tap a stretch of your planned wall (the blue line with stakes) or a gate. Draw the plan first in 설계."); return
 	var seg: Dictionary = plan.walls[s.wall].segs[s.seg]
-	if seg.has("b") and seg.b.state in ["building", "done", "cracked"]: site.toast("That stretch is already %s." % ("being built" if seg.b.state == "building" else "built")); return
+	if seg.has("b") and seg.b.state in ["building", "done", "cracked"]: notes.announce("That stretch is already %s." % ("being built" if seg.b.state == "building" else "built")); return
 	var key := [s.wall, s.seg]
 	if selected.has(key): selected.erase(key)
 	else: selected.append(key)
@@ -186,7 +187,7 @@ func part_cells(p: Dictionary) -> Array:   # the ground under a gate's base or a
 
 
 func order() -> void:   # the order in Korean: the verb, then the ending
-	if not has_picks(): site.toast(B().pick_hint, true); return
+	if not has_picks(): notes.announce(B().pick_hint, true); return
 	var j: Dictionary = site.S.jobs.build
 	var frame := _frame()
 	var verbs: Array = [j.right.duplicate()]; verbs[0].right = true
@@ -224,10 +225,10 @@ func _give(frame: String, v: Dictionary, f: int) -> void:
 	var cost := picked_cost()
 	if f != 0:
 		site.money -= int(site.S.confused_cost); lines.append({"who": F, "ko": site.S.confused})
-		site.toast("They didn't follow: %s is too polite for workers (use -아라/-어라). −%d냥, nothing done." % [v.forms[f], int(site.S.confused_cost)], true)
+		notes.announce("They didn't follow: %s is too polite for workers (use -아라/-어라). −%d냥, nothing done." % [v.forms[f], int(site.S.confused_cost)], true)
 	elif not v.get("right", false):
 		site.money -= cost / 10; lines.append({"who": F, "ko": v.says})
-		site.toast("Wrong word: %s means \"%s\", so that's what they did. −%s냥 in wages wasted." % [v.stem, v.en, site._n(cost / 10)], true)
+		notes.announce("Wrong word: %s means \"%s\", so that's what they did. −%s냥 in wages wasted." % [v.stem, v.en, site._n(cost / 10)], true)
 	else:
 		# what can go up: the ground under it has to be dug; unpacked trench is allowed, with a warning
 		var ok: Array = []; var no_trench := 0; var weak_any := false; var timber := 0; var total := 0; var loose := false
@@ -249,21 +250,21 @@ func _give(frame: String, v: Dictionary, f: int) -> void:
 			ok.append({"part": p, "weak": weak}); timber += part_timber(p); total += part_cost(p)
 		if no_trench > 0:
 			lines.append({"who": F, "ko": B().need_trench})
-			site.toast("%d can't be built yet: the ground under it isn't dug. Mark the trench with 검토 → 이대로 파기, then dig (and pack)." % no_trench, true)
+			notes.announce("%d can't be built yet: the ground under it isn't dug. Mark the trench with 검토 → 이대로 파기, then dig (and pack)." % no_trench, true)
 		var gates := ok.filter(func(o): return o.has("part")).size()
 		if ok.is_empty(): pass
 		elif timber > site.timber:
 			lines.append({"who": F, "ko": B().no_timber_gate if gates > 0 else B().no_timber})
-			site.toast("Not enough timber: %d needed (pavilions, doors, kilns for brick), you have %d. Cut more pines (they go to the yard)." % [timber, site.timber], true)
+			notes.announce("Not enough timber: %d needed (pavilions, doors, kilns for brick), you have %d. Cut more pines (they go to the yard)." % [timber, site.timber], true)
 		elif dam_earth > site.earth:
-			lines.append({"who": F, "ko": B().no_earth_dam}); site.toast("Not enough earth to dam the stream: the floodgate needs %d 흙 for its cofferdam, you have %d. Dig somewhere dry first." % [dam_earth, site.earth], true)
+			lines.append({"who": F, "ko": B().no_earth_dam}); notes.announce("Not enough earth to dam the stream: the floodgate needs %d 흙 for its cofferdam, you have %d. Dig somewhere dry first." % [dam_earth, site.earth], true)
 		elif total > site.money:
-			lines.append({"who": F, "ko": site.S.broke}); site.toast("Not enough money: this costs %s냥, you have %s냥." % [site._n(total), site._n(site.money)], true)
+			lines.append({"who": F, "ko": site.S.broke}); notes.announce("Not enough money: this costs %s냥, you have %s냥." % [site._n(total), site._n(site.money)], true)
 		else:
 			site.money -= total; site.timber -= timber
 			lines.append({"who": F, "ko": site.S.yes}); lines.append({"who": F, "ko": B().gate_carts if ok.any(func(o): return o.has("part") and gate_timber(o.part) > 0) else B().carts})
 			if weak_any: lines.append({"who": F, "ko": B().weak_warn})
-			if across: lines.append({"who": F, "ko": site.S.plan.review.stream}); site.toast("⚠ That wall crosses the stream with no floodgate planned there: the water will back up and wash it out. Place a floodgate (설계 → 수문) where it crosses.", true)
+			if across: lines.append({"who": F, "ko": site.S.plan.review.stream}); notes.announce("⚠ That wall crosses the stream with no floodgate planned there: the water will back up and wash it out. Place a floodgate (설계 → 수문) where it crosses.", true)
 			if dam_earth > 0: lines.append({"who": F, "ko": B().flood_dam})
 			if loose: lines.append({"who": F, "ko": B().gate_loose if ok.any(func(o): return o.has("part") and o.part.kind == "gate" and not plan._on_wall(o.part)) else B().tower_loose})
 			for o in ok:
@@ -276,9 +277,9 @@ func _give(frame: String, v: Dictionary, f: int) -> void:
 			var nf := ok.filter(func(o): return o.has("part") and o.part.kind == "floodgate").size(); nt -= nf
 			if nt > 0: what.append("%d watchtower%s" % [nt, "" if nt == 1 else "s"])
 			if nf > 0: what.append("%d floodgate%s (the crew dams the stream first, with %d 흙)" % [nf, "" if nf == 1 else "s", dam_earth])
-			site.toast("Ordered: building %s. Paid %s냥%s. Ox carts are bringing stone from the quarry%s." % [" and ".join(what), site._n(total), (", %d timber" % timber) if timber > 0 else "", "; timber for the pavilions comes from the yard once the stone is up" if ok.any(func(o): return o.has("part") and gate_timber(o.part) > 0) else ""])
-			if weak_any: site.toast("⚠ Some of the ground under it was never packed (다지기). It will crack there later, and may fall.", true)
-			if loose: site.toast("⚠ Something that isn't on a wall stands on its own: once it's up, it falls.", true)
+			notes.announce("Ordered: building %s. Paid %s냥%s. Ox carts are bringing stone from the quarry%s." % [" and ".join(what), site._n(total), (", %d timber" % timber) if timber > 0 else "", "; timber for the pavilions comes from the yard once the stone is up" if ok.any(func(o): return o.has("part") and gate_timber(o.part) > 0) else ""])
+			if weak_any: notes.announce("⚠ Some of the ground under it was never packed (다지기). It will crack there later, and may fall.", true)
+			if loose: notes.announce("⚠ Something that isn't on a wall stands on its own: once it's up, it falls.", true)
 			selected = selected.filter(func(p): return not ok.any(func(o): return o.get("pick", []) == p))
 			psel = psel.filter(func(p): return not ok.any(func(o): return o.has("part") and is_same(o.part, p)))
 	plan.redraw(); site._cost_text()
@@ -474,7 +475,7 @@ func _placed(job: Dictionary) -> void:   # one more section of wall, its bank be
 	site._order_done("build")
 	if site.earth >= int(B().earth_per_unit): site._take_earth(job.pos, int(B().earth_per_unit))
 	elif not told.has("bank"):
-		told.bank = true; site.toast("⚠ Not enough earth for the bank behind the wall (내탁): it goes up without it. Dig more to get earth.", true)
+		told.bank = true; notes.announce("⚠ Not enough earth for the bank behind the wall (내탁): it goes up without it. Dig more to get earth.", true)
 		get_tree().create_timer(10.0).timeout.connect(func(): told.erase("bank"))
 	if int(b.done) >= int(job.units):
 		b.state = "done"; job.t = 0.0
@@ -495,7 +496,7 @@ func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into th
 		if int(b.dam) < int(job.units): return
 		b.stage = "stone"; job.units = gate_stone(p); job.next = 0; job.reserved = 0; job.due = job.units; b.stone = 0; _show_pile(job)   # dammed: the bed's dry below it; now the stone
 		_send(job, job.units, _quarry(), false)
-		site.toast("✓ The stream is dammed above the floodgate: the bed below is dry to work in. Ox carts bring stone for the piers and arches.")
+		notes.announce("✓ The stream is dammed above the floodgate: the bed below is dry to work in. Ox carts bring stone for the piers and arches.")
 		_foreman("dam_done")
 		return
 	if b.stage == "stone":
@@ -504,7 +505,7 @@ func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into th
 		if gate_timber(p) > 0:   # the stone's up: timber for the pavilion, from the yard
 			b.stage = "wood"; job.units = gate_timber(p); job.next = 0; job.reserved = 0; job.due = job.units; b.stone = 0; _show_pile(job)
 			_send(job, job.units, site.yard.position, true)
-			site.toast({"tower": "✓ The tower's stone body is up. Ox carts bring timber from the yard for the pavilion on top (누각).", "gate": "✓ The gate's stone base and arch are up. Ox carts bring timber from the yard for the gate pavilion (문루).", "floodgate": "✓ The floodgate's piers and arches are up. Ox carts bring timber from the yard for the pavilion on top (누각)."}[p.kind])
+			notes.announce({"tower": "✓ The tower's stone body is up. Ox carts bring timber from the yard for the pavilion on top (누각).", "gate": "✓ The gate's stone base and arch are up. Ox carts bring timber from the yard for the gate pavilion (문루).", "floodgate": "✓ The floodgate's piers and arches are up. Ox carts bring timber from the yard for the pavilion on top (누각)."}[p.kind])
 			_foreman({"tower": "tower_body", "gate": "gate_arch", "floodgate": "flood_arch"}[p.kind])
 			return
 	else:
@@ -519,10 +520,10 @@ func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into th
 		if p.kind == "floodgate" and p.get("top", "arch") == "flat" and not b.has("crack_in"): b.crack_in = 15.0; b.why = "flat"
 	if p.kind == "floodgate":
 		b.dam_gone = true   # (the dam's taken down: the stream runs through the passages again)
-		site.toast("✓ Floodgate built%s. The cofferdam's taken down and the stream runs through its passages." % (" with its pavilion" if gate_timber(p) > 0 else ""))
+		notes.announce("✓ Floodgate built%s. The cofferdam's taken down and the stream runs through its passages." % (" with its pavilion" if gate_timber(p) > 0 else ""))
 		_foreman("flood_done"); plan.redraw(); return
-	if tower: site.toast("✓ Watchtower built%s." % (" with its pavilion on top" if gate_timber(p) > 0 else "") + (" (It isn't on a wall…)" if b.get("loose", false) else ""))
-	else: site.toast("✓ Gate built: the pavilion's up and the doors are hung." + (" (It isn't on a wall…)" if b.get("loose", false) else ""))
+	if tower: notes.announce("✓ Watchtower built%s." % (" with its pavilion on top" if gate_timber(p) > 0 else "") + (" (It isn't on a wall…)" if b.get("loose", false) else ""))
+	else: notes.announce("✓ Gate built: the pavilion's up and the doors are hung." + (" (It isn't on a wall…)" if b.get("loose", false) else ""))
 	_foreman("tower_done" if tower else "gate_done")
 	plan.redraw()
 
@@ -544,23 +545,23 @@ func _settle(b: Dictionary, dt: float, kind: String) -> void:   # kind: "wall", 
 		if b.crack_in <= 0:
 			b.erase("crack_in"); b.state = "cracked"; dirty = true; site.dirty_save = true
 			if b.get("why", "") == "flat":
-				site.toast("⚠ The %s cracked above its openings: flat tops with no arch can't hold the stone over them. Use arches (아치, 홍예)." % ("watchtower's windows" if kind == "tower" else "floodgate"), true)
+				notes.announce("⚠ The %s cracked above its openings: flat tops with no arch can't hold the stone over them. Use arches (아치, 홍예)." % ("watchtower's windows" if kind == "tower" else "floodgate"), true)
 				_foreman(pre + "flat")
 			else:
-				site.toast("⚠ Cracked: a %s built on unpacked trench is sinking. Next time pack (다지기) before building." % name, true)
+				notes.announce("⚠ Cracked: a %s built on unpacked trench is sinking. Next time pack (다지기) before building." % name, true)
 				_foreman(pre + "cracked")
 	if b.has("fall_in"):
 		b.fall_in -= dt
 		if b.fall_in <= 0:
 			b.erase("fall_in"); b.state = "fallen"; dirty = true; site.dirty_save = true
 			if b.get("why", "") == "stream":
-				site.toast("⚠ The stream washed the wall out: it dammed the water with no way through, the water rose behind it and broke it. A wall across the stream needs a floodgate there.", true)
+				notes.announce("⚠ The stream washed the wall out: it dammed the water with no way through, the water rose behind it and broke it. A wall across the stream needs a floodgate there.", true)
 				site.box.say([{"who": "십장 · the foreman", "ko": B().wash}], "", site.S.gloss, Callable())
 			elif kind != "wall" and b.get("loose", false):
-				site.toast("⚠ The %s collapsed: it wasn't joined to a wall, so nothing held it up. The money's gone." % name, true)
+				notes.announce("⚠ The %s collapsed: it wasn't joined to a wall, so nothing held it up. The money's gone." % name, true)
 				site.box.say([{"who": "십장 · the foreman", "ko": B()[pre + "fell_loose"]}], "", site.S.gloss, Callable())
 			else:
-				site.toast("⚠ A %s collapsed: most of the ground under it was never packed. The money's gone; pack the trench and build it again." % name, true)
+				notes.announce("⚠ A %s collapsed: most of the ground under it was never packed. The money's gone; pack the trench and build it again." % name, true)
 				site.box.say([{"who": "십장 · the foreman", "ko": B()[pre + "fallen"]}], "", site.S.gloss, Callable())
 			plan.redraw()
 

@@ -24,6 +24,10 @@ func t_teams() -> Array: return teams   # packing teams
 func t_orders() -> Array: return orders   # the work list's rows
 func t_cut() -> Dictionary: return cut   # cells whose plants are gone
 func t_yard() -> Node3D: return yard
+func t_notes() -> Array: return notes.shown_texts()   # the notes on screen
+func t_note_shown(start: String) -> bool: return t_notes().any(func(t): return String(t).begins_with(start))
+func t_work_rows() -> Array: return notes.row_texts()
+func t_next_text() -> String: return notes.next_text()
 
 # ---------------------------------------------------------------- tester (python tools/spy.py test hwaseong)
 
@@ -173,7 +177,7 @@ func _run_test() -> void:
 	_check(box.visible and box.ko_text.contains("칠한 곳이 없습니다"), "명령하기 with nothing marked: the foreman says so (it doesn't just sit there)")
 	box.skip()
 	_process(0.6)
-	_check(next_l.text.contains("성벽을 그리세요"), "the next-step line: " + next_l.text)
+	_check(t_next_text().contains("성벽을 그리세요"), "the next-step line: " + t_next_text())
 	var camp := Vector3(W * STEP * CAMP.x, 0, H * STEP * CAMP.y)
 	var bc := _find("b", camp); var bi := int(bc.z / STEP) * W + int(bc.x / STEP)
 	await _finger(tool_bs.cut)
@@ -193,9 +197,9 @@ func _run_test() -> void:
 	m0 = t_money(); var cost := _cost("cut")
 	await _finger(order_b); await _finger(box.choice("베다")); await get_tree().process_frame; await _finger(box.choice("베어라"))
 	_check(t_money() == m0 - cost and t_painted().is_empty() and t_queued().size() == n_cut, "베어라: 예, 나리! The wages are paid (%s냥)" % _n(cost))
-	_check(toasts.any(func(t): return (t[0].get_child(0) as Label).text.begins_with("Ordered: cutting")), "a note at the top says it in English: " + (toasts.back()[0].get_child(0) as Label).text)
+	_check(t_note_shown("Ordered: cutting"), "a note at the top says it in English: " + str(t_notes().back()))
 	_jobs(); await get_tree().process_frame
-	_check(t_orders().size() == 1 and jobs_box.get_child_count() >= 1 and (jobs_box.get_child(0).get_child(0).get_child(0) as Label).text.contains("0 / %d" % n_cut), "and the work list shows it: " + (jobs_box.get_child(0).get_child(0).get_child(0) as Label).text)
+	_check(t_orders().size() == 1 and t_work_rows().size() >= 1 and String(t_work_rows()[0]).contains("0 / %d" % n_cut), "and the work list shows it: " + str(t_work_rows().front()))
 	while box.visible: await _finger(box.next_b)
 	_toggle_map(); player.position = bc + Vector3(10, 0, 10); target = player.position; yaw = 0.7; pitch = -0.4; dist = 22.0; _place_camera()
 	for k in 20: _process(1.0 / 30.0)
@@ -206,7 +210,7 @@ func _run_test() -> void:
 		if t_queued().is_empty(): break
 		_process(1.0 / 30.0)
 	_check(t_queued().is_empty() and not has_plants(bi) and kind_of(bi) == "f", "the crew cuts it: the brush is gone, firm ground")
-	_check(int(t_orders()[0].done) == n_cut and toasts.any(func(t): return (t[0].get_child(0) as Label).text.begins_with("✓ Done")), "✓ Done: the list fills up and a note says it's finished")
+	_check(int(t_orders()[0].done) == n_cut and t_note_shown("✓ Done"), "✓ Done: the list fills up and a note says it's finished")
 	_check(box.visible and box.ko_text.contains("베었습니다"), "the foreman: 다 베었습니다")
 	box.skip()
 	await _shot("hwaseong_cleared")
@@ -444,7 +448,7 @@ func _run_test() -> void:
 	_check(not plan.on and bar.visible and t_painted().size() > n_before and fp.keys().all(func(i): return t_painted().has(i) or t_queued().has(i) or kind_of(i) in ["d", "p"]), "이대로 파기: the trench along the walls is marked (%d cells: cut where things grow, drain the mud, dig the rest)" % (t_painted().size() - n_before))
 	_check(t_painted().values().has("cut") and t_painted().values().has("dig"), "…cutting and digging, ready to order")
 	_process(0.6)
-	_check(next_l.text.contains("명령하기"), "next step: " + next_l.text)
+	_check(t_next_text().contains("명령하기"), "next step: " + t_next_text())
 	if box.visible: box.skip()
 	await _shot("hwaseong_plan_marked")
 	_toggle_map(); player.position = G.east + Vector2(14, 14) if false else Vector3(G.east.x + 14, 0, G.east.y + 16); player.position.y = height_at(player.position.x, player.position.z); target = player.position

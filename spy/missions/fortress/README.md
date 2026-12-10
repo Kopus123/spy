@@ -14,7 +14,8 @@ per step (below). Until it's done, this is where things are:
 | File | What's in it |
 |---|---|
 | `site_land.gd` | every site variable (all 120), then the terrain, trees and stream |
-| `hwaseong.gd` | extends site_land: you and the horse, camera and map, input, HUD and work bar, painting, the Korean order flow for clearing, the crew, logs and the yard, earth mounds, packing teams, mud and floods, notes, work list, next-step line, saving |
+| `hwaseong.gd` | extends site_land: you and the horse, camera and map, input, HUD and work bar, painting, the Korean order flow for clearing, the crew, logs and the yard, earth mounds, packing teams, mud and floods, what goes in the work list and the next-step line, saving |
+| `notes.gd` | **Notes** (done): the notes at the top, the 기록 log, the next-step line and the work list. Everyone calls `notes.announce(text, warn, key)`; the site hands it the next-step text and the work list's rows |
 | `hwaseong_test.gd` | extends hwaseong: the end-to-end test (`python tools/spy.py test hwaseong`) |
 | `site_plan.gd` | planning: walls, parts, settings, costs, the stonemason's review, marking the trench |
 | `site_build.gd` | building: picking, its own copy of the order flow, ox carts, the crew's building jobs, cracking and collapse, the meshes for walls, gates, towers, floodgates |
@@ -40,5 +41,5 @@ Each system owns its data; it only asks the layers below it and announces upward
 | owners of state | Ground | heights, cells, trees and brush, the stream |
 | owners of state | Map and player | camera, map view, input, you and the horse |
 
-Order of the steps: test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks,
+Order of the steps (done: test helpers, Notes): test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks,
 Crew, Construction, Planning, Save; then this map is rewritten to match. Each step keeps old saves loading.

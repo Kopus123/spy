@@ -10,6 +10,7 @@ var S: Dictionary = Lines.data("site")          # site prep: the foreman, orders
 const TalkBox = preload("res://gui/talk_box.gd")
 const SitePlan = preload("res://missions/fortress/site_plan.gd")
 const SiteBuild = preload("res://missions/fortress/site_build.gd")
+const Notes = preload("res://missions/fortress/notes.gd")
 var build: Node3D                           # building the walls: stretches, stone carts, the crew
 var plan: Node3D                            # planning the fortress: walls, gates, towers, floodgates
 const GROUND := {"f": ["단단한 땅", "firm ground", 1.0], "m": ["진흙", "mud: soft, it sinks walls", 0.45], "r": ["바위", "rock: the hill", 0.7], "b": ["덤불", "brush: needs clearing", 0.6], "d": ["파낸 땅", "dug: the trench, not packed yet", 0.5], "p": ["다진 땅", "packed: ready for the foundation", 0.8], "x": ["물 찬 구덩이", "flooded: dug in mud that was never drained", 0.4]}
@@ -27,11 +28,7 @@ var tool := ""                             # "", "cut", "dig", "erase"
 var tool_bs := {}
 var order_b: Button
 var cost_l: Label
-var nt: PanelContainer   # (the next-step line's tag)
 var log_b: Button
-var log_pc: PanelContainer
-var log_l: Label
-var log_lines: Array = []   # [text, key]: the last notes, newest last
 var bar: Control
 var res_l: Label
 var money := 0
@@ -71,12 +68,8 @@ var water_dirty := false
 var mud_warned := false                      # packing teams: {cells, members, center, state: forming / ram, t, need, ram}                      # {pos, logs, reserved, node}: logs stacked near the cutting, carried to the yard once it's done
 var logs_shown := 0
 var fps_l: Label
-var next_l: Label
-var jobs_box: VBoxContainer                # the work list: one row per order, with how far along it is
 var orders: Array = []                     # {kind, total, done, burn, at_done}
-var toast_box: VBoxContainer               # short English notes at the top when something happens
-var toasts: Array = []                     # [panel, seconds left]
-var toast_w := 560.0
+var notes: Node                            # the notes at the top, the log, the next-step line, the work list (notes.gd)
 var flood_batch := 0                       # cells flooded in the last moment (one note for them all)
 var flood_note_t := 0.0
 var flood_total := 0
