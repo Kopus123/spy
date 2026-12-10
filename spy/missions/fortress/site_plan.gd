@@ -11,6 +11,7 @@ extends Node3D
 var site: Node3D
 var notes: Node                 # the site's notes (set before setup)
 var treasury: Node              # money (set before setup)
+var stores: Node3D              # timber, earth (set before setup)
 var walls: Array = []          # {pts: [Vector2], closed: bool, segs: [settings]}: settings per stretch (pts[k] → pts[k+1])
 var parts: Array = []          # {kind: gate / tower / floodgate, x, z, size, mat, king: bool, key, ko}
 var tool := ""                 # "", wall, gate, tower, floodgate, delete

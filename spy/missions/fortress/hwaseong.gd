@@ -4,6 +4,8 @@ extends "res://missions/fortress/site_land.gd"
 
 func _ready() -> void:
 	treasury = Treasury.new(); treasury.name = "Treasury"; add_child(treasury)
+	stores = Stores.new(); stores.name = "Stores"; add_child(stores)
+	stores.setup(height_at, func(k: String, c: Color) -> Material: return mats[k] if mats.has(k) else _mat(k, c), _blk, int(S.timber_per_pine))
 	test = "--hwaseongtest" in OS.get_cmdline_user_args() and not reloaded
 	if test or reloaded: save_path = "user://hwaseong_test_save.json"
 	if test and FileAccess.file_exists(save_path): DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))   # (each test starts clean)
@@ -142,8 +144,8 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	notes = Notes.new(); notes.name = "Notes"; add_child(notes); notes.setup(cl, _sb)   # the notes, the log, the next-step line, the work list
 	res_l = Label.new(); res_l.add_theme_font_size_override("font_size", 22); res_l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12)); res_l.add_theme_font_override("font", F_SONG); rt.add_child(res_l)
 	_prep_bar(cl)
-	plan = SitePlan.new(); plan.notes = notes; plan.treasury = treasury; add_child(plan); plan.setup(self, cl, bar)
-	build = SiteBuild.new(); build.notes = notes; build.treasury = treasury; add_child(build); build.setup(self, plan)
+	plan = SitePlan.new(); plan.notes = notes; plan.treasury = treasury; plan.stores = stores; add_child(plan); plan.setup(self, cl, bar)
+	build = SiteBuild.new(); build.notes = notes; build.treasury = treasury; build.stores = stores; add_child(build); build.setup(self, plan)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
 	box = TalkBox.new(); cl.add_child(box)
@@ -313,7 +315,6 @@ func _process(dt: float) -> void:
 	build.tick(dt)
 	_flood(dt)
 	if water_dirty: water_dirty = false; _draw_flood()
-	if mounds_dirty: mounds_dirty = false; _draw_mounds()
 	if dirty_tex: ground_tex.update(ground_img); dirty_tex = false
 	if paint_dirty: paint_dirty = false; _redraw_paint()
 	for ck in dirty_chunks: _chunk(ck.x, ck.y)
@@ -333,10 +334,9 @@ func _process(dt: float) -> void:
 	if save_t > 5.0:   # every few seconds, if anything changed
 		save_t = 0.0
 		if dirty_save: save_game()
-	var waiting := 0
-	for p in piles: waiting += int(p.logs)
+	var waiting := stores.logs_on_piles()
 	for w in workers: waiting += int(w.get("logs", 0))
-	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d · 흙 %d" % [_n(treasury.money()), _n(treasury.rice()), timber, earth] + ("  (+%d to haul)" % (waiting * int(S.timber_per_pine)) if waiting > 0 else "")
+	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d · 흙 %d" % [_n(treasury.money()), _n(treasury.rice()), stores.timber(), stores.earth()] + ("  (+%d to haul)" % (waiting * int(S.timber_per_pine)) if waiting > 0 else "")
 	ground_l.text = "%s · %s" % [GROUND[k][0], GROUND[k][1]]
 
 
@@ -500,14 +500,14 @@ func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you 
 		notes.announce("They didn't follow: %s is too polite for workers (use -아라/-어라). −%d냥, nothing done." % [v.forms[f], int(S.confused_cost)], true)
 	elif not treasury.can_afford(cost):
 		lines.append({"who": F, "ko": S.broke}); notes.announce("Not enough money: that costs %s냥, you have %s냥." % [_n(cost), _n(treasury.money())], true)
-	elif kind == "drain" and (v.get("right", false)) and earth < painted.values().count("drain") * int(S.earth_per_drain):   # filling takes earth from the mounds
-		lines.append({"who": F, "ko": S.no_earth}); notes.announce("Not enough earth to fill the mud (needs %d 흙, you have %d). Dig somewhere dry first." % [painted.values().count("drain") * int(S.earth_per_drain), earth], true)
+	elif kind == "drain" and (v.get("right", false)) and stores.earth() < painted.values().count("drain") * int(S.earth_per_drain):   # filling takes earth from the mounds
+		lines.append({"who": F, "ko": S.no_earth}); notes.announce("Not enough earth to fill the mud (needs %d 흙, you have %d). Dig somewhere dry first." % [painted.values().count("drain") * int(S.earth_per_drain), stores.earth()], true)
 	elif v.get("right", false) or v.get("kind", "") == "burn":
 		treasury.pay(cost)
 		lines.append({"who": F, "ko": S.yes})
 		var ordered: Array = painted.keys().filter(func(i): return painted[i] == kind)
 		if kind == "cut" and v.get("kind", "") != "burn" and ordered.any(func(i): return pine_at.has(i)):
-			_new_pile(_pile_spot(ordered.filter(func(i): return pine_at.has(i))))
+			stores.new_pile(_pile_spot(ordered.filter(func(i): return pine_at.has(i))))
 		for i in ordered: queued[i] = {"kind": kind, "burn": v.get("kind", "") == "burn"}; painted.erase(i)
 		orders.append({"kind": kind, "total": ordered.size(), "done": 0, "burn": v.get("kind", "") == "burn", "at_done": 0})
 		if v.get("kind", "") == "burn": notes.announce("태우다 = burn: they'll burn it. It gets cleared, but you get no timber. Paid %s냥." % _n(cost), true)
@@ -522,8 +522,8 @@ func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you 
 		for i in painted.keys():
 			if painted[i] != kind: continue
 			painted.erase(i)
-			if v.get("kind", "") == "fill" and earth >= int(S.earth_per_dig):   # 메우다: the trench filled back in with its own earth
-				_take_earth(Vector3((i % W) * STEP, 0, (i / W) * STEP), int(S.earth_per_dig)); _unsink(i); _recolor(i); dirty_tex = true
+			if v.get("kind", "") == "fill" and stores.earth() >= int(S.earth_per_dig):   # 메우다: the trench filled back in with its own earth
+				stores.take_earth(Vector3((i % W) * STEP, 0, (i / W) * STEP), int(S.earth_per_dig)); _unsink(i); _recolor(i); dirty_tex = true
 	_redraw_paint()
 	box.say(lines, "", S.gloss, Callable())
 
@@ -565,13 +565,7 @@ func _crew() -> void:   # eight workers and their foreman at the camp, east of t
 					if r + dr < 0 or c + dc < 0 or r + dr >= H or c + dc >= W or D.ground[r + dr][c + dc] != "f": ok = false
 			var p := Vector3(c * STEP, 0, r * STEP)
 			if ok and p.distance_to(spot) < bd: bd = p.distance_to(spot); best = p
-	yard = Node3D.new(); yard.position = best; yard.position.y = height_at(best.x, best.z); add_child(yard)
-	var wood := _mat("yard_post", Color(0.4, 0.27, 0.16))
-	for sx in [-1, 1]:
-		for sz in [-1, 1]: _blk(yard, Vector3(0.12, 1.2, 0.12), Vector3(sx * 3.2, 0.6, sz * 2.2), wood)   # four posts and a rope: the yard
-	for k in 2:
-		_blk(yard, Vector3(6.4, 0.04, 0.04), Vector3(0, 1.0, (k * 2 - 1) * 2.2), _mat("rope", Color(0.85, 0.75, 0.5)))
-		_blk(yard, Vector3(0.04, 0.04, 4.4), Vector3((k * 2 - 1) * 3.2, 1.0, 0), mats.rope)
+	stores.place_yard(Vector3(best.x, height_at(best.x, best.z), best.z))   # four posts and a rope: the timber yard
 	foreman = _person(Color(0.4, 0.33, 0.24), "wood"); foreman.position = camp + Vector3(-2, 0, -2); foreman.position.y = height_at(foreman.position.x, foreman.position.z); add_child(foreman)
 	for k in 8:
 		var n := _person(Color(0.8, 0.76, 0.66), "rag"); var at := camp + Vector3((k % 4) * 1.4, 0, (k / 4) * 1.4)
@@ -594,11 +588,11 @@ func _work(w: Dictionary, dt: float) -> void:   # the crew: work the nearest ord
 	match w.state:
 		"pick":
 			if queued.is_empty():   # nothing left to cut or dig: carry what's piled up to the yard, build the walls, then home
-				var p := _pile_to_fetch(n.position)
+				var p := stores.pile_to_fetch(n.position)
 				if p.is_empty():
 					if build.assign(w): return
 					w.state = "home"; return
-				var take := mini(3, int(p.logs) - int(p.reserved)); p.reserved += take; w.fetch = take; w.pile = p; w.state = "fetch"; return
+				var take := mini(3, int(p.logs) - int(p.reserved)); stores.reserve_from(p, take); w.fetch = take; w.pile = p; w.state = "fetch"; return
 			var best := -1; var bd := INF
 			for i in queued:
 				if queued[i].get("taken", false): continue
@@ -632,20 +626,20 @@ func _work(w: Dictionary, dt: float) -> void:   # the crew: work the nearest ord
 					_apply(i)
 				w.cells = []; w.state = "pick"
 				if logs > 0:   # the trunks go on the 지게, a short walk down to this job's pile
-					w.logs = logs; n.get_node("jige").visible = true; w.pile = _nearest_pile(n.position); w.state = "stack"
+					w.logs = logs; n.get_node("jige").visible = true; w.pile = stores.nearest_pile(n.position); w.state = "stack"
 		"stack":
 			var p: Dictionary = w.pile
 			if _walk(w, p.pos + Vector3(randf_range(-1, 1), 0, 1.6), dt):
-				p.logs += int(w.logs); w.logs = 0; n.get_node("jige").visible = false; _show_pile(p); dirty_save = true; w.state = "pick"
+				stores.stack_on(p, int(w.logs)); w.logs = 0; n.get_node("jige").visible = false; dirty_save = true; w.state = "pick"
 		"fetch":   # to a pile, load up
 			var p: Dictionary = w.pile
 			if _walk(w, p.pos + Vector3(randf_range(-1, 1), 0, 1.6), dt):
-				p.logs -= int(w.fetch); p.reserved -= int(w.fetch); w.logs = w.fetch; w.fetch = 0; n.get_node("jige").visible = true; _show_pile(p); w.state = "haul"
+				stores.take_from(p, int(w.fetch)); w.logs = w.fetch; w.fetch = 0; n.get_node("jige").visible = true; w.state = "haul"
 		"haul":   # loaded: to the yard
-			if _walk(w, yard.position + Vector3(randf_range(-2, 2), 0, 2.6), dt):
-				_deliver(int(w.logs)); w.logs = 0; n.get_node("jige").visible = false; w.state = "pick"
+			if _walk(w, stores.yard_pos() + Vector3(randf_range(-2, 2), 0, 2.6), dt):
+				stores.deliver(int(w.logs)); dirty_save = true; w.logs = 0; n.get_node("jige").visible = false; w.state = "pick"
 				_drop_empty_piles()
-				if piles.is_empty() and not workers.any(func(x): return int(x.get("logs", 0)) > 0): notes.announce("✓ All the logs are in the yard: timber %d." % timber)
+				if stores.piles.is_empty() and not workers.any(func(x): return int(x.get("logs", 0)) > 0): notes.announce("✓ All the logs are in the yard: timber %d." % stores.timber())
 		"team_go":   # to their place round the 달구
 			var t: Dictionary = w.team
 			var k: int = t.members.find(w)
@@ -653,7 +647,7 @@ func _work(w: Dictionary, dt: float) -> void:   # the crew: work the nearest ord
 			if _walk(w, spot, dt): w.state = "team"; n.look_at(Vector3(t.center.x, n.position.y, t.center.z), Vector3.UP); n.rotate_y(PI)
 		"team": pass   # (the team does the work together: _teams)
 		"home":
-			if queued.keys().any(func(i): return not queued[i].get("taken", false)) or not _pile_to_fetch(n.position).is_empty() or teams.any(func(t): return t.state == "forming" and t.members.size() < _team_size()) or (queued.is_empty() and build.has_work()):
+			if queued.keys().any(func(i): return not queued[i].get("taken", false)) or not stores.pile_to_fetch(n.position).is_empty() or teams.any(func(t): return t.state == "forming" and t.members.size() < _team_size()) or (queued.is_empty() and build.has_work()):
 				w.state = "pick"; return
 			if _walk(w, w.home, dt): w.state = "idle"
 
@@ -661,10 +655,10 @@ func _work(w: Dictionary, dt: float) -> void:   # the crew: work the nearest ord
 func _pile_spot(cells: Array) -> Vector3:   # where this job's logs get stacked: from the ordered tree nearest the yard, walk towards the yard until off the rock and clear of the work (the foot of the hill)
 	var best: int = cells[0]; var bd := INF
 	for i in cells:
-		var d := Vector2((i % W) * STEP, (i / W) * STEP).distance_to(Vector2(yard.position.x, yard.position.z))
+		var d := Vector2((i % W) * STEP, (i / W) * STEP).distance_to(Vector2(stores.yard_pos().x, stores.yard_pos().z))
 		if d < bd: bd = d; best = i
 	var p := Vector3((best % W) * STEP + 1, 0, (best / W) * STEP + 1)
-	var dir := (yard.position - p); dir.y = 0; dir = dir.normalized()
+	var dir := (stores.yard_pos() - p); dir.y = 0; dir = dir.normalized()
 	var at := p
 	for k in 40:   # up to 80 m
 		at = p + dir * (k * 2.0)
@@ -675,46 +669,10 @@ func _pile_spot(cells: Array) -> Vector3:   # where this job's logs get stacked:
 	return at
 
 
-func _nearest_pile(at: Vector3) -> Dictionary:
-	var best: Dictionary = {}; var bd := INF
-	for p in piles:
-		var d: float = at.distance_to(p.pos)
-		if d < bd: bd = d; best = p
-	return best
-
-
-func _pile_to_fetch(at: Vector3) -> Dictionary:   # the nearest pile with logs nobody's come for yet
-	var best: Dictionary = {}; var bd := INF
-	for p in piles:
-		if int(p.logs) - int(p.reserved) <= 0: continue
-		var d: float = at.distance_to(p.pos)
-		if d < bd: bd = d; best = p
-	return best
-
-
-func _new_pile(at: Vector3) -> Dictionary:
-	for p in piles:   # (a job right next to an old pile adds to it)
-		if p.pos.distance_to(at) < 12.0: return p
-	var node := Node3D.new(); node.position = at; add_child(node)
-	var p := {"pos": at, "logs": 0, "reserved": 0, "node": node}
-	piles.append(p); return p
-
-
-func _show_pile(p: Dictionary) -> void:   # a log for each load, in a little stack
-	var node: Node3D = p.node
-	for c in node.get_children(): c.queue_free()
-	var logm: Material = mats.log
-	for k in mini(int(p.logs), 40):
-		var lg := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.14; cy.bottom_radius = 0.14; cy.height = 2.2; cy.radial_segments = 6
-		lg.mesh = cy; lg.material_override = logm; lg.rotation.z = PI / 2
-		var layer := k / 5
-		lg.position = Vector3(0, 0.14 + layer * 0.26, -0.6 + (k % 5) * 0.3 + (layer % 2) * 0.15); node.add_child(lg)
-
-
 func _drop_empty_piles() -> void:
-	for p in piles.duplicate():
+	for p in stores.piles.duplicate():
 		if int(p.logs) <= 0 and int(p.reserved) <= 0 and not workers.any(func(w): return w.get("pile", {}) == p and w.state in ["stack", "fetch"]):
-			p.node.queue_free(); piles.erase(p)
+			stores.remove_pile(p)
 
 
 # ---------------------------------------------------------------- earth: dug out onto a mound beside the trench, rammed back in by teams of four with a 달구
@@ -739,44 +697,15 @@ func _bank_near(i: int) -> int:   # the nearest cell beside the trench that's fr
 func _throw_earth(i: int) -> void:   # the cell's earth goes up on the bank beside the trench (the nearest free ground), not carried anywhere
 	_clear_mounds_in(i)
 	var best := _bank_near(i)
-	var at := Vector3((best % W) * STEP + STEP / 2, 0, (best / W) * STEP + STEP / 2)
-	earth += int(S.earth_per_dig); mounds_dirty = true
-	for m in mounds:   # (onto a mound already there, if close)
-		if Vector2(m.x, m.z).distance_to(Vector2(at.x, at.z)) < 1.5: m.amt += int(S.earth_per_dig); return
-	mounds.append({"x": at.x, "z": at.z, "amt": int(S.earth_per_dig)})
+	stores.add_earth(Vector3((best % W) * STEP + STEP / 2, 0, (best / W) * STEP + STEP / 2), int(S.earth_per_dig))
 
 
 func _clear_mounds_in(i: int) -> void:   # a mound sitting where new trench goes is shovelled over to the nearest free bank
 	var cx := (i % W) * STEP + STEP / 2; var cz := (i / W) * STEP + STEP / 2
-	var moved := false
-	for m in mounds:
-		if absf(m.x - cx) < STEP / 2 + 0.01 and absf(m.z - cz) < STEP / 2 + 0.01:
-			var j := _bank_near(i)
-			if j == i: continue
-			m.x = (j % W) * STEP + STEP / 2; m.z = (j / W) * STEP + STEP / 2; moved = true
-	if moved: mounds_dirty = true
-
-
-func _take_earth(at: Vector3, n: int) -> void:   # from the nearest mounds
-	earth -= n; mounds_dirty = true
-	while n > 0 and not mounds.is_empty():
-		var best: Dictionary = mounds[0]; var bd := INF
-		for m in mounds:
-			var d := Vector2(m.x, m.z).distance_to(Vector2(at.x, at.z))
-			if d < bd: bd = d; best = m
-		var t := mini(n, int(best.amt)); best.amt -= t; n -= t
-		if best.amt <= 0: mounds.erase(best)
-
-
-func _draw_mounds() -> void:   # low brown heaps, bigger the more earth in them
-	if mound_mm == null:
-		var sp := SphereMesh.new(); sp.radius = 1.0; sp.height = 1.0; sp.radial_segments = 8; sp.rings = 3; sp.is_hemisphere = true
-		mound_mm = MultiMesh.new(); mound_mm.transform_format = MultiMesh.TRANSFORM_3D; mound_mm.mesh = sp
-		var mi := MultiMeshInstance3D.new(); mi.multimesh = mound_mm; mi.material_override = _mat("spoil", Color(0.45, 0.33, 0.2)); add_child(mi)
-	mound_mm.instance_count = mounds.size()
-	for k in mounds.size():
-		var m: Dictionary = mounds[k]; var s := clampf(0.5 + float(m.amt) * 0.09, 0.5, 1.6)
-		mound_mm.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3(s * 1.15, s * 0.7, s * 1.15)), Vector3(m.x, height_at(m.x, m.z) - 0.05, m.z)))
+	for m in stores.mounds_in(Vector2(cx, cz), STEP / 2):
+		var j := _bank_near(i)
+		if j == i: continue
+		stores.move_mound(m, Vector2((j % W) * STEP + STEP / 2, (j / W) * STEP + STEP / 2))
 
 
 func _unsink(i: int) -> void:   # filled back in: back to how it was (a corner stays down if the cell beside it is still dug)
@@ -803,7 +732,7 @@ func _join_team(w: Dictionary, cell: int) -> void:   # packing takes four round 
 			var i := cell + dr * W + dc
 			if queued.has(i) and not queued[i].get("taken", false) and queued[i].kind == "pack" and absi((i % W) - (cell % W)) <= 1: cells.append(i)
 	var need := cells.size() * int(S.earth_per_pack)
-	if earth - earth_reserved < need:   # not enough earth on the mounds: they stop, the foreman says so
+	if stores.free_earth() < need:   # not enough earth on the mounds: they stop, the foreman says so
 		w.state = "home"
 		if not told.has("no_earth") and not box.visible: told.no_earth = true; box.say([{"who": "십장 · the foreman", "ko": S.no_earth}], "", S.gloss, Callable())
 		if not told.has("no_earth_toast"):
@@ -811,7 +740,7 @@ func _join_team(w: Dictionary, cell: int) -> void:   # packing takes four round 
 			get_tree().create_timer(8.0).timeout.connect(func(): told.erase("no_earth_toast"))
 		return
 	for i in cells: queued[i].taken = true
-	earth_reserved += need
+	stores.reserve_earth(need)
 	var c := Vector3.ZERO
 	for i in cells: c += Vector3((i % W) * STEP + STEP / 2, 0, (i / W) * STEP + STEP / 2)
 	c /= cells.size(); c.y = height_at(c.x, c.z)
@@ -845,7 +774,7 @@ func _teams(dt: float) -> void:   # each team: all four in place, then the 달�
 			for m in t.members: m.node.position.y = height_at(m.node.position.x, m.node.position.z) + lift * 0.12
 			if t.t <= 0:
 				t.ram.queue_free()
-				earth_reserved -= int(t.need); _take_earth(t.center, int(t.need))
+				stores.release_earth(int(t.need)); stores.take_earth(t.center, int(t.need))
 				for i in t.cells: _apply(i)
 				for m in t.members: m.state = "pick"; _hands(m, true); m.erase("team")
 				teams.erase(t)
@@ -909,8 +838,7 @@ func _jobs() -> void:   # the work list's rows, from the jobs under way (Notes s
 	orders = orders.filter(func(o): return int(o.get("at_done", 0)) == 0 or now - int(o.at_done) < 5000)
 	var rows: Array = []
 	for o in orders: rows.append([("✓ " if int(o.done) >= int(o.total) else "") + "%s  %d / %d" % ["태우기 · burning brush & trees (no timber)" if o.get("burn", false) else JOB_EN[o.kind], o.done, o.total], float(o.done) / maxf(float(o.total), 1.0), false])
-	var waiting := 0
-	for p in piles: waiting += int(p.logs)
+	var waiting := stores.logs_on_piles()
 	for w in workers: waiting += int(w.get("logs", 0))
 	if waiting > 0: rows.append(["목재 운반 · logs waiting to be hauled to the yard: %d" % (waiting * int(S.timber_per_pine)), -1.0, false])
 	var at_piles := 0; var on_carts := 0
@@ -937,7 +865,7 @@ func _jobs() -> void:   # the work list's rows, from the jobs under way (Notes s
 func _next_step() -> String:   # what to do now, so there's never a dead end
 	if plan.walls.is_empty(): return "지도 → 설계 → 성벽: 성벽을 그리세요 · draw the walls on the map (Plan)"
 	if not painted.is_empty(): return "지도 → 명령하기: 칠한 일을 시키세요 · give the marked jobs (Order)"
-	if not queued.is_empty() or not teams.is_empty() or not piles.is_empty(): return "일꾼들이 일하는 중 · the crew is working"
+	if not queued.is_empty() or not teams.is_empty() or not stores.piles.is_empty(): return "일꾼들이 일하는 중 · the crew is working"
 	var fp: Dictionary = plan.footprint()
 	if fp.keys().any(func(i): return not kind_of(i) in ["d", "p", "x"]): return "설계 → 검토 → 이대로 파기: 석수에게 보이세요 · show the stonemason the plan (Review), then mark the trench"
 	if fp.keys().any(func(i): return kind_of(i) == "x"): return "물 빼기: 물 찬 곳을 빼세요 · drain the flooded pits"
@@ -952,28 +880,13 @@ func _next_step() -> String:   # what to do now, so there's never a dead end
 	return "성이 다 섰습니다 · the walls, gates, towers and floodgates are all up"
 
 
-func _deliver(n: int) -> void:   # logs into the yard: timber you can use, stacked where you can see it
-	timber += n * int(S.timber_per_pine); dirty_save = true
-	_stack_logs()
-
-
-func _stack_logs() -> void:   # a log in the yard for every 2 timber, in rows of six, piled up
-	var logm: Material = mats.log
-	while logs_shown < mini(timber / 2, 120):
-		var k := logs_shown; var lg := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.16; cy.bottom_radius = 0.16; cy.height = 2.6; cy.radial_segments = 6
-		lg.mesh = cy; lg.material_override = logm; lg.rotation.z = PI / 2
-		var layer: int = (k / 6) % 5 + (k / 60) * 5
-		lg.position = Vector3(-1.6 + ((k / 30) % 2) * 3.2, 0.16 + layer * 0.3, -1.6 + (k % 6) * 0.34 + (layer % 2) * 0.17)
-		yard.add_child(lg); logs_shown += 1
-
-
 func _apply(i: int) -> void:   # one cell done
 	var j: Dictionary = queued[i]; queued.erase(i)
 	_order_done(j.kind)
 	if j.kind == "drain":   # the water dug out to the stream, the cell filled with earth and trodden firm
 		if kind_of(i) == "x": _unsink(i); water_dirty = true
 		changed[i] = "f"; floods.erase(i); dirty_save = true
-		if earth >= int(S.earth_per_drain): _take_earth(Vector3((i % W) * STEP, 0, (i / W) * STEP), int(S.earth_per_drain))
+		if stores.earth() >= int(S.earth_per_drain): stores.take_earth(Vector3((i % W) * STEP, 0, (i / W) * STEP), int(S.earth_per_drain))
 		_recolor(i); dirty_tex = true
 		if queued.is_empty() and not box.visible: box.say([{"who": "십장 · the foreman", "ko": S.done_drain}], "", S.gloss, Callable())
 		return
@@ -1035,22 +948,21 @@ func save_game() -> void:
 	for i in changed: ch[str(i)] = changed[i]
 	var pt := {}
 	for i in painted: pt[str(i)] = painted[i]
-	var carrying := 0   # (logs on someone's back go back on the pile they were nearest)
-	var ps: Array = []
-	for p in piles: ps.append({"x": p.pos.x, "z": p.pos.z, "logs": int(p.logs)})
+	var carrying := 0   # (logs on someone's back go back on the first pile, or into the timber)
+	var st: Dictionary = stores.to_save(); var ps: Array = st.piles
 	for w in workers:
 		if int(w.get("logs", 0)) > 0:
 			if ps.is_empty(): carrying += int(w.logs)
 			else: ps[0].logs += int(w.logs)
-	var d := {"money": treasury.money(), "rice": treasury.rice(), "timber": timber + carrying * int(S.timber_per_pine), "changed": ch, "cut": cut.keys(), "queued": q, "painted": pt,
-		"piles": ps, "plan": plan.to_save(), "floods": floods.keys().map(func(i): return [i, floods[i]]), "earth": earth, "mounds": mounds, "told": told.keys().filter(func(k): return k != "burn_pending"), "player": [player.position.x, player.position.z], "horse": [horse.position.x, horse.position.z], "riding": riding}
+	var d := {"money": treasury.money(), "rice": treasury.rice(), "timber": int(st.timber) + carrying * int(S.timber_per_pine), "changed": ch, "cut": cut.keys(), "queued": q, "painted": pt,
+		"piles": ps, "plan": plan.to_save(), "floods": floods.keys().map(func(i): return [i, floods[i]]), "earth": st.earth, "mounds": st.mounds, "told": told.keys().filter(func(k): return k != "burn_pending"), "player": [player.position.x, player.position.z], "horse": [horse.position.x, horse.position.z], "riding": riding}
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(d))
 
 
 func _restore(sv: Dictionary) -> void:   # after the land and plants are built: take away what was cut, put back the money, the jobs, where you were
 	if sv.is_empty(): return
-	treasury.from_save(sv); timber = int(sv.get("timber", 0))
+	treasury.from_save(sv); stores.from_save(sv)
 	var gone := Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0))
 	for k in sv.get("cut", []):
 		var i := int(k); cut[i] = true
@@ -1064,18 +976,13 @@ func _restore(sv: Dictionary) -> void:   # after the land and plants are built: 
 		var p := Vector3(sv.player[0], 0, sv.player[1]); p.y = height_at(p.x, p.z); player.position = p; target = p
 		var h := Vector3(sv.horse[0], 0, sv.horse[1]); h.y = height_at(h.x, h.z); horse.position = h
 		if sv.get("riding", false): _mount()
-	earth = int(sv.get("earth", 0))
 	plan.from_save(sv.get("plan", {}))
 	build.restore()
 	for f in sv.get("floods", []): floods[int(f[0])] = float(f[1])
 	water_dirty = true
-	for m in sv.get("mounds", []): mounds.append({"x": float(m.x), "z": float(m.z), "amt": int(m.amt)})
-	mounds_dirty = true
-	for pd in sv.get("piles", []):
-		var p := _new_pile(Vector3(pd.x, height_at(pd.x, pd.z), pd.z)); p.logs += int(pd.logs); _show_pile(p)
-	_stack_logs(); _redraw_paint()
+	_redraw_paint()
 	for w in workers:
-		if not queued.is_empty() or not piles.is_empty(): w.state = "pick"
+		if not queued.is_empty() or not stores.piles.is_empty(): w.state = "pick"
 
 
 func _notification(what: int) -> void:   # leaving: to the menu, the app sent to the background, or closed

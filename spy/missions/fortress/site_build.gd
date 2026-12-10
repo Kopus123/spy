@@ -12,6 +12,7 @@ extends Node3D
 var site: Node3D
 var notes: Node                 # the site's notes (set before setup)
 var treasury: Node              # money (set before setup)
+var stores: Node3D              # timber, earth, the yard (set before setup)
 var plan: Node3D
 var selected: Array = []        # [wall index, stretch] picked to build
 var psel: Array = []            # gates picked to build (the plan's part dictionaries)
@@ -254,15 +255,15 @@ func _give(frame: String, v: Dictionary, f: int) -> void:
 			notes.announce("%d can't be built yet: the ground under it isn't dug. Mark the trench with 검토 → 이대로 파기, then dig (and pack)." % no_trench, true)
 		var gates := ok.filter(func(o): return o.has("part")).size()
 		if ok.is_empty(): pass
-		elif timber > site.timber:
+		elif timber > stores.timber():
 			lines.append({"who": F, "ko": B().no_timber_gate if gates > 0 else B().no_timber})
-			notes.announce("Not enough timber: %d needed (pavilions, doors, kilns for brick), you have %d. Cut more pines (they go to the yard)." % [timber, site.timber], true)
-		elif dam_earth > site.earth:
+			notes.announce("Not enough timber: %d needed (pavilions, doors, kilns for brick), you have %d. Cut more pines (they go to the yard)." % [timber, stores.timber()], true)
+		elif dam_earth > stores.earth():
 			lines.append({"who": F, "ko": B().no_earth_dam}); notes.announce("Not enough earth to dam the stream: the floodgate needs %d 흙 for its cofferdam, you have %d. Dig somewhere dry first." % [dam_earth, site.earth], true)
 		elif not treasury.can_afford(total):
 			lines.append({"who": F, "ko": site.S.broke}); notes.announce("Not enough money: this costs %s냥, you have %s냥." % [site._n(total), site._n(treasury.money())], true)
 		else:
-			treasury.pay(total); site.timber -= timber
+			treasury.pay(total); stores.take_timber(timber)
 			lines.append({"who": F, "ko": site.S.yes}); lines.append({"who": F, "ko": B().gate_carts if ok.any(func(o): return o.has("part") and gate_timber(o.part) > 0) else B().carts})
 			if weak_any: lines.append({"who": F, "ko": B().weak_warn})
 			if across: lines.append({"who": F, "ko": site.S.plan.review.stream}); notes.announce("⚠ That wall crosses the stream with no floodgate planned there: the water will back up and wash it out. Place a floodgate (설계 → 수문) where it crosses.", true)
@@ -474,7 +475,7 @@ func _placed(job: Dictionary) -> void:   # one more section of wall, its bank be
 	var b: Dictionary = job.wall.segs[job.seg].b
 	b.done += 1; dirty = true; site.dirty_save = true
 	site._order_done("build")
-	if site.earth >= int(B().earth_per_unit): site._take_earth(job.pos, int(B().earth_per_unit))
+	if stores.earth() >= int(B().earth_per_unit): stores.take_earth(job.pos, int(B().earth_per_unit))
 	elif not told.has("bank"):
 		told.bank = true; notes.announce("⚠ Not enough earth for the bank behind the wall (내탁): it goes up without it. Dig more to get earth.", true)
 		get_tree().create_timer(10.0).timeout.connect(func(): told.erase("bank"))
@@ -493,7 +494,7 @@ func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into th
 	dirty = true; site.dirty_save = true
 	site._order_done(p.kind)
 	if b.stage == "dam":   # one more basket of earth on the cofferdam
-		b.dam += 1; site._take_earth(job.pos, int(B().dam_earth))
+		b.dam += 1; stores.take_earth(job.pos, int(B().dam_earth))
 		if int(b.dam) < int(job.units): return
 		b.stage = "stone"; job.units = gate_stone(p); job.next = 0; job.reserved = 0; job.due = job.units; b.stone = 0; _show_pile(job)   # dammed: the bed's dry below it; now the stone
 		_send(job, job.units, _quarry(), false)
@@ -505,7 +506,7 @@ func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into th
 		if int(b.done) < int(job.units): return
 		if gate_timber(p) > 0:   # the stone's up: timber for the pavilion, from the yard
 			b.stage = "wood"; job.units = gate_timber(p); job.next = 0; job.reserved = 0; job.due = job.units; b.stone = 0; _show_pile(job)
-			_send(job, job.units, site.yard.position, true)
+			_send(job, job.units, stores.yard_pos(), true)
 			notes.announce({"tower": "✓ The tower's stone body is up. Ox carts bring timber from the yard for the pavilion on top (누각).", "gate": "✓ The gate's stone base and arch are up. Ox carts bring timber from the yard for the gate pavilion (문루).", "floodgate": "✓ The floodgate's piers and arches are up. Ox carts bring timber from the yard for the pavilion on top (누각)."}[p.kind])
 			_foreman({"tower": "tower_body", "gate": "gate_arch", "floodgate": "flood_arch"}[p.kind])
 			return
@@ -884,5 +885,5 @@ func restore() -> void:
 		var job := {"part": p, "units": units, "reserved": 0, "next": done, "due": 0, "t": 0.0}
 		job.pos = _gate_pile(p); job.pile = Node3D.new(); job.pile.position = job.pos; add_child(job.pile); jobs.append(job); _show_pile(job)
 		var still := units - done - int(b.stone)
-		if still > 0: job.due = still; _send(job, still, site.yard.position if wood else _quarry(), wood)
+		if still > 0: job.due = still; _send(job, still, stores.yard_pos() if wood else _quarry(), wood)
 	dirty = true

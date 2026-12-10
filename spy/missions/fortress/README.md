@@ -14,7 +14,8 @@ per step (below). Until it's done, this is where things are:
 | File | What's in it |
 |---|---|
 | `site_land.gd` | every site variable (all 120), then the terrain, trees and stream |
-| `hwaseong.gd` | extends site_land: you and the horse, camera and map, input, HUD and work bar, painting, the Korean order flow for clearing, the crew, logs and the yard, earth mounds, packing teams, mud and floods, what goes in the work list and the next-step line, saving |
+| `hwaseong.gd` | extends site_land: you and the horse, camera and map, input, HUD and work bar, painting, the Korean order flow for clearing, the crew (and where its logs and earth go), packing teams, mud and floods, what goes in the work list and the next-step line, saving |
+| `stores.gd` | **Stores** (done): timber and the yard, the log piles at the cuttings, earth and its mounds. Others ask it to add, take, reserve and find; where things go is decided by whoever asks. Known bug, left for a separate fix: the yard's logs never go down when timber is spent |
 | `treasury.gd` | **Treasury** (done): money and rice. The only thing that changes them: others ask `can_afford(cost)` and `pay(cost)` |
 | `notes.gd` | **Notes** (done): the notes at the top, the 기록 log, the next-step line and the work list. Everyone calls `notes.announce(text, warn, key)`; the site hands it the next-step text and the work list's rows |
 | `hwaseong_test.gd` | extends hwaseong: the end-to-end test (`python tools/spy.py test hwaseong`) |
@@ -42,5 +43,5 @@ Each system owns its data; it only asks the layers below it and announces upward
 | owners of state | Ground | heights, cells, trees and brush, the stream |
 | owners of state | Map and player | camera, map view, input, you and the horse |
 
-Order of the steps (done: test helpers, Notes, Treasury): test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks,
+Order of the steps (done: test helpers, Notes, Treasury, Stores): test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks,
 Crew, Construction, Planning, Save; then this map is rewritten to match. Each step keeps old saves loading.

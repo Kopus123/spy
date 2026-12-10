@@ -7,15 +7,16 @@ extends "res://missions/fortress/hwaseong.gd"
 ## refactor in missions/fortress/README.md), only its helpers here change, not every test line.
 func t_money() -> int: return treasury.money()
 func t_set_money(v: int) -> void: treasury.set_amounts(v, treasury.rice())
-func t_timber() -> int: return timber
-func t_set_timber(v: int) -> void: timber = v
-func t_earth() -> int: return earth
-func t_set_earth(v: int) -> void: earth = v
+func t_timber() -> int: return stores.timber()
+func t_set_timber(v: int) -> void: stores.set_timber(v)
+func t_earth() -> int: return stores.earth()
+func t_add_earth(at: Vector3, n: int) -> void: stores.add_earth(at, n)   # (a mound of n, here)
 func t_rice() -> int: return treasury.rice()
 func t_painted() -> Dictionary: return painted   # cell → job marked on the map, not yet ordered
 func t_queued() -> Dictionary: return queued   # cell → job ordered, waiting for a worker
-func t_piles() -> Array: return piles   # log piles by the cutting
-func t_mounds() -> Array: return mounds   # earth mounds
+func t_piles() -> Array: return stores.piles   # log piles by the cutting
+func t_mounds() -> Array: return stores.mounds   # earth mounds
+func t_logs_in_yard() -> int: return stores.logs_shown
 func t_told() -> Dictionary: return told   # what the foreman has already said
 func t_changed() -> Dictionary: return changed   # cell → its ground now
 func t_workers() -> Array: return workers
@@ -23,7 +24,7 @@ func t_floods() -> Dictionary: return floods
 func t_teams() -> Array: return teams   # packing teams
 func t_orders() -> Array: return orders   # the work list's rows
 func t_cut() -> Dictionary: return cut   # cells whose plants are gone
-func t_yard() -> Node3D: return yard
+func t_yard() -> Node3D: return stores.yard
 func t_notes() -> Array: return notes.shown_texts()   # the notes on screen
 func t_note_shown(start: String) -> bool: return t_notes().any(func(t): return String(t).begins_with(start))
 func t_work_rows() -> Array: return notes.row_texts()
@@ -364,7 +365,7 @@ func _run_test() -> void:
 			_toggle_map(); await get_tree().process_frame; await _shot("hwaseong_haul"); _toggle_map()
 	_check(saw_jige and most > 0 and not hauled_during, "logs go on 지게 to the pile while they chop (%d at most); nobody crosses the map until the cutting's done" % most)
 	t_told().erase("_shot")
-	_check(logs_shown > 0 and t_piles().is_empty(), "then they carry the pile to the timber yard (%d logs there)" % logs_shown)
+	_check(t_logs_in_yard() > 0 and t_piles().is_empty(), "then they carry the pile to the timber yard (%d logs there)" % t_logs_in_yard())
 	_check(pines > 0 and t_timber() == pines * int(S.timber_per_pine) and not pine_at.has(pi), "the pines come down: %d timber" % t_timber())
 	await _finger(speed_b)
 	_check(Engine.time_scale == 10.0 and speed_b.text == "10×", "the speed button: 10×")
@@ -374,7 +375,7 @@ func _run_test() -> void:
 	save_game()
 	var copy: Node3D = load("res://missions/fortress/hwaseong.tscn").instantiate(); copy.reloaded = true; get_tree().root.add_child(copy)
 	await get_tree().process_frame
-	_check(copy.timber == t_timber() and copy.treasury.money() == t_money() and copy.kind_of(bi) == kind_of(bi) and copy.earth == t_earth() and copy.mounds.size() == t_mounds().size() and copy.cut.size() == t_cut().size() and not copy.pine_at.has(pi) and copy.logs_shown == logs_shown,
+	_check(copy.stores.timber() == t_timber() and copy.treasury.money() == t_money() and copy.kind_of(bi) == kind_of(bi) and copy.stores.earth() == t_earth() and copy.stores.mounds.size() == t_mounds().size() and copy.cut.size() == t_cut().size() and not copy.pine_at.has(pi) and copy.stores.logs_shown == t_logs_in_yard(),
 		"saved: come back and the money, timber, earth mounds, cut trees, packed trench and log pile are as you left them (%d cells cut)" % t_cut().size())
 	_check(absf(copy.hts[bi] - hts[bi]) < 0.01 and copy.player.position.distance_to(player.position) < 0.5, "and the trench is still dug, you're where you were")
 	copy.queue_free(); await get_tree().process_frame
@@ -628,7 +629,7 @@ func _run_test() -> void:
 	for c in plan.panel_box.get_children(): c.free()
 	_check(ftexts.contains("물길 · water passages") and ftexts.contains("홍예") and ftexts.contains("쇠창살") and ftexts.contains("누각"), "a floodgate's settings: how many passages, arched or flat, iron grates, a pavilion")
 	_check(plan.problems().has(S.plan.review.no_grates) and plan.problems().has(S.plan.review.flood_flat) and not plan.problems().has(S.plan.review.stream), "no grates and flat tops: the stonemason warns about both (and the crossings are covered)")
-	t_mounds().append({"x": f1.x + 12.0, "z": f1.z + 12.0, "amt": 80}); t_set_earth(t_earth() + (80)); mounds_dirty = true
+	t_add_earth(Vector3(f1.x + 12.0, 0, f1.z + 12.0), 80)
 	t_set_money(2000000); t_set_timber(200); var fe0 := t_earth()
 	if tool != "build": await _finger(tool_bs.build)
 	await _tap_world(Vector2(f1.x, f1.z)); await _tap_world(Vector2(f2.x, f2.z))

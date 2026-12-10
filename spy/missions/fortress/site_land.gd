@@ -12,6 +12,7 @@ const SitePlan = preload("res://missions/fortress/site_plan.gd")
 const SiteBuild = preload("res://missions/fortress/site_build.gd")
 const Notes = preload("res://missions/fortress/notes.gd")
 const Treasury = preload("res://missions/fortress/treasury.gd")
+const Stores = preload("res://missions/fortress/stores.gd")
 var build: Node3D                           # building the walls: stretches, stone carts, the crew
 var plan: Node3D                            # planning the fortress: walls, gates, towers, floodgates
 const GROUND := {"f": ["단단한 땅", "firm ground", 1.0], "m": ["진흙", "mud: soft, it sinks walls", 0.45], "r": ["바위", "rock: the hill", 0.7], "b": ["덤불", "brush: needs clearing", 0.6], "d": ["파낸 땅", "dug: the trench, not packed yet", 0.5], "p": ["다진 땅", "packed: ready for the foundation", 0.8], "x": ["물 찬 구덩이", "flooded: dug in mud that was never drained", 0.4]}
@@ -32,8 +33,8 @@ var cost_l: Label
 var log_b: Button
 var bar: Control
 var res_l: Label
-var treasury: Node                         # money and rice (treasury.gd)
-var timber := 0
+var treasury: Treasury                     # money and rice (treasury.gd)
+var stores: Stores                         # timber and the yard, log piles, earth and its mounds (stores.gd)
 var told := {}
 var workers: Array = []                    # {node, state: idle / go / work / home, cells, at, t}
 var foreman: Node3D
@@ -53,23 +54,15 @@ var dirty_save := false
 var reset_b: Button
 var speed_b: Button
 var save_t := 0.0
-var yard: Node3D                           # the timber yard: logs stack up here as they're carried in
-var piles: Array = []
-var earth := 0                             # 흙: dug out, waiting on the mounds to be rammed back in
-var earth_reserved := 0                    # (promised to teams already packing)
-var mounds: Array = []                     # {x, z, amt}
-var mound_mm: MultiMesh
-var mounds_dirty := false
 var teams: Array = []
 const TOOLS := ["cut", "dig", "pack", "drain", "build", "erase"]
 var floods := {}                           # dug-in-mud cell → seconds until the water's in
 var flood_mm: MultiMesh
 var water_dirty := false
 var mud_warned := false                      # packing teams: {cells, members, center, state: forming / ram, t, need, ram}                      # {pos, logs, reserved, node}: logs stacked near the cutting, carried to the yard once it's done
-var logs_shown := 0
 var fps_l: Label
 var orders: Array = []                     # {kind, total, done, burn, at_done}
-var notes: Node                            # the notes at the top, the log, the next-step line, the work list (notes.gd)
+var notes: Notes                           # the notes at the top, the log, the next-step line, the work list (notes.gd)
 var flood_batch := 0                       # cells flooded in the last moment (one note for them all)
 var flood_note_t := 0.0
 var flood_total := 0
