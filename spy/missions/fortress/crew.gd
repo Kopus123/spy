@@ -1,0 +1,192 @@
+extends Node3D
+## Crew: the eight workers and their foreman at the camp east of the stream (faceless: a rag over the face, a wooden mask).
+## It owns the workers: their figures and tools, walking, carrying logs from the piles to the yard, going home. What a free
+## worker does next is the site's call (find_work); the jobs hand work out through these functions: a patch to clear or dig
+## (send_to_patch), a place in a packing team (send_to_team, lift, in_place, release), or a building job, which drives the
+## worker itself until it hands them back (hand_over, walk, release).
+
+signal changed                             # logs stacked or delivered: something to save
+
+const CAMP := Vector2(0.62, 0.52)          # the work camp, as a fraction of the site (east of the stream)
+const Ground = preload("res://missions/fortress/ground.gd")
+const Stores = preload("res://missions/fortress/stores.gd")
+const Notes = preload("res://missions/fortress/notes.gd")
+var ground: Ground
+var stores: Stores
+var notes: Notes                            # (set once the screen is up)
+var mat: Callable                          # (key, colour, roughness) → a material
+var blk: Callable                          # (parent, size, at, material) → a box
+var ball: Callable                         # (parent, radius, at, material) → a sphere
+var find_work: Callable                    # (worker): the site gives a free worker something to do, or sends them home
+var work_waiting: Callable                 # () → true if a job wants hands (the ones at home come back)
+var workers: Array = []                    # {node, state, t, home; on a patch: cells, job, on_done; in a team: team; hauling: logs, fetch, pile; building: drive}
+var foreman: Node3D
+
+
+func setup(land: Ground, store: Stores, material: Callable, box: Callable, sphere: Callable) -> void:   # eight workers and their foreman at the camp; the timber yard beside it
+	ground = land; stores = store; mat = material; blk = box; ball = sphere
+	var W := ground.W; var H := ground.H; var STEP := ground.STEP
+	var camp := Vector3(W * STEP * CAMP.x, 0, H * STEP * CAMP.y)
+	var spot := camp + Vector3(16, 0, 4); var best := spot; var bd := INF   # the nearest firm, flat ground east of the camp (not the mud by the stream)
+	for r in range(int(spot.z / STEP) - 12, int(spot.z / STEP) + 12):
+		for c in range(int(spot.x / STEP) - 12, int(spot.x / STEP) + 12):
+			var ok := true
+			for dr in range(-3, 4):
+				for dc in range(-4, 5):
+					if r + dr < 0 or c + dc < 0 or r + dr >= H or c + dc >= W or ground.D.ground[r + dr][c + dc] != "f": ok = false
+			var p := Vector3(c * STEP, 0, r * STEP)
+			if ok and p.distance_to(spot) < bd: bd = p.distance_to(spot); best = p
+	stores.place_yard(Vector3(best.x, ground.height_at(best.x, best.z), best.z))   # four posts and a rope: the timber yard
+	foreman = _person(Color(0.4, 0.33, 0.24), "wood"); foreman.position = camp + Vector3(-2, 0, -2); foreman.position.y = ground.height_at(foreman.position.x, foreman.position.z); add_child(foreman)
+	for k in 8:
+		var n := _person(Color(0.8, 0.76, 0.66), "rag"); var at := camp + Vector3((k % 4) * 1.4, 0, (k / 4) * 1.4)
+		n.position = Vector3(at.x, ground.height_at(at.x, at.z), at.z); add_child(n)
+		workers.append({"node": n, "state": "idle", "cells": [], "t": 0.0, "home": n.position})
+
+
+func _person(robe: Color, mask: String) -> Node3D:   # a worker (a rag over the face) or the foreman (a carved wooden mask): no faces
+	var p := Node3D.new()
+	var b := MeshInstance3D.new(); var cap := CapsuleMesh.new(); cap.radius = 0.36; cap.height = 1.45; b.mesh = cap; b.material_override = mat.call("r%s" % robe.to_html(), robe); b.position = Vector3(0, 0.72, 0); p.add_child(b)
+	ball.call(p, 0.23, Vector3(0, 1.66, 0), mat.call("skin", Color(0.86, 0.68, 0.52)))
+	var band := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.5, 0.08, 0.5); band.mesh = bm; band.material_override = mat.call("band", Color(0.86, 0.82, 0.72)); band.position = Vector3(0, 1.86, 0); p.add_child(band)
+	var face := MeshInstance3D.new(); var fm := BoxMesh.new(); fm.size = Vector3(0.48, 0.5, 0.05); face.mesh = fm; face.position = Vector3(0, 1.62, 0.24); p.add_child(face)
+	face.material_override = mat.call("rag", Color(0.74, 0.68, 0.56)) if mask == "rag" else mat.call("mask_wood", Color(0.55, 0.37, 0.2))
+	if mask != "rag": return p
+	var hand := Node3D.new(); hand.position = Vector3(0.36, 1.05, 0.12); hand.name = "tool"; p.add_child(hand)   # swings from the shoulder
+	var wood: Material = mat.call("handle", Color(0.5, 0.36, 0.2)); var iron: Material = mat.call("iron", Color(0.3, 0.3, 0.32), 0.5)
+	var axe := Node3D.new(); axe.name = "axe"; hand.add_child(axe)   # 도끼: a long handle, an iron head
+	(blk.call(axe, Vector3(0.06, 0.95, 0.06), Vector3(0, 0.1, 0.2), wood) as Node3D).rotation.x = 1.0
+	blk.call(axe, Vector3(0.05, 0.16, 0.24), Vector3(0, 0.38, 0.58), iron)
+	var spade := Node3D.new(); spade.name = "spade"; spade.visible = false; hand.add_child(spade)   # 삽: a handle and a flat iron blade
+	(blk.call(spade, Vector3(0.06, 1.0, 0.06), Vector3(0, -0.1, 0.25), wood) as Node3D).rotation.x = 0.7
+	(blk.call(spade, Vector3(0.24, 0.3, 0.03), Vector3(0, -0.45, 0.55), iron) as Node3D).rotation.x = 0.7
+	var jige := Node3D.new(); jige.name = "jige"; jige.visible = false; jige.position = Vector3(0, 0.95, -0.36); p.add_child(jige)   # 지게: the A-frame carrier on the back
+	for sx in [-1, 1]: (blk.call(jige, Vector3(0.06, 1.4, 0.06), Vector3(sx * 0.2, 0, 0), wood) as Node3D).rotation.z = -sx * 0.1
+	for y in [-0.3, 0.2]: blk.call(jige, Vector3(0.42, 0.05, 0.05), Vector3(0, y, 0), wood)
+	var logm: Material = mat.call("log", Color(0.52, 0.36, 0.22))
+	for k in 3:
+		var lg := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.1; cy.bottom_radius = 0.1; cy.height = 1.4; cy.radial_segments = 6; lg.mesh = cy
+		lg.material_override = logm; lg.rotation.z = PI / 2; lg.position = Vector3(0, 0.05 + k * 0.17, -0.14 - (k % 2) * 0.1); jige.add_child(lg)
+	return p
+
+
+# ---------------------------------------------------------------- what the jobs ask of it
+
+func size() -> int:
+	return workers.size()
+
+
+func wake() -> void:   # new work: the idle and the ones walking home come and look
+	for w in workers:
+		if w.state in ["idle", "home"]: w.state = "pick"
+
+
+func go_home(w: Dictionary) -> void:
+	w.state = "home"
+
+
+func send_to_patch(w: Dictionary, cells: Array, job: String, on_done: Callable) -> void:   # clear or dig these cells; on_done(cells) → the logs they got
+	w.cells = cells; w.job = job; w.on_done = on_done; w.state = "go"
+
+
+func send_to_team(w: Dictionary, team: Dictionary) -> void:   # to their place round the 달구 (team: {center, members})
+	w.team = team; w.state = "team_go"; _hands(w, false)
+
+
+func in_place(w: Dictionary) -> bool:   # at their place round the 달구
+	return w.state == "team"
+
+
+func lift(w: Dictionary, up: float) -> void:   # (on their toes with the 달구)
+	var n: Node3D = w.node; n.position.y = ground.height_at(n.position.x, n.position.z) + up
+
+
+func hand_over(w: Dictionary, drive: Callable) -> void:   # a job that moves the worker itself: drive(w, dt) each frame until release
+	w.drive = drive; (w.node as Node3D).get_node("tool").visible = false
+
+
+func release(w: Dictionary) -> void:   # done with them: back to looking for work, tool in hand
+	w.erase("team"); w.erase("drive"); _hands(w, true); w.state = "pick"
+
+
+func walk(w: Dictionary, goal: Vector3, dt: float) -> bool:   # a step towards goal; true once there
+	var n: Node3D = w.node
+	var to := goal - n.position; to.y = 0
+	if to.length() < 0.5: return true
+	n.position += to.normalized() * minf(to.length(), 12.0 * dt); n.rotation.y = atan2(to.x, to.z)
+	n.position.y = ground.height_at(n.position.x, n.position.z) + absf(sin(Time.get_ticks_msec() * 0.012 + n.get_instance_id())) * 0.06
+	return false
+
+
+func logs_carried() -> int:   # logs on someone's back right now
+	var n := 0
+	for w in workers: n += int(w.get("logs", 0))
+	return n
+
+
+func fetch_logs(w: Dictionary) -> bool:   # a pile waiting to go to the yard: load up from it
+	var p := stores.pile_to_fetch((w.node as Node3D).position)
+	if p.is_empty(): return false
+	var take := mini(3, int(p.logs) - int(p.reserved)); stores.reserve_from(p, take); w.fetch = take; w.pile = p; w.state = "fetch"
+	return true
+
+
+func _hands(w: Dictionary, show: bool) -> void:   # (round the 달구 they hold its ropes, not a tool)
+	var tl: Node3D = w.node.get_node("tool"); tl.visible = show
+
+
+# ---------------------------------------------------------------- each worker, each frame
+
+func tick(dt: float) -> void:   # (the site calls it each frame, so the tester's fast-forward runs it too)
+	for w in workers: _work(w, dt)
+
+
+func _work(w: Dictionary, dt: float) -> void:   # the job at hand; logs go on the pile at the foot of the work, and to the yard once the cutting's done
+	var n: Node3D = w.node
+	if w.has("drive"): w.drive.call(w, dt); return   # (a building job: carrying stone)
+	match w.state:
+		"pick": find_work.call(w)
+		"go":
+			var STEP := ground.STEP; var c: int = w.cells[0]
+			if walk(w, Vector3((c % ground.W) * STEP + STEP / 2, 0, (c / ground.W) * STEP + STEP / 2), dt):
+				var cut_job: bool = w.job == "cut"
+				w.state = "work"; w.t = 0.9 if cut_job else 1.3
+				n.get_node("tool/axe").visible = cut_job; n.get_node("tool/spade").visible = not cut_job
+		"work":
+			w.t -= dt
+			var tl: Node3D = n.get_node("tool"); tl.rotation.x = sin(w.t * 14.0) * 0.8   # chopping / digging
+			if w.t <= 0:
+				tl.rotation.x = 0
+				var logs: int = w.on_done.call(w.cells)
+				w.cells = []; w.state = "pick"
+				if logs > 0:   # the trunks go on the 지게, a short walk down to this job's pile
+					w.logs = logs; n.get_node("jige").visible = true; w.pile = stores.nearest_pile(n.position); w.state = "stack"
+		"stack":
+			var p: Dictionary = w.pile
+			if walk(w, p.pos + Vector3(randf_range(-1, 1), 0, 1.6), dt):
+				stores.stack_on(p, int(w.logs)); w.logs = 0; n.get_node("jige").visible = false; changed.emit(); w.state = "pick"
+		"fetch":   # to a pile, load up
+			var p: Dictionary = w.pile
+			if walk(w, p.pos + Vector3(randf_range(-1, 1), 0, 1.6), dt):
+				stores.take_from(p, int(w.fetch)); w.logs = w.fetch; w.fetch = 0; n.get_node("jige").visible = true; w.state = "haul"
+		"haul":   # loaded: to the yard
+			if walk(w, stores.yard_pos() + Vector3(randf_range(-2, 2), 0, 2.6), dt):
+				stores.deliver(int(w.logs)); changed.emit(); w.logs = 0; n.get_node("jige").visible = false; w.state = "pick"
+				_drop_empty_piles()
+				if stores.piles.is_empty() and logs_carried() == 0: notes.announce("✓ All the logs are in the yard: timber %d." % stores.timber())
+		"team_go":   # to their place round the 달구
+			var t: Dictionary = w.team
+			var k: int = t.members.find(w)
+			var spot: Vector3 = t.center + Vector3(cos(k * TAU / 4) * 1.0, 0, sin(k * TAU / 4) * 1.0)
+			if walk(w, spot, dt): w.state = "team"; n.look_at(Vector3(t.center.x, n.position.y, t.center.z), Vector3.UP); n.rotate_y(PI)
+		"team": pass   # (the team does the work together: Groundworks runs it)
+		"home":
+			if work_waiting.call() or not stores.pile_to_fetch(n.position).is_empty():
+				w.state = "pick"; return
+			if walk(w, w.home, dt): w.state = "idle"
+
+
+func _drop_empty_piles() -> void:
+	for p in stores.piles.duplicate():
+		if int(p.logs) <= 0 and int(p.reserved) <= 0 and not workers.any(func(w): return w.get("pile", {}) == p and w.state in ["stack", "fetch"]):
+			stores.remove_pile(p)

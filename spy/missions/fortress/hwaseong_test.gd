@@ -20,7 +20,7 @@ func t_logs_in_yard() -> int: return stores.logs_shown
 func t_told() -> Dictionary: return told   # what the foreman has already said
 func t_changed() -> Dictionary: return ground.changed   # cell → its ground now
 func t_set_cell(i: int, k: String) -> void: ground.set_cell(i, k)   # ("" = back to the land as it was)
-func t_workers() -> Array: return workers
+func t_workers() -> Array: return crew.workers
 func t_floods() -> Dictionary: return groundworks.floods
 func t_teams() -> Array: return groundworks.teams   # packing teams
 func t_orders() -> Array: return orders   # the work list's rows
@@ -171,7 +171,7 @@ func _run_test() -> void:
 	_check(not view.riding and view.rider.position.y == 0.0 and view.player.position.distance_to(view.horse.position) > 0.8 and ride_b.text.begins_with("말 타기"), "내리기: you get off beside him; he stays")
 	# site prep: paint on the map, order the crew in Korean
 	t_told().erase("intro")   # (the earlier map looks skipped his hello)
-	_check(t_workers().size() == 8 and foreman != null and t_money() == S.money and res_l.text.contains("870,000"), "the crew waits at the camp; 870,000냥, 1,500 sacks of rice, no timber")
+	_check(t_workers().size() == 8 and crew.foreman != null and t_money() == S.money and res_l.text.contains("870,000"), "the crew waits at the camp; 870,000냥, 1,500 sacks of rice, no timber")
 	await _finger(map_b)
 	_check(view.map_view and bar.visible and box.visible and box.ko_text.begins_with("나리"), "지도: the foreman says paint where to clear; the cut / dig / erase bar")
 	while box.next_b.is_visible_in_tree(): await _finger(box.next_b)
@@ -180,7 +180,7 @@ func _run_test() -> void:
 	box.skip()
 	_process(0.6)
 	_check(t_next_text().contains("성벽을 그리세요"), "the next-step line: " + t_next_text())
-	var camp := Vector3(W * STEP * CAMP.x, 0, H * STEP * CAMP.y)
+	var camp := Vector3(W * STEP * Crew.CAMP.x, 0, H * STEP * Crew.CAMP.y)
 	var bc := _find("b", camp); var bi := int(bc.z / STEP) * W + int(bc.x / STEP)
 	await _finger(tool_bs.cut)
 	for o in [Vector3(0, 0, 0), Vector3(3, 0, 0), Vector3(0, 0, 3), Vector3(3, 0, 3)]: groundworks.paint_at(view.cam.unproject_position(bc + o), tool)

@@ -16,6 +16,7 @@ const Ground = preload("res://missions/fortress/ground.gd")
 const MapPlayer = preload("res://missions/fortress/map_player.gd")
 const OrderTalk = preload("res://missions/fortress/order_talk.gd")
 const Groundworks = preload("res://missions/fortress/groundworks.gd")
+const Crew = preload("res://missions/fortress/crew.gd")
 var build: Node3D                           # building the walls: stretches, stone carts, the crew
 var plan: Node3D                            # planning the fortress: walls, gates, towers, floodgates
 var tool := ""                             # "", "cut", "dig", "erase"
@@ -33,10 +34,8 @@ var H := 0
 var STEP := 2.0
 var stores: Stores                         # timber and the yard, log piles, earth and its mounds (stores.gd)
 var told := {}
-var workers: Array = []                    # {node, state: idle / go / work / home, cells, at, t}
-var foreman: Node3D
+var crew: Crew                             # the workers and the foreman (crew.gd)
 var box: TalkBox
-const CAMP := Vector2(0.62, 0.52)          # the work camp, as a fraction of the site (east of the stream)
 var painting := false
 var sun: DirectionalLight3D
 var save_path := "user://hwaseong_save.json"
@@ -79,13 +78,16 @@ func _ready() -> void:
 	stores.setup(ground.height_at, func(k: String, c: Color) -> Material: return mats[k] if mats.has(k) else _mat(k, c), _blk, int(S.timber_per_pine))
 	view = MapPlayer.new(); view.name = "View"; add_child(view)
 	view.setup(ground, ($Env as WorldEnvironment).environment, _mat, _blk, _ball)
+	crew = Crew.new(); crew.name = "Crew"; add_child(crew); crew.setup(ground, stores, _mat, _blk, _ball)
 	_hud()
 	view.map_toggled.connect(_on_map_toggled); view.zoomed.connect(func(): if view.map_view: plan._draw_handles())
 	view.ride_changed.connect(func(t: String): ride_b.text = t)
 	view.taps_walk = func() -> bool: return not (view.map_view and plan.on)   # (planning: a tap picks things, it doesn't take you anywhere)
 	if test: print("  load: data %d ms, land %d ms, plants %d ms, all %d ms" % [t1 - t0, t2 - t1, t3 - t2, Time.get_ticks_msec() - t0])
 	treasury.set_amounts(int(S.money), int(S.rice))   # (the King's budget; a save replaces it below)
-	_crew()
+	crew.notes = notes; crew.find_work = _find_work
+	crew.work_waiting = func() -> bool: return groundworks.wants_hands() or (not groundworks.busy() and build.has_work())
+	crew.changed.connect(func(): dirty_save = true)
 	_restore(sv)
 	view.place_camera()
 	if test: call("_run_test")   # (the tests live in hwaseong_test.gd)
@@ -169,17 +171,15 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	box = TalkBox.new()
 	order_talk = OrderTalk.new(); order_talk.name = "OrderTalk"; add_child(order_talk); order_talk.setup(box, S, treasury, notes)
 	order_talk.given.connect(func(): dirty_save = true)
-	groundworks = Groundworks.new(); groundworks.name = "Groundworks"; add_child(groundworks)
+	groundworks = Groundworks.new(); groundworks.name = "Groundworks"; groundworks.crew = crew; add_child(groundworks)
 	groundworks.setup(ground, stores, treasury, notes, order_talk, view, box, S, told, _mat)
 	groundworks.changed.connect(func(): dirty_save = true)
 	groundworks.marks_changed.connect(_cost_text)
 	groundworks.ordered.connect(func(kind: String, n: int, burn: bool): orders.append({"kind": kind, "total": n, "done": 0, "burn": burn, "at_done": 0}))
 	groundworks.cell_done.connect(_order_done)
-	groundworks.work_ordered.connect(func():
-		for w in workers:
-			if w.state == "idle": w.state = "pick")
+	groundworks.work_ordered.connect(crew.wake)
 	plan = SitePlan.new(); plan.notes = notes; plan.treasury = treasury; plan.stores = stores; plan.ground = ground; plan.view = view; plan.groundworks = groundworks; add_child(plan); plan.setup(self, cl, bar)
-	build = SiteBuild.new(); build.notes = notes; build.treasury = treasury; build.stores = stores; build.ground = ground; add_child(build); build.setup(self, plan)
+	build = SiteBuild.new(); build.notes = notes; build.treasury = treasury; build.stores = stores; build.ground = ground; build.crew = crew; add_child(build); build.setup(self, plan)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
 	cl.add_child(box); build.order_talk = order_talk   # (the box goes on top of everything)
@@ -227,7 +227,7 @@ func _unhandled_input(e: InputEvent) -> void:   # a touch: the plan's tools firs
 func _process(dt: float) -> void:
 	view.tick(dt)
 	var k := ground.kind_at(view.player.position.x, view.player.position.z)
-	for w in workers: _work(w, dt)
+	crew.tick(dt)
 	groundworks.tick(dt)
 	build.tick(dt)
 	fps_l.text = "FPS %d" % Engine.get_frames_per_second()
@@ -240,8 +240,7 @@ func _process(dt: float) -> void:
 	if save_t > 5.0:   # every few seconds, if anything changed
 		save_t = 0.0
 		if dirty_save: save_game()
-	var waiting := stores.logs_on_piles()
-	for w in workers: waiting += int(w.get("logs", 0))
+	var waiting := stores.logs_on_piles() + crew.logs_carried()
 	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d · 흙 %d" % [Treasury.fmt(treasury.money()), Treasury.fmt(treasury.rice()), stores.timber(), stores.earth()] + ("  (+%d to haul)" % (waiting * int(S.timber_per_pine)) if waiting > 0 else "")
 	ground_l.text = "%s · %s" % [ground.GROUND[k][0], ground.GROUND[k][1]]
 
@@ -283,121 +282,18 @@ func _cost_text() -> void:
 	cost_l.add_theme_font_size_override("font_size", 17)
 
 
+func _find_work(w: Dictionary) -> void:   # a worker is free: ground jobs first, then hauling logs to the yard, then building; otherwise home
+	if groundworks.busy():
+		if not groundworks.take_task(w, (w.node as Node3D).position): crew.go_home(w)
+		return
+	if crew.fetch_logs(w) or build.assign(w): return
+	crew.go_home(w)
+
+
 func _order() -> void:   # what's marked, said to the foreman: the verb, then the ending
 	if box.double_tap(): return   # (a fast second tap on 다음 that landed here as the box closed)
 	if tool == "build" or (not groundworks.has_marks() and build.has_picks()): build.order(); return
 	groundworks.order(tool)
-
-
-func _person(robe: Color, mask: String) -> Node3D:   # a worker (a rag over the face) or the foreman (a carved wooden mask): no faces
-	var p := Node3D.new()
-	var b := MeshInstance3D.new(); var cap := CapsuleMesh.new(); cap.radius = 0.36; cap.height = 1.45; b.mesh = cap; b.material_override = _mat("r%s" % robe.to_html(), robe); b.position = Vector3(0, 0.72, 0); p.add_child(b)
-	_ball(p, 0.23, Vector3(0, 1.66, 0), mats.skin)
-	var band := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.5, 0.08, 0.5); band.mesh = bm; band.material_override = _mat("band", Color(0.86, 0.82, 0.72)); band.position = Vector3(0, 1.86, 0); p.add_child(band)
-	var face := MeshInstance3D.new(); var fm := BoxMesh.new(); fm.size = Vector3(0.48, 0.5, 0.05); face.mesh = fm; face.position = Vector3(0, 1.62, 0.24); p.add_child(face)
-	face.material_override = _mat("rag", Color(0.74, 0.68, 0.56)) if mask == "rag" else _mat("mask_wood", Color(0.55, 0.37, 0.2))
-	if mask != "rag": return p
-	var hand := Node3D.new(); hand.position = Vector3(0.36, 1.05, 0.12); hand.name = "tool"; p.add_child(hand)   # swings from the shoulder
-	var wood := _mat("handle", Color(0.5, 0.36, 0.2)); var iron := _mat("iron", Color(0.3, 0.3, 0.32), 0.5)
-	var axe := Node3D.new(); axe.name = "axe"; hand.add_child(axe)   # 도끼: a long handle, an iron head
-	_blk(axe, Vector3(0.06, 0.95, 0.06), Vector3(0, 0.1, 0.2), wood).rotation.x = 1.0
-	_blk(axe, Vector3(0.05, 0.16, 0.24), Vector3(0, 0.38, 0.58), iron)
-	var spade := Node3D.new(); spade.name = "spade"; spade.visible = false; hand.add_child(spade)   # 삽: a handle and a flat iron blade
-	_blk(spade, Vector3(0.06, 1.0, 0.06), Vector3(0, -0.1, 0.25), wood).rotation.x = 0.7
-	_blk(spade, Vector3(0.24, 0.3, 0.03), Vector3(0, -0.45, 0.55), iron).rotation.x = 0.7
-	var jige := Node3D.new(); jige.name = "jige"; jige.visible = false; jige.position = Vector3(0, 0.95, -0.36); p.add_child(jige)   # 지게: the A-frame carrier on the back
-	for sx in [-1, 1]: _blk(jige, Vector3(0.06, 1.4, 0.06), Vector3(sx * 0.2, 0, 0), wood).rotation.z = -sx * 0.1
-	for y in [-0.3, 0.2]: _blk(jige, Vector3(0.42, 0.05, 0.05), Vector3(0, y, 0), wood)
-	var logm := _mat("log", Color(0.52, 0.36, 0.22))
-	for k in 3:
-		var lg := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.1; cy.bottom_radius = 0.1; cy.height = 1.4; cy.radial_segments = 6; lg.mesh = cy
-		lg.material_override = logm; lg.rotation.z = PI / 2; lg.position = Vector3(0, 0.05 + k * 0.17, -0.14 - (k % 2) * 0.1); jige.add_child(lg)
-	return p
-
-
-func _crew() -> void:   # eight workers and their foreman at the camp, east of the stream; the timber yard beside it
-	var camp := Vector3(W * STEP * CAMP.x, 0, H * STEP * CAMP.y)
-	var spot := camp + Vector3(16, 0, 4); var best := spot; var bd := INF   # the nearest firm, flat ground east of the camp (not the mud by the stream)
-	for r in range(int(spot.z / STEP) - 12, int(spot.z / STEP) + 12):
-		for c in range(int(spot.x / STEP) - 12, int(spot.x / STEP) + 12):
-			var ok := true
-			for dr in range(-3, 4):
-				for dc in range(-4, 5):
-					if r + dr < 0 or c + dc < 0 or r + dr >= H or c + dc >= W or ground.D.ground[r + dr][c + dc] != "f": ok = false
-			var p := Vector3(c * STEP, 0, r * STEP)
-			if ok and p.distance_to(spot) < bd: bd = p.distance_to(spot); best = p
-	stores.place_yard(Vector3(best.x, ground.height_at(best.x, best.z), best.z))   # four posts and a rope: the timber yard
-	foreman = _person(Color(0.4, 0.33, 0.24), "wood"); foreman.position = camp + Vector3(-2, 0, -2); foreman.position.y = ground.height_at(foreman.position.x, foreman.position.z); add_child(foreman)
-	for k in 8:
-		var n := _person(Color(0.8, 0.76, 0.66), "rag"); var at := camp + Vector3((k % 4) * 1.4, 0, (k / 4) * 1.4)
-		n.position = Vector3(at.x, ground.height_at(at.x, at.z), at.z); add_child(n)
-		workers.append({"node": n, "state": "idle", "cells": [], "t": 0.0, "home": n.position})
-
-
-func _walk(w: Dictionary, goal: Vector3, dt: float) -> bool:   # a step towards goal; true once there
-	var n: Node3D = w.node
-	var to := goal - n.position; to.y = 0
-	if to.length() < 0.5: return true
-	n.position += to.normalized() * minf(to.length(), 12.0 * dt); n.rotation.y = atan2(to.x, to.z)
-	n.position.y = ground.height_at(n.position.x, n.position.z) + absf(sin(Time.get_ticks_msec() * 0.012 + n.get_instance_id())) * 0.06
-	return false
-
-
-func _work(w: Dictionary, dt: float) -> void:   # the crew: work the nearest ordered patch; logs go on the pile at the foot of the work, and to the yard once the cutting's done
-	var n: Node3D = w.node
-	if String(w.state).begins_with("b_"): build.work(w, dt); return   # (carrying stone for the walls)
-	match w.state:
-		"pick":
-			if not groundworks.busy():   # nothing left to cut or dig: carry what's piled up to the yard, build the walls, then home
-				var p := stores.pile_to_fetch(n.position)
-				if p.is_empty():
-					if build.assign(w): return
-					w.state = "home"; return
-				var take := mini(3, int(p.logs) - int(p.reserved)); stores.reserve_from(p, take); w.fetch = take; w.pile = p; w.state = "fetch"; return
-			if not groundworks.take_task(w, n.position): w.state = "home"   # (a patch to work, or a place in a packing team; or nothing for them)
-		"go":
-			if _walk(w, Vector3((w.cells[0] % W) * STEP + STEP / 2, 0, (w.cells[0] / W) * STEP + STEP / 2), dt):
-				var cut_job: bool = w.job == "cut"
-				w.state = "work"; w.t = 0.9 if cut_job else 1.3
-				n.get_node("tool/axe").visible = cut_job; n.get_node("tool/spade").visible = not cut_job
-		"work":
-			w.t -= dt
-			var tl: Node3D = n.get_node("tool"); tl.rotation.x = sin(w.t * 14.0) * 0.8   # chopping / digging
-			if w.t <= 0:
-				tl.rotation.x = 0
-				var logs := groundworks.finish(w.cells)
-				w.cells = []; w.state = "pick"
-				if logs > 0:   # the trunks go on the 지게, a short walk down to this job's pile
-					w.logs = logs; n.get_node("jige").visible = true; w.pile = stores.nearest_pile(n.position); w.state = "stack"
-		"stack":
-			var p: Dictionary = w.pile
-			if _walk(w, p.pos + Vector3(randf_range(-1, 1), 0, 1.6), dt):
-				stores.stack_on(p, int(w.logs)); w.logs = 0; n.get_node("jige").visible = false; dirty_save = true; w.state = "pick"
-		"fetch":   # to a pile, load up
-			var p: Dictionary = w.pile
-			if _walk(w, p.pos + Vector3(randf_range(-1, 1), 0, 1.6), dt):
-				stores.take_from(p, int(w.fetch)); w.logs = w.fetch; w.fetch = 0; n.get_node("jige").visible = true; w.state = "haul"
-		"haul":   # loaded: to the yard
-			if _walk(w, stores.yard_pos() + Vector3(randf_range(-2, 2), 0, 2.6), dt):
-				stores.deliver(int(w.logs)); dirty_save = true; w.logs = 0; n.get_node("jige").visible = false; w.state = "pick"
-				_drop_empty_piles()
-				if stores.piles.is_empty() and not workers.any(func(x): return int(x.get("logs", 0)) > 0): notes.announce("✓ All the logs are in the yard: timber %d." % stores.timber())
-		"team_go":   # to their place round the 달구
-			var t: Dictionary = w.team
-			var k: int = t.members.find(w)
-			var spot: Vector3 = t.center + Vector3(cos(k * TAU / 4) * 1.0, 0, sin(k * TAU / 4) * 1.0)
-			if _walk(w, spot, dt): w.state = "team"; n.look_at(Vector3(t.center.x, n.position.y, t.center.z), Vector3.UP); n.rotate_y(PI)
-		"team": pass   # (the team does the work together: Groundworks runs it)
-		"home":
-			if groundworks.wants_hands() or not stores.pile_to_fetch(n.position).is_empty() or (not groundworks.busy() and build.has_work()):
-				w.state = "pick"; return
-			if _walk(w, w.home, dt): w.state = "idle"
-
-
-func _drop_empty_piles() -> void:
-	for p in stores.piles.duplicate():
-		if int(p.logs) <= 0 and int(p.reserved) <= 0 and not workers.any(func(w): return w.get("pile", {}) == p and w.state in ["stack", "fetch"]):
-			stores.remove_pile(p)
 
 
 func _order_done(kind: String) -> void:   # one cell of this kind finished: count it on its order
@@ -415,8 +311,7 @@ func _jobs() -> void:   # the work list's rows, from the jobs under way (Notes s
 	orders = orders.filter(func(o): return int(o.get("at_done", 0)) == 0 or now - int(o.at_done) < 5000)
 	var rows: Array = []
 	for o in orders: rows.append([("✓ " if int(o.done) >= int(o.total) else "") + "%s  %d / %d" % ["태우기 · burning brush & trees (no timber)" if o.get("burn", false) else JOB_EN[o.kind], o.done, o.total], float(o.done) / maxf(float(o.total), 1.0), false])
-	var waiting := stores.logs_on_piles()
-	for w in workers: waiting += int(w.get("logs", 0))
+	var waiting := stores.logs_on_piles() + crew.logs_carried()
 	if waiting > 0: rows.append(["목재 운반 · logs waiting to be hauled to the yard: %d" % (waiting * int(S.timber_per_pine)), -1.0, false])
 	var at_piles := 0; var on_carts := 0
 	var wood_at := 0
@@ -460,10 +355,8 @@ func save_game() -> void:
 	var gs: Dictionary = ground.to_save(); var vs: Dictionary = view.to_save(); var ws: Dictionary = groundworks.to_save()
 	var carrying := 0   # (logs on someone's back go back on the first pile, or into the timber)
 	var st: Dictionary = stores.to_save(); var ps: Array = st.piles
-	for w in workers:
-		if int(w.get("logs", 0)) > 0:
-			if ps.is_empty(): carrying += int(w.logs)
-			else: ps[0].logs += int(w.logs)
+	if ps.is_empty(): carrying = crew.logs_carried()
+	else: ps[0].logs += crew.logs_carried()
 	var d := {"money": treasury.money(), "rice": treasury.rice(), "timber": int(st.timber) + carrying * int(S.timber_per_pine), "changed": gs.changed, "cut": gs.cut, "queued": ws.queued, "painted": ws.painted,
 		"piles": ps, "plan": plan.to_save(), "floods": ws.floods, "earth": st.earth, "mounds": st.mounds, "told": told.keys().filter(func(k): return k != "burn_pending"), "player": vs.player, "horse": vs.horse, "riding": vs.riding}
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
@@ -479,8 +372,7 @@ func _restore(sv: Dictionary) -> void:   # after the land and plants are built: 
 	plan.from_save(sv.get("plan", {}))
 	build.restore()
 	groundworks.from_save(sv)
-	for w in workers:
-		if groundworks.busy() or not stores.piles.is_empty(): w.state = "pick"
+	if groundworks.busy() or not stores.piles.is_empty(): crew.wake()
 
 
 func _notification(what: int) -> void:   # leaving: to the menu, the app sent to the background, or closed

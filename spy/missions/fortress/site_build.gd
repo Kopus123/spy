@@ -18,6 +18,8 @@ var ground: Ground              # the land (set before setup)
 var stores: Node3D              # timber, earth, the yard (set before setup)
 var plan: Node3D
 const OrderTalk = preload("res://missions/fortress/order_talk.gd")
+const Crew = preload("res://missions/fortress/crew.gd")
+var crew: Crew                  # the workers: building jobs drive them while they carry stone (set before setup)
 var order_talk: OrderTalk         # calling the order out in Korean (set before setup)
 var selected: Array = []        # [wall index, stretch] picked to build
 var psel: Array = []            # gates picked to build (the plan's part dictionaries)
@@ -301,8 +303,7 @@ func _start_gate(p: Dictionary, weak: float) -> void:   # the stone base first; 
 	jobs.append(job)
 	if p.kind == "floodgate":   # first the cofferdam: earth from the mounds, carried up and heaped across the stream above it
 		p.b.stage = "dam"; p.b.dam = 0; p.b.stone = int(B().dam_units); job.units = int(B().dam_units); job.due = 0; _show_pile(job)
-		for w in site.workers:
-			if w.state in ["idle", "home"]: w.state = "pick"
+		crew.wake()
 	else: _send(job, s, _quarry(), false)
 	site.orders.append({"kind": p.kind, "total": s + gate_timber(p) + (int(B().dam_units) if p.kind == "floodgate" else 0), "done": 0, "burn": false, "at_done": 0})
 	dirty = true
@@ -379,8 +380,7 @@ func _drive(c: Dictionary, dt: float) -> void:
 		for k in n.get_children():
 			if k is MeshInstance3D and k.position.y > 1.1: k.queue_free()
 		c.back = true; c.goal = c.home
-		for w in site.workers:
-			if w.state in ["idle", "home"]: w.state = "pick"
+		crew.wake()
 	else: carts.erase(c); n.queue_free()
 
 
@@ -419,7 +419,7 @@ func assign(w: Dictionary) -> bool:   # the nearest work with material waiting a
 		if d < bd: bd = d; best = j
 	if best.is_empty(): return false
 	best.reserved += 1; w.bjob = best; w.bunit = best.next; best.next += 1; w.state = "b_fetch"
-	n.get_node("tool").visible = false
+	crew.hand_over(w, work)
 	return true
 
 
@@ -442,18 +442,18 @@ func work(w: Dictionary, dt: float) -> void:
 	var job: Dictionary = w.bjob; var n: Node3D = w.node
 	match w.state:
 		"b_fetch":
-			if site._walk(w, job.pos + Vector3(randf_range(-1, 1), 0, 1.4), dt):
+			if crew.walk(w, job.pos + Vector3(randf_range(-1, 1), 0, 1.4), dt):
 				var b := _b(job); b.stone -= 1; job.reserved -= 1; _show_pile(job)
 				n.get_node("jige").visible = true; w.state = "b_carry"
 		"b_carry":
-			if site._walk(w, _unit_pos(job, w.bunit), dt): w.state = "b_place"; w.t = 1.2
+			if crew.walk(w, _unit_pos(job, w.bunit), dt): w.state = "b_place"; w.t = 1.2
 		"b_place":
 			w.t -= dt; n.position.y = ground.height_at(n.position.x, n.position.z) + absf(sin(w.t * 9.0)) * 0.1
 			if w.t <= 0:
-				n.get_node("jige").visible = false; n.get_node("tool").visible = true
+				n.get_node("jige").visible = false
 				if job.has("part"): _placed_gate(job)
 				else: _placed(job)
-				w.state = "pick"
+				crew.release(w)
 
 
 func _foreman(key: String) -> void:

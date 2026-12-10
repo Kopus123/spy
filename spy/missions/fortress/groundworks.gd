@@ -3,7 +3,7 @@ extends Node3D
 ## each job in Korean; the ordered cells wait for the crew. Groundworks hands the crew their next patch (take_task) and
 ## finishes the cells they work (finish); packing takes a team of four round one 달구, which it runs itself. Dug earth goes
 ## up on a mound beside the trench; packing and draining take it back. Mud dug without draining floods and caves in.
-## The workers belong to the site (the Crew, step 8): Groundworks only reads and sets a worker's task fields.
+## The workers are the Crew's: Groundworks hands them patches and team places through it.
 
 signal changed                             # something to save
 signal marks_changed                       # what's marked (or ordered) changed: the cost line
@@ -22,6 +22,7 @@ const Notes = preload("res://missions/fortress/notes.gd")
 const OrderTalk = preload("res://missions/fortress/order_talk.gd")
 const MapPlayer = preload("res://missions/fortress/map_player.gd")
 const TalkBox = preload("res://gui/talk_box.gd")
+const Crew = preload("res://missions/fortress/crew.gd")
 var ground: Ground
 var stores: Stores
 var treasury: Treasury
@@ -32,7 +33,7 @@ var box: TalkBox
 var S: Dictionary                          # site.json
 var told: Dictionary                       # what the foreman has already said (the site's, saved with it)
 var mat: Callable                          # (key, colour, roughness) → a material
-var crew_size := 8                         # (how many can make a packing team)
+var crew: Crew                             # the workers (set before setup)
 var W := 0
 var H := 0
 var STEP := 2.0
@@ -249,7 +250,7 @@ func wants_hands() -> bool:   # a patch nobody has taken, or a packing team that
 	return queued.keys().any(func(i): return not queued[i].get("taken", false)) or teams.any(func(t): return t.state == "forming" and t.members.size() < _team_size())
 
 
-func take_task(w: Dictionary, from: Vector3) -> bool:   # the nearest patch nobody has taken (w.cells, w.job: off it goes), or a place in a packing team; false: nothing for them
+func take_task(w: Dictionary, from: Vector3) -> bool:   # sends the worker to the nearest patch nobody has taken, or to a place in a packing team; false: nothing for them
 	var best := -1; var bd := INF
 	for i in queued:
 		if queued[i].get("taken", false): continue
@@ -260,13 +261,13 @@ func take_task(w: Dictionary, from: Vector3) -> bool:   # the nearest patch nobo
 			if t.state == "forming" and t.members.size() < _team_size(): _join(w, t); return true
 		return false
 	if queued[best].kind == "pack": return _join_team(w, best)
-	w.cells = []; w.job = queued[best].kind
+	var cells: Array = []
 	for dr in range(-1, 2):
 		for dc in range(-1, 2):
 			var i := best + dr * W + dc
 			if queued.has(i) and not queued[i].get("taken", false) and queued[i].kind == queued[best].kind and absi((i % W) - (best % W)) <= 1:
-				queued[i].taken = true; w.cells.append(i)
-	w.state = "go"
+				queued[i].taken = true; cells.append(i)
+	crew.send_to_patch(w, cells, queued[best].kind, finish)
 	return true
 
 
@@ -342,7 +343,7 @@ func _clear_mounds_in(i: int) -> void:   # a mound sitting where new trench goes
 
 
 func _join(w: Dictionary, t: Dictionary) -> void:
-	t.members.append(w); w.team = t; w.state = "team_go"; _hands(w, false)
+	t.members.append(w); crew.send_to_team(w, t)
 
 
 func _join_team(w: Dictionary, cell: int) -> bool:   # packing takes four round one rammer: join a team that's short, or start one on this patch; false: not enough earth
@@ -371,17 +372,13 @@ func _join_team(w: Dictionary, cell: int) -> bool:   # packing takes four round 
 
 
 func _team_size() -> int:
-	return mini(int(S.team), crew_size)
-
-
-func _hands(w: Dictionary, show: bool) -> void:   # (round the 달구 they hold its ropes, not a tool)
-	var tl: Node3D = w.node.get_node("tool"); tl.visible = show
+	return mini(int(S.team), crew.size())
 
 
 func _teams(dt: float) -> void:   # each team: all four in place, then the 달구 goes up and down; then the patch is packed
 	for t in teams.duplicate():
 		if t.state == "forming":
-			if t.members.size() >= _team_size() and t.members.all(func(m): return m.state == "team"):
+			if t.members.size() >= _team_size() and t.members.all(func(m): return crew.in_place(m)):
 				t.state = "ram"; t.t = 3.2
 				var ram := Node3D.new(); ram.position = t.center; add_child(ram); t.ram = ram   # 달구: a heavy stone with four rope handles
 				var stone := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.4; cy.bottom_radius = 0.46; cy.height = 0.7; cy.radial_segments = 8
@@ -393,12 +390,12 @@ func _teams(dt: float) -> void:   # each team: all four in place, then the 달�
 			t.t -= dt
 			var lift := absf(sin(t.t * 4.0)) * 0.9   # up… thump
 			(t.ram.get_node("stone") as Node3D).position.y = 0.28 + lift
-			for m in t.members: m.node.position.y = ground.height_at(m.node.position.x, m.node.position.z) + lift * 0.12
+			for m in t.members: crew.lift(m, lift * 0.12)
 			if t.t <= 0:
 				t.ram.queue_free()
 				stores.release_earth(int(t.need)); stores.take_earth(t.center, int(t.need))
 				for i in t.cells: _apply(i)
-				for m in t.members: m.state = "pick"; _hands(m, true); m.erase("team")
+				for m in t.members: crew.release(m)
 				teams.erase(t)
 
 
