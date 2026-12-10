@@ -156,14 +156,18 @@ def ship(args):
     errs = [l for l in log.splitlines() if "SCRIPT ERROR" in l]
     print("on the phone:", got.group(1) if got else "?", "·", len(errs), "script error(s)"); took("launch and check")
     for l in errs[:5]: print("  ", l.split("godot   :")[-1].strip())
+    # a failed check stops here: nothing is committed or pushed until it's fixed
+    if errs: print("STOPPED: script errors on the phone. Nothing committed or pushed."); return 2
+    if not got or got.group(1) != ver: print("STOPPED: the phone reports version %s, not %s. Nothing committed or pushed." % (got.group(1) if got else "?", ver)); return 2
     run(["git", "-C", ROOT, "add", "-A", "spy", "spy_src", "tools"], quiet=True)
     c = run(["git", "-C", ROOT, "commit", "-q", "-m", msg], quiet=True)
     if c.returncode == 0:
-        run(["git", "-C", ROOT, "push", "-q", "origin", "main"], timeout=120, quiet=True)
+        p = run(["git", "-C", ROOT, "push", "-q", "origin", "main"], timeout=120, quiet=True)
         took("commit and push")
+        if p.returncode != 0: print("committed, but the PUSH FAILED:", (p.stderr or p.stdout).strip()[-300:]); return 3
         print("committed and pushed:", run(["git", "-C", ROOT, "log", "--oneline", "-1"], quiet=True).stdout.strip())
     else: print("nothing new to commit")
-    return 0 if not errs else 2
+    return 0
 
 
 if __name__ == "__main__":
