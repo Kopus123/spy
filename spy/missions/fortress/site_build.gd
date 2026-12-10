@@ -11,11 +11,14 @@ extends Node3D
 
 var site: Node3D
 var notes: Node                 # the site's notes (set before setup)
-var treasury: Node              # money (set before setup)
+const Treasury = preload("res://missions/fortress/treasury.gd")
+var treasury: Treasury          # money (set before setup)
 const Ground = preload("res://missions/fortress/ground.gd")
 var ground: Ground              # the land (set before setup)
 var stores: Node3D              # timber, earth, the yard (set before setup)
 var plan: Node3D
+const OrderTalk = preload("res://missions/fortress/order_talk.gd")
+var order_talk: OrderTalk         # calling the order out in Korean (set before setup)
 var selected: Array = []        # [wall index, stretch] picked to build
 var psel: Array = []            # gates picked to build (the plan's part dictionaries)
 var jobs: Array = []            # {wall, seg | part, units, stone, due, reserved, next, pos, pile, t}
@@ -192,14 +195,7 @@ func part_cells(p: Dictionary) -> Array:   # the ground under a gate's base or a
 
 func order() -> void:   # the order in Korean: the verb, then the ending
 	if not has_picks(): notes.announce(B().pick_hint, true); return
-	var j: Dictionary = site.S.jobs.build
-	var frame := _frame()
-	var verbs: Array = [j.right.duplicate()]; verbs[0].right = true
-	for w in j.wrong: verbs.append(w)
-	verbs.shuffle()
-	site.box.choose("나 · you", frame, site.S.ask_verb, verbs.map(func(v): return [v.stem + "\n" + v.en, v]), site.S.gloss, func(v: Dictionary):
-		var forms := [0, 1, 2]; forms.shuffle()
-		site.box.choose("나 · you", frame.replace("___", "___  (" + v.en + ")"), site.S.ask_ending, forms.map(func(f): return [v.forms[f] + "\n" + site.S.endings_en[f], f]), site.S.gloss, func(f: int): _give(frame, v, f)))
+	order_talk.ask(site.S.jobs.build, _frame(), _give)
 
 
 func _frame() -> String:   # "성벽을 ___", "망루를 ___", "성벽과 성문을 ___", "성벽, 성문과 망루를 ___": whatever's picked
@@ -222,17 +218,10 @@ func _dug(cells: Array) -> float:   # -1: not dug (under 90%); otherwise the sha
 	return float(cells.filter(func(i): return ground.kind_of(i) == "d").size()) / cells.size()
 
 
-func _give(frame: String, v: Dictionary, f: int) -> void:
-	site.dirty_save = true
-	var F := "십장 · the foreman"; var said: String = frame.replace("___", v.forms[f]) + "!"
-	var lines: Array = [{"who": "나 · you", "ko": said}]
-	var cost := picked_cost()
-	if f != 0:
-		treasury.pay(int(site.S.confused_cost)); lines.append({"who": F, "ko": site.S.confused})
-		notes.announce("They didn't follow: %s is too polite for workers (use -아라/-어라). −%d냥, nothing done." % [v.forms[f], int(site.S.confused_cost)], true)
-	elif not v.get("right", false):
-		treasury.pay(cost / 10); lines.append({"who": F, "ko": v.says})
-		notes.announce("Wrong word: %s means \"%s\", so that's what they did. −%s냥 in wages wasted." % [v.stem, v.en, site._n(cost / 10)], true)
+func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: what goes up, if it can
+	var F := order_talk.F
+	if not v.get("right", false):
+		order_talk.wrong_word(v, picked_cost() / 10, lines)
 	else:
 		# what can go up: the ground under it has to be dug; unpacked trench is allowed, with a warning
 		var ok: Array = []; var no_trench := 0; var weak_any := false; var timber := 0; var total := 0; var loose := false
@@ -261,9 +250,8 @@ func _give(frame: String, v: Dictionary, f: int) -> void:
 			lines.append({"who": F, "ko": B().no_timber_gate if gates > 0 else B().no_timber})
 			notes.announce("Not enough timber: %d needed (pavilions, doors, kilns for brick), you have %d. Cut more pines (they go to the yard)." % [timber, stores.timber()], true)
 		elif dam_earth > stores.earth():
-			lines.append({"who": F, "ko": B().no_earth_dam}); notes.announce("Not enough earth to dam the stream: the floodgate needs %d 흙 for its cofferdam, you have %d. Dig somewhere dry first." % [dam_earth, site.earth], true)
-		elif not treasury.can_afford(total):
-			lines.append({"who": F, "ko": site.S.broke}); notes.announce("Not enough money: this costs %s냥, you have %s냥." % [site._n(total), site._n(treasury.money())], true)
+			lines.append({"who": F, "ko": B().no_earth_dam}); notes.announce("Not enough earth to dam the stream: the floodgate needs %d 흙 for its cofferdam, you have %d. Dig somewhere dry first." % [dam_earth, stores.earth()], true)
+		elif not order_talk.can_pay(total, lines): pass
 		else:
 			treasury.pay(total); stores.take_timber(timber)
 			lines.append({"who": F, "ko": site.S.yes}); lines.append({"who": F, "ko": B().gate_carts if ok.any(func(o): return o.has("part") and gate_timber(o.part) > 0) else B().carts})
@@ -281,13 +269,12 @@ func _give(frame: String, v: Dictionary, f: int) -> void:
 			var nf := ok.filter(func(o): return o.has("part") and o.part.kind == "floodgate").size(); nt -= nf
 			if nt > 0: what.append("%d watchtower%s" % [nt, "" if nt == 1 else "s"])
 			if nf > 0: what.append("%d floodgate%s (the crew dams the stream first, with %d 흙)" % [nf, "" if nf == 1 else "s", dam_earth])
-			notes.announce("Ordered: building %s. Paid %s냥%s. Ox carts are bringing stone from the quarry%s." % [" and ".join(what), site._n(total), (", %d timber" % timber) if timber > 0 else "", "; timber for the pavilions comes from the yard once the stone is up" if ok.any(func(o): return o.has("part") and gate_timber(o.part) > 0) else ""])
+			notes.announce("Ordered: building %s. Paid %s냥%s. Ox carts are bringing stone from the quarry%s." % [" and ".join(what), Treasury.fmt(total), (", %d timber" % timber) if timber > 0 else "", "; timber for the pavilions comes from the yard once the stone is up" if ok.any(func(o): return o.has("part") and gate_timber(o.part) > 0) else ""])
 			if weak_any: notes.announce("⚠ Some of the ground under it was never packed (다지기). It will crack there later, and may fall.", true)
 			if loose: notes.announce("⚠ Something that isn't on a wall stands on its own: once it's up, it falls.", true)
 			selected = selected.filter(func(p): return not ok.any(func(o): return o.get("pick", []) == p))
 			psel = psel.filter(func(p): return not ok.any(func(o): return o.has("part") and is_same(o.part, p)))
 	plan.redraw(); site._cost_text()
-	site.box.say(lines, "", site.S.gloss, Callable())
 
 
 func _start(p: Array, weak: float) -> void:   # a stretch under way: its pile spot, its carts

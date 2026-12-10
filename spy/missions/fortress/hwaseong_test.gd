@@ -185,7 +185,7 @@ func _run_test() -> void:
 	await _finger(tool_bs.cut)
 	for o in [Vector3(0, 0, 0), Vector3(3, 0, 0), Vector3(0, 0, 3), Vector3(3, 0, 3)]: _paint_at(view.cam.unproject_position(bc + o))
 	var n_cut := t_painted().size()
-	_check(n_cut > 4 and t_painted().has(bi) and t_painted().values().all(func(k): return k == "cut") and _cost("cut") > 0, "베기: paint the brush (%d cells, %s냥)" % [n_cut, _n(_cost("cut"))])
+	_check(n_cut > 4 and t_painted().has(bi) and t_painted().values().all(func(k): return k == "cut") and _cost("cut") > 0, "베기: paint the brush (%d cells, %s냥)" % [n_cut, Treasury.fmt(_cost("cut"))])
 	await _shot("hwaseong_paint")
 	var m0 := t_money()
 	await _finger(order_b)
@@ -198,7 +198,7 @@ func _run_test() -> void:
 	while box.visible: await _finger(box.next_b)
 	m0 = t_money(); var cost := _cost("cut")
 	await _finger(order_b); await _finger(box.choice("베다")); await get_tree().process_frame; await _finger(box.choice("베어라"))
-	_check(t_money() == m0 - cost and t_painted().is_empty() and t_queued().size() == n_cut, "베어라: 예, 나리! The wages are paid (%s냥)" % _n(cost))
+	_check(t_money() == m0 - cost and t_painted().is_empty() and t_queued().size() == n_cut, "베어라: 예, 나리! The wages are paid (%s냥)" % Treasury.fmt(cost))
 	_check(t_note_shown("Ordered: cutting"), "a note at the top says it in English: " + str(t_notes().back()))
 	_jobs(); await get_tree().process_frame
 	_check(t_orders().size() == 1 and t_work_rows().size() >= 1 and String(t_work_rows()[0]).contains("0 / %d" % n_cut), "and the work list shows it: " + str(t_work_rows().front()))
@@ -259,7 +259,7 @@ func _run_test() -> void:
 	box.skip(); t_painted().clear()
 	_paint_at(view.cam.unproject_position(bc + Vector3(1.5, 0, 1.5)))
 	var n_pack := t_painted().size(); var e0 := t_earth(); var m0p := t_money()
-	_check(n_pack > 0 and t_painted().values().all(func(k): return k == "pack") and _cost("pack") == n_pack * int(S.cost.pack), "paint the trench to pack (%d cells, %s냥)" % [n_pack, _n(_cost("pack"))])
+	_check(n_pack > 0 and t_painted().values().all(func(k): return k == "pack") and _cost("pack") == n_pack * int(S.cost.pack), "paint the trench to pack (%d cells, %s냥)" % [n_pack, Treasury.fmt(_cost("pack"))])
 	await _finger(order_b)
 	_check(box.ko_text.begins_with("판 땅을") and box.choice("다지다") != null, "판 땅을 ___ : 다지다 (ram down), 파다, 메우다")
 	await _finger(box.choice("다지다")); await get_tree().process_frame; await _finger(box.choice("다져라"))
@@ -529,7 +529,7 @@ func _run_test() -> void:
 	var heard_g := ""
 	while box.visible: heard_g += box.ko_text; await _finger(box.next_b)
 	_check(gn.has("b") and gl.has("b") and build.jobs.filter(func(j): return j.has("part")).size() == 2 and t_money() == mg - build.part_cost(gn) - build.part_cost(gl) and t_timber() == tg - build.gate_timber(gn) - build.gate_timber(gl),
-		"both gates start; paid %s냥 and %d timber" % [_n(mg - t_money()), tg - t_timber()])
+		"both gates start; paid %s냥 and %d timber" % [Treasury.fmt(mg - t_money()), tg - t_timber()])
 	_check(heard_g.contains("목재를") and heard_g.contains("혼자 서면 무너집니다"), "the foreman: stone and timber are coming; the gate off the walls will fall")
 	view.toggle_map()
 	view.player.position = Vector3(G.north.x + 10, 0, G.north.y + 14); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position; view.yaw = 0.5; view.pitch = -0.28; view.dist = 20.0; view.place_camera()
@@ -571,7 +571,7 @@ func _run_test() -> void:
 	_check(plan.problems().has(S.plan.review.tower_low), "a watchtower lower than the wall: the stonemason says you can't see over it")
 	t1.h = 9.0
 	_check(not plan.problems().has(S.plan.review.tower_low) and plan.problems().has(S.plan.review.flat_windows), "flat-topped windows: he warns they'll crack")
-	_check(plan.part_cost(t1) > plan.part_cost(t2), "the taller tower with a pavilion costs more (%s냥 vs %s냥)" % [_n(plan.part_cost(t1)), _n(plan.part_cost(t2))])
+	_check(plan.part_cost(t1) > plan.part_cost(t2), "the taller tower with a pavilion costs more (%s냥 vs %s냥)" % [Treasury.fmt(plan.part_cost(t1)), Treasury.fmt(plan.part_cost(t2))])
 	for q in [t1, t2]:
 		for i in build.part_cells(q): t_set_cell(i, "p")
 	t_set_timber(200); t_set_money(2000000); plan.redraw()
@@ -581,6 +581,12 @@ func _run_test() -> void:
 	var tt := t_timber()
 	await _finger(order_b)
 	_check(box.ko_text.begins_with("망루를") and box.choice("쌓다") != null, "명령하기: 망루를 ___")
+	var tm := t_money(); var tw: int = build.picked_cost() / 10
+	await _finger(box.choice("허물다")); await get_tree().process_frame; await _finger(box.choice("허물어라"))
+	var heard_t := ""
+	while box.visible: heard_t += box.ko_text; await _finger(box.next_b)
+	_check(heard_t.contains("허물 것이") and t_money() == tm - tw and not t1.has("b") and build.psel.size() == 2 and t_note_shown("Wrong word: 허물다"), "허물어라 (tear down), the wrong verb: wages wasted (%s냥), nothing goes up, still picked" % Treasury.fmt(tw))
+	await _finger(order_b)
 	await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
 	while box.visible: await _finger(box.next_b)
 	_check(t1.has("b") and t2.has("b") and t_timber() == tt - build.part_timber(t1) - build.part_timber(t2), "both start; timber paid: the pavilion's, and the kilns for the brick one (%d)" % (tt - t_timber()))
@@ -630,11 +636,17 @@ func _run_test() -> void:
 	for c in plan.panel_box.get_children(): c.free()
 	_check(ftexts.contains("물길 · water passages") and ftexts.contains("홍예") and ftexts.contains("쇠창살") and ftexts.contains("누각"), "a floodgate's settings: how many passages, arched or flat, iron grates, a pavilion")
 	_check(plan.problems().has(S.plan.review.no_grates) and plan.problems().has(S.plan.review.flood_flat) and not plan.problems().has(S.plan.review.stream), "no grates and flat tops: the stonemason warns about both (and the crossings are covered)")
-	t_add_earth(Vector3(f1.x + 12.0, 0, f1.z + 12.0), 80)
-	t_set_money(2000000); t_set_timber(200); var fe0 := t_earth()
+	t_set_money(2000000); t_set_timber(200)
 	if tool != "build": await _finger(tool_bs.build)
 	await _tap_world(Vector2(f1.x, f1.z)); await _tap_world(Vector2(f2.x, f2.z))
 	_check(build.psel.size() == 2 and cost_l.text.contains("수문 2"), "쌓기: tap both floodgates (%s)" % cost_l.text.replace("\n", " "))
+	stores.take_earth(Vector3(f1.x, 0, f1.z), t_earth())   # (no earth for the cofferdams yet)
+	var fm0 := t_money()
+	await _finger(order_b); await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
+	var heard_ne := ""
+	while box.visible: heard_ne += box.ko_text; await _finger(box.next_b)
+	_check(heard_ne.contains(S.build.no_earth_dam) and t_money() == fm0 and not f1.has("b") and build.psel.size() == 2 and t_note_shown("Not enough earth to dam"), "no earth for the cofferdams: the foreman says so, nothing is paid or started")
+	t_add_earth(Vector3(f1.x + 12.0, 0, f1.z + 12.0), 80); var fe0 := t_earth()
 	await _finger(order_b)
 	_check(box.ko_text.begins_with("수문을"), "명령하기: 수문을 ___")
 	await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))

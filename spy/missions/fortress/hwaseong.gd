@@ -14,6 +14,7 @@ const Treasury = preload("res://missions/fortress/treasury.gd")
 const Stores = preload("res://missions/fortress/stores.gd")
 const Ground = preload("res://missions/fortress/ground.gd")
 const MapPlayer = preload("res://missions/fortress/map_player.gd")
+const OrderTalk = preload("res://missions/fortress/order_talk.gd")
 var build: Node3D                           # building the walls: stretches, stone carts, the crew
 var plan: Node3D                            # planning the fortress: walls, gates, towers, floodgates
 var painted := {}                          # cell index → "cut" / "dig": marked on the map, not yet ordered
@@ -55,6 +56,7 @@ var water_dirty := false
 var mud_warned := false                      # packing teams: {cells, members, center, state: forming / ram, t, need, ram}                      # {pos, logs, reserved, node}: logs stacked near the cutting, carried to the yard once it's done
 var fps_l: Label
 var orders: Array = []                     # {kind, total, done, burn, at_done}
+var order_talk: OrderTalk                     # calling orders out to the foreman in Korean (order_talk.gd)
 var notes: Notes                           # the notes at the top, the log, the next-step line, the work list (notes.gd)
 var flood_batch := 0                       # cells flooded in the last moment (one note for them all)
 var flood_note_t := 0.0
@@ -180,6 +182,8 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
 	box = TalkBox.new(); cl.add_child(box)
+	order_talk = OrderTalk.new(); order_talk.name = "OrderTalk"; add_child(order_talk); order_talk.setup(box, S, treasury, notes); build.order_talk = order_talk
+	order_talk.given.connect(func(): dirty_save = true)
 	get_viewport().size_changed.connect(_layout); _layout()
 
 
@@ -246,16 +250,11 @@ func _process(dt: float) -> void:
 		if dirty_save: save_game()
 	var waiting := stores.logs_on_piles()
 	for w in workers: waiting += int(w.get("logs", 0))
-	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d · 흙 %d" % [_n(treasury.money()), _n(treasury.rice()), stores.timber(), stores.earth()] + ("  (+%d to haul)" % (waiting * int(S.timber_per_pine)) if waiting > 0 else "")
+	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d · 흙 %d" % [Treasury.fmt(treasury.money()), Treasury.fmt(treasury.rice()), stores.timber(), stores.earth()] + ("  (+%d to haul)" % (waiting * int(S.timber_per_pine)) if waiting > 0 else "")
 	ground_l.text = "%s · %s" % [ground.GROUND[k][0], ground.GROUND[k][1]]
 
 
 # ---------------------------------------------------------------- site prep (the user's design): paint on the map, order in Korean, the crew clears and digs
-
-func _n(v: int) -> String:   # 870000 → 870,000
-	var s := str(v); var out := ""
-	while s.length() > 3: out = "," + s.substr(s.length() - 3) + out; s = s.substr(0, s.length() - 3)
-	return s + out
 
 
 func _prep_bar(cl: Control) -> void:   # on the map: cut, dig, erase, what it costs, give the order
@@ -292,8 +291,8 @@ func _cost_text() -> void:
 	for i in painted: n[painted[i]] += 1
 	var lines: Array = []
 	for k in ["cut", "dig", "pack", "drain"]:
-		if n[k] > 0: lines.append("%s %d칸 · %s냥" % [{"cut": "베기", "dig": "파기", "pack": "다지기", "drain": "물 빼기"}[k], n[k], _n(_cost(k))])
-	if build != null and build.has_picks(): lines.append("쌓기 %s\n%s냥" % [build.picks_text(), _n(build.picked_cost())])
+		if n[k] > 0: lines.append("%s %d칸 · %s냥" % [{"cut": "베기", "dig": "파기", "pack": "다지기", "drain": "물 빼기"}[k], n[k], Treasury.fmt(_cost(k))])
+	if build != null and build.has_picks(): lines.append("쌓기 %s\n%s냥" % [build.picks_text(), Treasury.fmt(build.picked_cost())])
 	cost_l.text = "\n".join(lines) if not lines.is_empty() else "칠한 곳 없음\nnothing marked"
 	cost_l.add_theme_font_size_override("font_size", 17)
 
@@ -378,25 +377,13 @@ func _order() -> void:   # what's marked, said to the foreman: the verb, then th
 		box.say([{"who": "십장 · the foreman", "ko": S.nothing_marked}], "", S.gloss, Callable()); return
 	var j: Dictionary = S.jobs[kind]
 	var frame: String = j.frame if kind != "cut" else (j.frame_trees if painted.keys().any(func(i): return painted[i] == "cut" and ground.has_pine(i)) else j.frame_brush)
-	var verbs: Array = [j.right.duplicate()]; verbs[0].right = true
-	for w in j.wrong: verbs.append(w)
-	verbs.shuffle()
-	box.choose("나 · you", frame, S.ask_verb, verbs.map(func(v): return [v.stem + "\n" + v.en, v]), S.gloss, func(v: Dictionary):
-		var forms := [0, 1, 2]; forms.shuffle()
-		box.choose("나 · you", frame.replace("___", "___  (" + v.en + ")"), S.ask_ending, forms.map(func(f): return [v.forms[f] + "\n" + S.endings_en[f], f]), S.gloss, func(f: int): _give(kind, frame, v, f)))
+	order_talk.ask(j, frame, func(v: Dictionary, lines: Array): _give(kind, v, lines))
 
 
-func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you call it out; how it lands
-	dirty_save = true
-	var said := frame.replace("___", v.forms[f]) + "!"
-	var lines: Array = [{"who": "나 · you", "ko": said}]
-	var cost := _cost(kind); var F := "십장 · the foreman"
-	if f != 0:   # -세요 / -십시오 to workers: they don't know what to do with it
-		treasury.pay(int(S.confused_cost)); lines.append({"who": F, "ko": S.confused})
-		notes.announce("They didn't follow: %s is too polite for workers (use -아라/-어라). −%d냥, nothing done." % [v.forms[f], int(S.confused_cost)], true)
-	elif not treasury.can_afford(cost):
-		lines.append({"who": F, "ko": S.broke}); notes.announce("Not enough money: that costs %s냥, you have %s냥." % [_n(cost), _n(treasury.money())], true)
-	elif kind == "drain" and (v.get("right", false)) and stores.earth() < painted.values().count("drain") * int(S.earth_per_drain):   # filling takes earth from the mounds
+func _give(kind: String, v: Dictionary, lines: Array) -> void:   # the order was understood: what the crew does with it
+	var cost := _cost(kind); var F := order_talk.F
+	if not order_talk.can_pay(cost, lines): return
+	if kind == "drain" and (v.get("right", false)) and stores.earth() < painted.values().count("drain") * int(S.earth_per_drain):   # filling takes earth from the mounds
 		lines.append({"who": F, "ko": S.no_earth}); notes.announce("Not enough earth to fill the mud (needs %d 흙, you have %d). Dig somewhere dry first." % [painted.values().count("drain") * int(S.earth_per_drain), stores.earth()], true)
 	elif v.get("right", false) or v.get("kind", "") == "burn":
 		treasury.pay(cost)
@@ -406,22 +393,20 @@ func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you 
 			stores.new_pile(_pile_spot(ordered.filter(func(i): return ground.has_pine(i))))
 		for i in ordered: queued[i] = {"kind": kind, "burn": v.get("kind", "") == "burn"}; painted.erase(i)
 		orders.append({"kind": kind, "total": ordered.size(), "done": 0, "burn": v.get("kind", "") == "burn", "at_done": 0})
-		if v.get("kind", "") == "burn": notes.announce("태우다 = burn: they'll burn it. It gets cleared, but you get no timber. Paid %s냥." % _n(cost), true)
-		else: notes.announce("Ordered: %s, %d cells. Paid %s냥 in wages." % [String(JOB_EN[kind]).split(" · ")[1], ordered.size(), _n(cost)])
+		if v.get("kind", "") == "burn": notes.announce("태우다 = burn: they'll burn it. It gets cleared, but you get no timber. Paid %s냥." % Treasury.fmt(cost), true)
+		else: notes.announce("Ordered: %s, %d cells. Paid %s냥 in wages." % [String(JOB_EN[kind]).split(" · ")[1], ordered.size(), Treasury.fmt(cost)])
 		for w in workers:
 			if w.state == "idle": w.state = "pick"
 		if v.get("kind", "") == "burn": told["burn_pending"] = true
 		mud_warned = false   # (a new dig in mud gets the warning again)
 	else:   # the wrong job, done properly: the wages are gone
-		treasury.pay(cost); lines.append({"who": F, "ko": v.says})   # (no "yes sir, right away" first: he's reporting what they did)
-		notes.announce("Wrong word: %s means \"%s\", so that's what they did. −%s냥 wasted%s. Mark it again to have it done right." % [v.stem, v.en, _n(cost), "; the trench is filled back in" if v.get("kind", "") == "fill" else ""], true)
+		order_talk.wrong_word(v, cost, lines, ("; the trench is filled back in" if v.get("kind", "") == "fill" else "") + ". Mark it again to have it done right")
 		for i in painted.keys():
 			if painted[i] != kind: continue
 			painted.erase(i)
 			if v.get("kind", "") == "fill" and stores.earth() >= int(S.earth_per_dig):   # 메우다: the trench filled back in with its own earth
 				stores.take_earth(Vector3((i % W) * STEP, 0, (i / W) * STEP), int(S.earth_per_dig)); ground.set_cell(i, "")
 	_redraw_paint()
-	box.say(lines, "", S.gloss, Callable())
 
 
 func _person(robe: Color, mask: String) -> Node3D:   # a worker (a rag over the face) or the foreman (a carved wooden mask): no faces

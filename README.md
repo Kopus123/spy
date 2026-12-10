@@ -146,7 +146,7 @@ spy/                       the Godot project
                            gala_test (its tests), gala.json, cover.json, words.json
     fortress/              mission 2: court (the King's council) and the site, split into systems that each own
                            their part (its README is the map): hwaseong.gd sets them up, ground.gd, map_player.gd, stores.gd,
-                           treasury.gd, notes.gd, site_plan.gd, site_build.gd; hwaseong_test.gd (its tests);
+                           treasury.gd, notes.gd, order_talk.gd, site_plan.gd, site_build.gd; hwaseong_test.gd (its tests);
                            court.json, site.json, hwaseong.json (terrain)
   minigames/               the Endings games; progress.gd is the shared mistake log
     intercept/ slip/ parts/ night/ say/    each game's script, scene and data

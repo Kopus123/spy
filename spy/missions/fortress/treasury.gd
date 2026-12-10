@@ -28,6 +28,12 @@ func pay(cost: int) -> void:   # wages, a fine, a structure's estimate (whoever 
 	_money -= cost; changed.emit()
 
 
+static func fmt(v: int) -> String:   # 870000 → 870,000
+	var s := str(v); var out := ""
+	while s.length() > 3: out = "," + s.substr(s.length() - 3) + out; s = s.substr(0, s.length() - 3)
+	return s + out
+
+
 func to_save() -> Dictionary:
 	return {"money": _money, "rice": _rice}
 

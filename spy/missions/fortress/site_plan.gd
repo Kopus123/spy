@@ -10,7 +10,8 @@ extends Node3D
 
 var site: Node3D
 var notes: Node                 # the site's notes (set before setup)
-var treasury: Node              # money (set before setup)
+const Treasury = preload("res://missions/fortress/treasury.gd")
+var treasury: Treasury          # money (set before setup)
 const Ground = preload("res://missions/fortress/ground.gd")
 var ground: Ground              # the land (set before setup)
 const MapPlayer = preload("res://missions/fortress/map_player.gd")
@@ -365,7 +366,7 @@ func _panel() -> void:
 	if s.parapet != "none": _stepper("총안 간격 · gun-hole spacing", s, "gap", 2, 6, "m")
 	var sc := Button.new(); sc.text = "적용: 성벽 전체 · applies to the whole wall" if scope_all else "적용: 이 구간만 · applies to this stretch"
 	sc.add_theme_font_size_override("font_size", 16); sc.pressed.connect(func(): scope_all = not scope_all; _panel()); panel_box.add_child(sc)
-	_line("예상 비용 · estimate: %s냥" % site._n(roundi(_wall_cost(w))))
+	_line("예상 비용 · estimate: %s냥" % Treasury.fmt(roundi(_wall_cost(w))))
 
 
 func _part_panel(p: Dictionary) -> void:
@@ -386,7 +387,7 @@ func _part_panel(p: Dictionary) -> void:
 		_options("물길 위 · passage tops", p, "top", [["홍예", "arch", "arch"], ["평평", "flat", "flat"]])
 		_options("쇠창살 · iron grates", p, "grates", [["있음", "yes", "yes"], ["없음", "none", "no"]])
 		_options("누각 · pavilion on top", p, "roof", [["있음", "yes", "yes"], ["없음", "none", "no"]])
-	_line("예상 비용 · estimate: %s냥" % site._n(part_cost(p)))
+	_line("예상 비용 · estimate: %s냥" % Treasury.fmt(part_cost(p)))
 
 
 func _title(t: String) -> void:   # the heading, and ✕ to close the panel
@@ -466,7 +467,7 @@ func _info() -> void:
 	if info_l == null: return
 	var n := 0.0
 	for w in walls: n += _wall_len(w)
-	info_l.text = "성벽 %d m (실제) · 문 %d\n예상 %s냥\nwall %d m, %d gates · estimate" % [roundi(n / Q), parts.filter(func(p): return p.kind == "gate").size(), site._n(total_cost()), roundi(n / Q), parts.filter(func(p): return p.kind == "gate").size()]   # (the King's gates count from the start)
+	info_l.text = "성벽 %d m (실제) · 문 %d\n예상 %s냥\nwall %d m, %d gates · estimate" % [roundi(n / Q), parts.filter(func(p): return p.kind == "gate").size(), Treasury.fmt(total_cost()), roundi(n / Q), parts.filter(func(p): return p.kind == "gate").size()]   # (the King's gates count from the start)
 
 
 func wall_h_near(q: Vector2) -> float:   # the planned height of the wall where a part sits (real metres)
@@ -573,7 +574,7 @@ func problem_list() -> Array:   # [english, korean]
 	if walls.any(func(w): return w.segs.any(func(s): return float(s.h) > float(s.t) * 1.3)): out.append(["a stretch is too tall for how thick it is: it could fall over", R.thin])
 	if parts.any(func(p): return p.kind == "tower" and _on_wall(p) and float(p.get("h", 8.0)) <= wall_h_near(Vector2(p.x, p.z))): out.append(["a watchtower is no taller than the wall beside it: you can't see over the wall from it", R.tower_low])
 	if parts.any(func(p): return p.kind == "tower" and float(p.get("win", 0.0)) > 0 and p.get("win_top", "arch") == "flat"): out.append(["a watchtower has flat-topped windows with no arch: the stone over them will crack", R.flat_windows])
-	if not treasury.can_afford(total_cost()): out.append(["it costs more than you have (%s냥)" % site._n(total_cost()), R.broke])
+	if not treasury.can_afford(total_cost()): out.append(["it costs more than you have (%s냥)" % Treasury.fmt(total_cost()), R.broke])
 	return out
 
 
