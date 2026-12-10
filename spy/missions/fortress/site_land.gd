@@ -11,6 +11,7 @@ const TalkBox = preload("res://gui/talk_box.gd")
 const SitePlan = preload("res://missions/fortress/site_plan.gd")
 const SiteBuild = preload("res://missions/fortress/site_build.gd")
 const Notes = preload("res://missions/fortress/notes.gd")
+const Treasury = preload("res://missions/fortress/treasury.gd")
 var build: Node3D                           # building the walls: stretches, stone carts, the crew
 var plan: Node3D                            # planning the fortress: walls, gates, towers, floodgates
 const GROUND := {"f": ["단단한 땅", "firm ground", 1.0], "m": ["진흙", "mud: soft, it sinks walls", 0.45], "r": ["바위", "rock: the hill", 0.7], "b": ["덤불", "brush: needs clearing", 0.6], "d": ["파낸 땅", "dug: the trench, not packed yet", 0.5], "p": ["다진 땅", "packed: ready for the foundation", 0.8], "x": ["물 찬 구덩이", "flooded: dug in mud that was never drained", 0.4]}
@@ -31,8 +32,7 @@ var cost_l: Label
 var log_b: Button
 var bar: Control
 var res_l: Label
-var money := 0
-var rice := 0
+var treasury: Node                         # money and rice (treasury.gd)
 var timber := 0
 var told := {}
 var workers: Array = []                    # {node, state: idle / go / work / home, cells, at, t}

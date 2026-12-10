@@ -3,6 +3,7 @@ extends "res://missions/fortress/site_land.gd"
 ## saving. The land itself (and every variable) is in site_land.gd; the tests are in hwaseong_test.gd.
 
 func _ready() -> void:
+	treasury = Treasury.new(); treasury.name = "Treasury"; add_child(treasury)
 	test = "--hwaseongtest" in OS.get_cmdline_user_args() and not reloaded
 	if test or reloaded: save_path = "user://hwaseong_test_save.json"
 	if test and FileAccess.file_exists(save_path): DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))   # (each test starts clean)
@@ -21,7 +22,7 @@ func _ready() -> void:
 	_player()
 	_hud()
 	if test: print("  load: data %d ms, land %d ms, plants %d ms, all %d ms" % [t1 - t0, t2 - t1, t3 - t2, Time.get_ticks_msec() - t0])
-	money = S.money; rice = S.rice
+	treasury.set_amounts(int(S.money), int(S.rice))   # (the King's budget; a save replaces it below)
 	_crew()
 	_restore(sv)
 	_place_camera()
@@ -141,8 +142,8 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	notes = Notes.new(); notes.name = "Notes"; add_child(notes); notes.setup(cl, _sb)   # the notes, the log, the next-step line, the work list
 	res_l = Label.new(); res_l.add_theme_font_size_override("font_size", 22); res_l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12)); res_l.add_theme_font_override("font", F_SONG); rt.add_child(res_l)
 	_prep_bar(cl)
-	plan = SitePlan.new(); plan.notes = notes; add_child(plan); plan.setup(self, cl, bar)
-	build = SiteBuild.new(); build.notes = notes; add_child(build); build.setup(self, plan)
+	plan = SitePlan.new(); plan.notes = notes; plan.treasury = treasury; add_child(plan); plan.setup(self, cl, bar)
+	build = SiteBuild.new(); build.notes = notes; build.treasury = treasury; add_child(build); build.setup(self, plan)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
 	box = TalkBox.new(); cl.add_child(box)
@@ -335,7 +336,7 @@ func _process(dt: float) -> void:
 	var waiting := 0
 	for p in piles: waiting += int(p.logs)
 	for w in workers: waiting += int(w.get("logs", 0))
-	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d · 흙 %d" % [_n(money), _n(rice), timber, earth] + ("  (+%d to haul)" % (waiting * int(S.timber_per_pine)) if waiting > 0 else "")
+	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d · 흙 %d" % [_n(treasury.money()), _n(treasury.rice()), timber, earth] + ("  (+%d to haul)" % (waiting * int(S.timber_per_pine)) if waiting > 0 else "")
 	ground_l.text = "%s · %s" % [GROUND[k][0], GROUND[k][1]]
 
 
@@ -495,14 +496,14 @@ func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you 
 	var lines: Array = [{"who": "나 · you", "ko": said}]
 	var cost := _cost(kind); var F := "십장 · the foreman"
 	if f != 0:   # -세요 / -십시오 to workers: they don't know what to do with it
-		money -= int(S.confused_cost); lines.append({"who": F, "ko": S.confused})
+		treasury.pay(int(S.confused_cost)); lines.append({"who": F, "ko": S.confused})
 		notes.announce("They didn't follow: %s is too polite for workers (use -아라/-어라). −%d냥, nothing done." % [v.forms[f], int(S.confused_cost)], true)
-	elif cost > money:
-		lines.append({"who": F, "ko": S.broke}); notes.announce("Not enough money: that costs %s냥, you have %s냥." % [_n(cost), _n(money)], true)
+	elif not treasury.can_afford(cost):
+		lines.append({"who": F, "ko": S.broke}); notes.announce("Not enough money: that costs %s냥, you have %s냥." % [_n(cost), _n(treasury.money())], true)
 	elif kind == "drain" and (v.get("right", false)) and earth < painted.values().count("drain") * int(S.earth_per_drain):   # filling takes earth from the mounds
 		lines.append({"who": F, "ko": S.no_earth}); notes.announce("Not enough earth to fill the mud (needs %d 흙, you have %d). Dig somewhere dry first." % [painted.values().count("drain") * int(S.earth_per_drain), earth], true)
 	elif v.get("right", false) or v.get("kind", "") == "burn":
-		money -= cost
+		treasury.pay(cost)
 		lines.append({"who": F, "ko": S.yes})
 		var ordered: Array = painted.keys().filter(func(i): return painted[i] == kind)
 		if kind == "cut" and v.get("kind", "") != "burn" and ordered.any(func(i): return pine_at.has(i)):
@@ -516,7 +517,7 @@ func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you 
 		if v.get("kind", "") == "burn": told["burn_pending"] = true
 		mud_warned = false   # (a new dig in mud gets the warning again)
 	else:   # the wrong job, done properly: the wages are gone
-		money -= cost; lines.append({"who": F, "ko": v.says})   # (no "yes sir, right away" first: he's reporting what they did)
+		treasury.pay(cost); lines.append({"who": F, "ko": v.says})   # (no "yes sir, right away" first: he's reporting what they did)
 		notes.announce("Wrong word: %s means \"%s\", so that's what they did. −%s냥 wasted%s. Mark it again to have it done right." % [v.stem, v.en, _n(cost), "; the trench is filled back in" if v.get("kind", "") == "fill" else ""], true)
 		for i in painted.keys():
 			if painted[i] != kind: continue
@@ -1041,7 +1042,7 @@ func save_game() -> void:
 		if int(w.get("logs", 0)) > 0:
 			if ps.is_empty(): carrying += int(w.logs)
 			else: ps[0].logs += int(w.logs)
-	var d := {"money": money, "rice": rice, "timber": timber + carrying * int(S.timber_per_pine), "changed": ch, "cut": cut.keys(), "queued": q, "painted": pt,
+	var d := {"money": treasury.money(), "rice": treasury.rice(), "timber": timber + carrying * int(S.timber_per_pine), "changed": ch, "cut": cut.keys(), "queued": q, "painted": pt,
 		"piles": ps, "plan": plan.to_save(), "floods": floods.keys().map(func(i): return [i, floods[i]]), "earth": earth, "mounds": mounds, "told": told.keys().filter(func(k): return k != "burn_pending"), "player": [player.position.x, player.position.z], "horse": [horse.position.x, horse.position.z], "riding": riding}
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(d))
@@ -1049,7 +1050,7 @@ func save_game() -> void:
 
 func _restore(sv: Dictionary) -> void:   # after the land and plants are built: take away what was cut, put back the money, the jobs, where you were
 	if sv.is_empty(): return
-	money = int(sv.get("money", money)); rice = int(sv.get("rice", rice)); timber = int(sv.get("timber", 0))
+	treasury.from_save(sv); timber = int(sv.get("timber", 0))
 	var gone := Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0))
 	for k in sv.get("cut", []):
 		var i := int(k); cut[i] = true

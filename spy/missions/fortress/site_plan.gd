@@ -10,6 +10,7 @@ extends Node3D
 
 var site: Node3D
 var notes: Node                 # the site's notes (set before setup)
+var treasury: Node              # money (set before setup)
 var walls: Array = []          # {pts: [Vector2], closed: bool, segs: [settings]}: settings per stretch (pts[k] → pts[k+1])
 var parts: Array = []          # {kind: gate / tower / floodgate, x, z, size, mat, king: bool, key, ko}
 var tool := ""                 # "", wall, gate, tower, floodgate, delete
@@ -567,7 +568,7 @@ func problem_list() -> Array:   # [english, korean]
 	if walls.any(func(w): return w.segs.any(func(s): return float(s.h) > float(s.t) * 1.3)): out.append(["a stretch is too tall for how thick it is: it could fall over", R.thin])
 	if parts.any(func(p): return p.kind == "tower" and _on_wall(p) and float(p.get("h", 8.0)) <= wall_h_near(Vector2(p.x, p.z))): out.append(["a watchtower is no taller than the wall beside it: you can't see over the wall from it", R.tower_low])
 	if parts.any(func(p): return p.kind == "tower" and float(p.get("win", 0.0)) > 0 and p.get("win_top", "arch") == "flat"): out.append(["a watchtower has flat-topped windows with no arch: the stone over them will crack", R.flat_windows])
-	if total_cost() > site.money: out.append(["it costs more than you have (%s냥)" % site._n(total_cost()), R.broke])
+	if not treasury.can_afford(total_cost()): out.append(["it costs more than you have (%s냥)" % site._n(total_cost()), R.broke])
 	return out
 
 

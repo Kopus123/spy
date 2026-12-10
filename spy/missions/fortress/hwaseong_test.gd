@@ -5,13 +5,13 @@ extends "res://missions/fortress/hwaseong.gd"
 # ---------------------------------------------------------------- what the tests look at
 ## The tests read and change the site's state only through these. When a system moves out of the site (the
 ## refactor in missions/fortress/README.md), only its helpers here change, not every test line.
-func t_money() -> int: return money
-func t_set_money(v: int) -> void: money = v
+func t_money() -> int: return treasury.money()
+func t_set_money(v: int) -> void: treasury.set_amounts(v, treasury.rice())
 func t_timber() -> int: return timber
 func t_set_timber(v: int) -> void: timber = v
 func t_earth() -> int: return earth
 func t_set_earth(v: int) -> void: earth = v
-func t_rice() -> int: return rice
+func t_rice() -> int: return treasury.rice()
 func t_painted() -> Dictionary: return painted   # cell → job marked on the map, not yet ordered
 func t_queued() -> Dictionary: return queued   # cell → job ordered, waiting for a worker
 func t_piles() -> Array: return piles   # log piles by the cutting
@@ -374,7 +374,7 @@ func _run_test() -> void:
 	save_game()
 	var copy: Node3D = load("res://missions/fortress/hwaseong.tscn").instantiate(); copy.reloaded = true; get_tree().root.add_child(copy)
 	await get_tree().process_frame
-	_check(copy.timber == t_timber() and copy.money == t_money() and copy.kind_of(bi) == kind_of(bi) and copy.earth == t_earth() and copy.mounds.size() == t_mounds().size() and copy.cut.size() == t_cut().size() and not copy.pine_at.has(pi) and copy.logs_shown == logs_shown,
+	_check(copy.timber == t_timber() and copy.treasury.money() == t_money() and copy.kind_of(bi) == kind_of(bi) and copy.earth == t_earth() and copy.mounds.size() == t_mounds().size() and copy.cut.size() == t_cut().size() and not copy.pine_at.has(pi) and copy.logs_shown == logs_shown,
 		"saved: come back and the money, timber, earth mounds, cut trees, packed trench and log pile are as you left them (%d cells cut)" % t_cut().size())
 	_check(absf(copy.hts[bi] - hts[bi]) < 0.01 and copy.player.position.distance_to(player.position) < 0.5, "and the trench is still dug, you're where you were")
 	copy.queue_free(); await get_tree().process_frame

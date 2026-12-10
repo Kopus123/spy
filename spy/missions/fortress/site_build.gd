@@ -11,6 +11,7 @@ extends Node3D
 
 var site: Node3D
 var notes: Node                 # the site's notes (set before setup)
+var treasury: Node              # money (set before setup)
 var plan: Node3D
 var selected: Array = []        # [wall index, stretch] picked to build
 var psel: Array = []            # gates picked to build (the plan's part dictionaries)
@@ -224,10 +225,10 @@ func _give(frame: String, v: Dictionary, f: int) -> void:
 	var lines: Array = [{"who": "나 · you", "ko": said}]
 	var cost := picked_cost()
 	if f != 0:
-		site.money -= int(site.S.confused_cost); lines.append({"who": F, "ko": site.S.confused})
+		treasury.pay(int(site.S.confused_cost)); lines.append({"who": F, "ko": site.S.confused})
 		notes.announce("They didn't follow: %s is too polite for workers (use -아라/-어라). −%d냥, nothing done." % [v.forms[f], int(site.S.confused_cost)], true)
 	elif not v.get("right", false):
-		site.money -= cost / 10; lines.append({"who": F, "ko": v.says})
+		treasury.pay(cost / 10); lines.append({"who": F, "ko": v.says})
 		notes.announce("Wrong word: %s means \"%s\", so that's what they did. −%s냥 in wages wasted." % [v.stem, v.en, site._n(cost / 10)], true)
 	else:
 		# what can go up: the ground under it has to be dug; unpacked trench is allowed, with a warning
@@ -258,10 +259,10 @@ func _give(frame: String, v: Dictionary, f: int) -> void:
 			notes.announce("Not enough timber: %d needed (pavilions, doors, kilns for brick), you have %d. Cut more pines (they go to the yard)." % [timber, site.timber], true)
 		elif dam_earth > site.earth:
 			lines.append({"who": F, "ko": B().no_earth_dam}); notes.announce("Not enough earth to dam the stream: the floodgate needs %d 흙 for its cofferdam, you have %d. Dig somewhere dry first." % [dam_earth, site.earth], true)
-		elif total > site.money:
-			lines.append({"who": F, "ko": site.S.broke}); notes.announce("Not enough money: this costs %s냥, you have %s냥." % [site._n(total), site._n(site.money)], true)
+		elif not treasury.can_afford(total):
+			lines.append({"who": F, "ko": site.S.broke}); notes.announce("Not enough money: this costs %s냥, you have %s냥." % [site._n(total), site._n(treasury.money())], true)
 		else:
-			site.money -= total; site.timber -= timber
+			treasury.pay(total); site.timber -= timber
 			lines.append({"who": F, "ko": site.S.yes}); lines.append({"who": F, "ko": B().gate_carts if ok.any(func(o): return o.has("part") and gate_timber(o.part) > 0) else B().carts})
 			if weak_any: lines.append({"who": F, "ko": B().weak_warn})
 			if across: lines.append({"who": F, "ko": site.S.plan.review.stream}); notes.announce("⚠ That wall crosses the stream with no floodgate planned there: the water will back up and wash it out. Place a floodgate (설계 → 수문) where it crosses.", true)
