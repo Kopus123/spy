@@ -12,6 +12,8 @@ extends Node3D
 var site: Node3D
 var notes: Node                 # the site's notes (set before setup)
 var treasury: Node              # money (set before setup)
+const Ground = preload("res://missions/fortress/ground.gd")
+var ground: Ground              # the land (set before setup)
 var stores: Node3D              # timber, earth, the yard (set before setup)
 var plan: Node3D
 var selected: Array = []        # [wall index, stretch] picked to build
@@ -149,11 +151,11 @@ func picked_cost() -> int:
 func _seg_cells(w: Dictionary, k: int) -> Array:   # the trench cells under one stretch
 	var e: Array = plan.seg_ends(w, k); var a: Vector2 = e[0]; var b: Vector2 = e[1]; var half := float(w.segs[k].t) * Q / 2.0 + 1.0
 	var out: Array = []
-	var c0 := int(minf(a.x, b.x) / site.STEP) - 3; var c1 := int(maxf(a.x, b.x) / site.STEP) + 3
-	var r0 := int(minf(a.y, b.y) / site.STEP) - 3; var r1 := int(maxf(a.y, b.y) / site.STEP) + 3
-	for r in range(maxi(r0, 0), mini(r1, site.H - 1) + 1):
-		for c in range(maxi(c0, 0), mini(c1, site.W - 1) + 1):
-			if plan._dist_seg(Vector2(c * site.STEP + site.STEP / 2, r * site.STEP + site.STEP / 2), a, b) <= half: out.append(r * site.W + c)
+	var c0 := int(minf(a.x, b.x) / ground.STEP) - 3; var c1 := int(maxf(a.x, b.x) / ground.STEP) + 3
+	var r0 := int(minf(a.y, b.y) / ground.STEP) - 3; var r1 := int(maxf(a.y, b.y) / ground.STEP) + 3
+	for r in range(maxi(r0, 0), mini(r1, ground.H - 1) + 1):
+		for c in range(maxi(c0, 0), mini(c1, ground.W - 1) + 1):
+			if plan._dist_seg(Vector2(c * ground.STEP + ground.STEP / 2, r * ground.STEP + ground.STEP / 2), a, b) <= half: out.append(r * ground.W + c)
 	return out
 
 
@@ -181,10 +183,10 @@ func part_cells(p: Dictionary) -> Array:   # the ground under a gate's base or a
 	var rr := part_rect(p); var c: Vector2 = rr[0]; var dir: Vector2 = rr[1]; var L: float = rr[2]; var D: float = rr[3]; var acr := Vector2(-dir.y, dir.x)
 	var R := maxf(L, D) / 2 + 2.0
 	var out: Array = []
-	for r in range(maxi(int((c.y - R) / site.STEP), 0), mini(int((c.y + R) / site.STEP), site.H - 1) + 1):
-		for cc in range(maxi(int((c.x - R) / site.STEP), 0), mini(int((c.x + R) / site.STEP), site.W - 1) + 1):
-			var q := Vector2(cc * site.STEP + site.STEP / 2, r * site.STEP + site.STEP / 2) - c
-			if absf(q.dot(dir)) <= L / 2 and absf(q.dot(acr)) <= D / 2: out.append(r * site.W + cc)
+	for r in range(maxi(int((c.y - R) / ground.STEP), 0), mini(int((c.y + R) / ground.STEP), ground.H - 1) + 1):
+		for cc in range(maxi(int((c.x - R) / ground.STEP), 0), mini(int((c.x + R) / ground.STEP), ground.W - 1) + 1):
+			var q := Vector2(cc * ground.STEP + ground.STEP / 2, r * ground.STEP + ground.STEP / 2) - c
+			if absf(q.dot(dir)) <= L / 2 and absf(q.dot(acr)) <= D / 2: out.append(r * ground.W + cc)
 	return out
 
 
@@ -215,9 +217,9 @@ func _frame() -> String:   # "성벽을 ___", "망루를 ___", "성벽과 성문
 
 
 func _dug(cells: Array) -> float:   # -1: not dug (under 90%); otherwise the share left unpacked
-	var dug := cells.filter(func(i): return site.kind_of(i) in ["d", "p"]).size()
+	var dug := cells.filter(func(i): return ground.kind_of(i) in ["d", "p"]).size()
 	if cells.is_empty() or dug < cells.size() * 0.9: return -1.0
-	return float(cells.filter(func(i): return site.kind_of(i) == "d").size()) / cells.size()
+	return float(cells.filter(func(i): return ground.kind_of(i) == "d").size()) / cells.size()
 
 
 func _give(frame: String, v: Dictionary, f: int) -> void:
@@ -325,7 +327,7 @@ func _send(job: Dictionary, n: int, from: Vector3, wood: bool) -> void:   # enou
 
 
 func _quarry() -> Vector3:
-	return Vector3(QUARRY.x, 0, site.H * site.STEP * QUARRY.y)
+	return Vector3(QUARRY.x, 0, ground.H * ground.STEP * QUARRY.y)
 
 
 func _centre() -> Vector2:   # the middle of all the walls: the inside of the fortress
@@ -349,7 +351,7 @@ func _inner_at(q: Vector2, dir: Vector2) -> Vector2:
 func _pile_pos(w: Dictionary, k: int) -> Vector3:
 	var e: Array = plan.seg_ends(w, k); var mid: Vector2 = ((e[0] as Vector2) + (e[1] as Vector2)) / 2
 	var p := mid + _inner(w, k) * (float(w.segs[k].t) * Q + 3.5)
-	return Vector3(p.x, site.height_at(p.x, p.y), p.y)
+	return Vector3(p.x, ground.height_at(p.x, p.y), p.y)
 
 
 func _gate_pile(p: Dictionary) -> Vector3:   # inside the wall, off to one side (so a gate's way through stays clear)
@@ -357,7 +359,7 @@ func _gate_pile(p: Dictionary) -> Vector3:   # inside the wall, off to one side 
 	var back := _wall_t(c) / 2 if p.kind == "tower" else float(rr[3]) / 2
 	var along := float(rr[2]) / 2 + (1.5 if p.kind == "floodgate" else 0.0)   # (a floodgate's: up on the bank, off the water)
 	var q: Vector2 = c + _inner_at(c, dir) * (back + 3.5) + dir * along
-	return Vector3(q.x, site.height_at(q.x, q.y), q.y)
+	return Vector3(q.x, ground.height_at(q.x, q.y), q.y)
 
 
 # ---------------------------------------------------------------- ox carts: stone from the quarry, timber from the yard
@@ -383,7 +385,7 @@ func _drive(c: Dictionary, dt: float) -> void:
 	var n: Node3D = c.node; n.visible = true
 	var to: Vector3 = c.goal - n.position; to.y = 0
 	if to.length() > 0.6:
-		n.position += to.normalized() * minf(to.length(), 9.0 * dt); n.position.y = site.height_at(n.position.x, n.position.z); n.rotation.y = atan2(to.x, to.z); return
+		n.position += to.normalized() * minf(to.length(), 9.0 * dt); n.position.y = ground.height_at(n.position.x, n.position.z); n.rotation.y = atan2(to.x, to.z); return
 	if not c.back:   # unloaded at the pile
 		var job: Dictionary = c.job
 		_b(job).stone += int(c.n); job.due -= int(c.n); _show_pile(job)
@@ -446,7 +448,7 @@ func _unit_pos(job: Dictionary, u: int) -> Vector3:
 	else:
 		var e: Array = plan.seg_ends(job.wall, job.seg); p = (e[0] as Vector2).lerp(e[1], (u + 0.5) / float(job.units))
 		p += _inner(job.wall, job.seg) * (float(job.wall.segs[job.seg].t) * Q / 2 + 0.8)
-	return Vector3(p.x, site.height_at(p.x, p.y), p.y)
+	return Vector3(p.x, ground.height_at(p.x, p.y), p.y)
 
 
 func work(w: Dictionary, dt: float) -> void:
@@ -459,7 +461,7 @@ func work(w: Dictionary, dt: float) -> void:
 		"b_carry":
 			if site._walk(w, _unit_pos(job, w.bunit), dt): w.state = "b_place"; w.t = 1.2
 		"b_place":
-			w.t -= dt; n.position.y = site.height_at(n.position.x, n.position.z) + absf(sin(w.t * 9.0)) * 0.1
+			w.t -= dt; n.position.y = ground.height_at(n.position.x, n.position.z) + absf(sin(w.t * 9.0)) * 0.1
 			if w.t <= 0:
 				n.get_node("jige").visible = false; n.get_node("tool").visible = true
 				if job.has("part"): _placed_gate(job)
@@ -638,10 +640,10 @@ func _draw() -> void:   # every built section and gate
 			for u in done:
 				var p0 := a.lerp(bb, float(u) / units); var p1 := a.lerp(bb, float(u + 1) / units); var m := (p0 + p1) / 2
 				if gaps.any(func(g): return m.distance_to(g[0]) < g[1]): continue   # (a gate goes there)
-				var y0: float = site.height_at(p0.x, p0.y); var y1: float = site.height_at(p1.x, p1.y); var y := minf(y0, y1) - 0.6
+				var y0: float = ground.height_at(p0.x, p0.y); var y1: float = ground.height_at(p1.x, p1.y); var y := minf(y0, y1) - 0.6
 				var along := Vector3(p1.x - p0.x, 0, p1.y - p0.y)
 				if fallen:   # a heap of stone where it stood
-					var hm := Vector3(m.x, site.height_at(m.x, m.y) - 0.2, m.y)
+					var hm := Vector3(m.x, ground.height_at(m.x, m.y) - 0.2, m.y)
 					_lbox(st, hm + Vector3(sin(u * 12.9) * 0.4, 0, cos(u * 7.3) * 0.4), along * 0.8, t * 1.8, h * 0.25, stone.darkened(0.15))
 					continue
 				var face := m - inner * (float(s.t) * Q / 2 - t / 2)   # (the stone face on the outside edge)
@@ -660,7 +662,7 @@ func _draw() -> void:   # every built section and gate
 					for q in cnt:
 						var mid := p0.lerp(p1, (q + 0.5) / cnt)
 						var outer := mid - inner * (float(s.t) * Q / 2 - 0.12)
-						var gy: float = site.height_at(mid.x, mid.y)
+						var gy: float = ground.height_at(mid.x, mid.y)
 						_lbox(st, Vector3(outer.x, gy + h - lean, outer.y), Vector3(dd.x, 0, dd.y) * gap * 0.62, 0.22, 0.42, brick if s.mat != "stone" else stone.darkened(0.08))
 						if s.parapet == "both":
 							var inside := mid + inner * (float(s.t) * Q / 2 - 0.12)
@@ -679,7 +681,7 @@ func _draw_gate(st: SurfaceTool, p: Dictionary) -> void:   # the stone base risi
 	var b: Dictionary = p.b; var g := gate_dims(p); var c2 := Vector2(p.x, p.z); var dir: Vector2 = plan._wall_dir_near(c2)
 	var L: float = g.L; var D: float = g.D; var bh: float = g.bh; var aw: float = g.aw; var ah: float = g.ah
 	var a3 := Vector3(dir.x, 0, dir.y); var inn := _inner_at(c2, dir); var out3 := Vector3(-inn.x, 0, -inn.y)
-	var stone := Color(0.72, 0.7, 0.65); var gy: float = site.height_at(p.x, p.z); var y0 := gy - 0.6
+	var stone := Color(0.72, 0.7, 0.65); var gy: float = ground.height_at(p.x, p.z); var y0 := gy - 0.6
 	var c := Vector3(p.x, y0, p.z)
 	if b.state == "fallen":   # a heap of dressed stone and broken timber
 		for k in 9: _lbox(st, Vector3(p.x, gy - 0.2, p.z) + a3 * (k - 4) * L / 9.0 + out3 * sin(k * 3.7) * 0.6, a3 * L / 8.0, D * 0.7, 0.5 + 0.4 * absf(sin(k * 1.3)), stone.darkened(0.15))
@@ -712,7 +714,7 @@ func _draw_gate(st: SurfaceTool, p: Dictionary) -> void:   # the stone base risi
 			if k == n / 2 - 2: continue   # (its own opening, off to one side of the gate: an enemy can't charge straight in)
 			var q0 := oc + dir * cos(t0) * R - inn * sin(t0) * R; var q1 := oc + dir * cos(t1) * R - inn * sin(t1) * R; var qm := (q0 + q1) / 2
 			var hh := (bh * 0.62 + 0.6) * clampf(fo * 1.2 - float(k) / n * 0.2, 0.0, 1.0)
-			if hh > 0.05: _lbox(st, Vector3(qm.x, site.height_at(qm.x, qm.y) - 0.6, qm.y), Vector3(q1.x - q0.x, 0, q1.y - q0.y) * 1.08, 0.9, hh, stone)
+			if hh > 0.05: _lbox(st, Vector3(qm.x, ground.height_at(qm.x, qm.y) - 0.6, qm.y), Vector3(q1.x - q0.x, 0, q1.y - q0.y) * 1.08, 0.9, hh, stone)
 	if fs < 1.0: return
 	var top := c + Vector3(0, bh + 0.6 - lean, 0)
 	for sg in [-1.0, 1.0]:   # a low parapet round the top of the base
@@ -746,7 +748,7 @@ func _draw_gate(st: SurfaceTool, p: Dictionary) -> void:   # the stone base risi
 
 
 func stream_at(q: Vector2) -> Array:   # the nearest point on the stream, the way it flows there (downstream), the water's height
-	var line: Array = site.D.stream[0]; var best := [q, Vector2(0, 1), 0.0]; var bd := INF
+	var line: Array = ground.D.stream[0]; var best := [q, Vector2(0, 1), 0.0]; var bd := INF
 	for i in range(line.size() - 1):
 		var a := Vector2(line[i][0], line[i][1]); var b := Vector2(line[i + 1][0], line[i + 1][1])
 		var t := clampf((q - a).dot(b - a) / maxf((b - a).length_squared(), 0.0001), 0, 1); var x := a.lerp(b, t)
@@ -762,7 +764,7 @@ func _draw_floodgate(st: SurfaceTool, p: Dictionary) -> void:   # the cofferdam 
 	var b: Dictionary = p.b; var rr := part_rect(p); var c2: Vector2 = rr[0]; var dir: Vector2 = rr[1]; var L: float = rr[2]; var D: float = rr[3]
 	var a3 := Vector3(dir.x, 0, dir.y); var sz := float(p.size); var stone := Color(0.72, 0.7, 0.65); var dark := Color(0.08, 0.07, 0.07)
 	var sa := stream_at(c2); var wy: float = sa[2]
-	var bed: float = minf(site.height_at(c2.x, c2.y), wy - 0.4); var c := Vector3(c2.x, bed - 0.4, c2.y)
+	var bed: float = minf(ground.height_at(c2.x, c2.y), wy - 0.4); var c := Vector3(c2.x, bed - 0.4, c2.y)
 	if b.state == "building" and not b.get("dam_gone", false):   # the cofferdam: an earth bank across the stream, upstream
 		var f := clampf(float(b.get("dam", 0)) / float(B().dam_units), 0.0, 1.0)
 		var dc: Vector2 = (sa[0] as Vector2) - (sa[1] as Vector2) * dam_back(p); var across := Vector3(-(sa[1] as Vector2).y, 0, (sa[1] as Vector2).x)
@@ -812,7 +814,7 @@ func _draw_tower(st: SurfaceTool, p: Dictionary) -> void:   # the body rising of
 	var b: Dictionary = p.b; var rr := part_rect(p); var c2: Vector2 = rr[0]; var dir: Vector2 = rr[1]; var L: float = rr[2]; var D: float = rr[3]
 	var a3 := Vector3(dir.x, 0, dir.y); var out2 := -_inner_at(Vector2(p.x, p.z), dir); var out3 := Vector3(out2.x, 0, out2.y)
 	var col := Color(0.55, 0.3, 0.22) if p.mat == "brick" else Color(0.72, 0.7, 0.65); var dark := Color(0.08, 0.07, 0.07)
-	var gy: float = minf(site.height_at(c2.x, c2.y), site.height_at(p.x, p.z)); var c := Vector3(c2.x, gy - 0.6, c2.y)
+	var gy: float = minf(ground.height_at(c2.x, c2.y), ground.height_at(p.x, p.z)); var c := Vector3(c2.x, gy - 0.6, c2.y)
 	var H := float(p.get("h", 8.0)) * HQ + 0.6; var sz := float(p.size)
 	if b.state == "fallen":   # a heap of stone
 		for k in 7: _lbox(st, Vector3(c2.x, gy - 0.2, c2.y) + a3 * (k - 3) * L / 7.0 + out3 * sin(k * 2.9) * 0.5, a3 * L / 6.0, D * 0.8, 0.5 + 0.4 * absf(sin(k * 1.7)), col.darkened(0.15))

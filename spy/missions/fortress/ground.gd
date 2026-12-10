@@ -1,20 +1,14 @@
 extends Node3D
-## Hwaseong, the site: the real land at Suwon, a quarter of real size (the user's design: the map comes first).
-## 팔달산 on the west, 수원천 running north to south through the middle, mud by the water, rock on the hill,
-## brush to clear. No walls yet: the player builds those later. Walk it; the ground under you says what it is.
-## The land comes from missions/fortress/hwaseong.json (made by tools/hwaseong_terrain.py).
+## Ground: the land at Hwaseong, a quarter of real size (missions/fortress/hwaseong.json, made by
+## tools/hwaseong_terrain.py). It owns the terrain: the heights, what each cell is now (firm, mud, rock, brush; dug,
+## packed, flooded), the land's mesh and colours, the trees, bushes, rocks and puddles, and the stream.
+## Others ask it what's where (kind_of, height_at, has_plants) and to change a cell (set_cell) or take a plant away
+## (remove_plant); it keeps the land's shape, colour and plants in step by itself.
 
 const Lines = preload("res://core/lines.gd")
-var D: Dictionary = Lines.data("hwaseong")
-var S: Dictionary = Lines.data("site")          # site prep: the foreman, orders, costs
-const TalkBox = preload("res://gui/talk_box.gd")
-const SitePlan = preload("res://missions/fortress/site_plan.gd")
-const SiteBuild = preload("res://missions/fortress/site_build.gd")
-const Notes = preload("res://missions/fortress/notes.gd")
-const Treasury = preload("res://missions/fortress/treasury.gd")
-const Stores = preload("res://missions/fortress/stores.gd")
-var build: Node3D                           # building the walls: stretches, stone carts, the crew
-var plan: Node3D                            # planning the fortress: walls, gates, towers, floodgates
+const SUNK := ["d", "p", "x"]              # cells whose corners sit down in the trench
+
+var D: Dictionary = Lines.data("hwaseong")   # the terrain data
 const GROUND := {"f": ["단단한 땅", "firm ground", 1.0], "m": ["진흙", "mud: soft, it sinks walls", 0.45], "r": ["바위", "rock: the hill", 0.7], "b": ["덤불", "brush: needs clearing", 0.6], "d": ["파낸 땅", "dug: the trench, not packed yet", 0.5], "p": ["다진 땅", "packed: ready for the foundation", 0.8], "x": ["물 찬 구덩이", "flooded: dug in mud that was never drained", 0.4]}
 var changed := {}                          # cell index → its ground now (cleared brush is firm; dug is d)
 var ground_img: Image                      # the land's colours, a pixel a cell: updated as the ground changes
@@ -23,54 +17,9 @@ var gnoise := FastNoiseLite.new()
 var bush_at := {}                          # cell index → [patch, instance] in that patch's bush multimesh
 var pine_at := {}                          # cell index → [patch, instance] in its pine (cone + trunk) multimeshes
 var mm := {}                               # "bush", "cone", "trunk" → MultiMesh
-var painted := {}                          # cell index → "cut" / "dig": marked on the map, not yet ordered
-var paint_mm: MultiMesh
-var queued := {}                           # cell index → {kind, burn}: ordered, waiting for a worker
-var tool := ""                             # "", "cut", "dig", "erase"
-var tool_bs := {}
-var order_b: Button
-var cost_l: Label
-var log_b: Button
-var bar: Control
-var res_l: Label
-var treasury: Treasury                     # money and rice (treasury.gd)
-var stores: Stores                         # timber and the yard, log piles, earth and its mounds (stores.gd)
-var told := {}
-var workers: Array = []                    # {node, state: idle / go / work / home, cells, at, t}
-var foreman: Node3D
-var box: TalkBox
-const CAMP := Vector2(0.62, 0.52)          # the work camp, as a fraction of the site (east of the stream)
-var painting := false
-var map_h := 0.0                           # the map camera's height (pinch to zoom)
-var map_at := Vector2.ZERO                 # what it's over (drag to slide)
-var pinch_mid := Vector2.ZERO
-const BRUSH_PX := 34.0                     # the paint brush's radius on the screen: the same size however far you zoom
 var plant_mis: Array = []                  # [MultiMeshInstance3D, its usual far limit]
-var sun: DirectionalLight3D
 var cut := {}                              # cells whose bush or pine is gone (saved)
-var save_path := "user://hwaseong_save.json"
-var reloaded := false                      # (tester) a second copy, made only to check the save loads
-var dirty_save := false
-var reset_b: Button
-var speed_b: Button
-var save_t := 0.0
-var teams: Array = []
-const TOOLS := ["cut", "dig", "pack", "drain", "build", "erase"]
-var floods := {}                           # dug-in-mud cell → seconds until the water's in
-var flood_mm: MultiMesh
-var water_dirty := false
-var mud_warned := false                      # packing teams: {cells, members, center, state: forming / ram, t, need, ram}                      # {pos, logs, reserved, node}: logs stacked near the cutting, carried to the yard once it's done
-var fps_l: Label
-var orders: Array = []                     # {kind, total, done, burn, at_done}
-var notes: Notes                           # the notes at the top, the log, the next-step line, the work list (notes.gd)
-var flood_batch := 0                       # cells flooded in the last moment (one note for them all)
-var flood_note_t := 0.0
-var flood_total := 0
-var jobs_t := 0.0
-const JOB_EN := {"cut": "베기 · cutting brush & trees", "dig": "파기 · digging the trench", "pack": "다지기 · packing the trench", "drain": "물 빼기 · draining the mud", "build": "쌓기 · building the wall", "gate": "문 · building a gate", "tower": "망루 · building a watchtower", "floodgate": "수문 · building a floodgate"}
-var next_t := 0.0
 var dirty_tex := false
-var paint_dirty := false
 const CH := 32                              # cells per side of a land piece
 const VC := 32                              # cells per side of a patch of plants
 const TRENCH := 1.0                         # how deep the foundation trench goes (game metres; 4 m real)
@@ -78,56 +27,99 @@ var chunks := {}                            # Vector2i → MeshInstance3D
 var dirty_chunks := {}
 var land_mat: StandardMaterial3D
 var index_cache := {}
-var test := false
 var W := 0
 var H := 0
 var STEP := 2.0
 var hts := PackedFloat32Array()
-var cam: Camera3D
-var player: Node3D
-var target := Vector3.ZERO
-var yaw := 0.6
-var pitch := -0.45
-var dist := 26.0
-var pressed := false
-var press_at := Vector2.ZERO
-var dragging := false
-var touches := {}
-var pinch_from := 0.0
-var map_view := false
-var dot: MeshInstance3D
-var ground_l: Label
-var map_b: Button
-var ride_b: Button
-var rider: Node3D                         # you: the body sits up on the saddle when you ride
-var horse: Node3D                         # 말: stays where you got off; called, it trots over
-var riding := false
-var calling := false
-var gait := 0.0
-const WALK := 6.0
-const GALLOP := 24.0                      # four times walking: the far side in about 20 s
-var menu_b: Button
-var mats := {}
-var F_SONG: Font = load("res://fonts/SongMyung-Regular.ttf")
-var F_GOWUN: Font = load("res://fonts/GowunBatang-Regular.ttf")
+var make_mat: Callable                     # (key, colour, roughness) → a material
 
 
-# ---------------------------------------------------------------- the land
+func setup(material: Callable, saved_changed: Dictionary) -> void:   # the land, built with what was dug last time already dug
+	make_mat = material
+	W = D.w; H = D.h; STEP = D.step
+	hts.resize(W * H)
+	for i in W * H: hts[i] = float(D.heights[i]) / 10.0
+	for k in saved_changed:
+		changed[int(k)] = saved_changed[k]
+		if saved_changed[k] in SUNK: _sink_corners(int(k))
+	_land(); _stream(); _plants()
 
-func _mat(k: String, col: Color, rough := 0.9) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new(); m.albedo_color = col; m.roughness = rough; mats[k] = m; return m
+
+func _process(_dt: float) -> void:   # the colours and the pieces of land that changed, redrawn once a frame
+	if dirty_tex: ground_tex.update(ground_img); dirty_tex = false
+	for ck in dirty_chunks: _chunk(ck.x, ck.y)
+	dirty_chunks.clear()
 
 
-func _sky() -> void:
-	var env := WorldEnvironment.new(); var e := Environment.new()
-	var sky := Sky.new(); var sm := ProceduralSkyMaterial.new(); sm.sky_top_color = Color(0.38, 0.55, 0.8); sm.sky_horizon_color = Color(0.78, 0.82, 0.86)
-	sm.ground_horizon_color = Color(0.55, 0.55, 0.48); sky.sky_material = sm; e.sky = sky; e.background_mode = Environment.BG_SKY
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; e.ambient_light_energy = 0.8; e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	e.fog_enabled = true; e.fog_light_color = Color(0.75, 0.8, 0.85); e.fog_density = 0.0005
-	env.environment = e; add_child(env); env.name = "Env"
-	sun = DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-48, -35, 0); sun.light_energy = 1.2; sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 70.0; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; add_child(sun)   # (shadows only near you: the phone)
+func set_cell(i: int, k: String) -> void:   # a cell becomes k ("" = back to the land as it was): sinks or rises, changes colour
+	var was: bool = kind_of(i) in SUNK
+	if k == "": changed.erase(i)
+	else: changed[i] = k
+	var now: bool = kind_of(i) in SUNK
+	if now and not was: _sink_corners(i); _mark_chunks(i)
+	elif was and not now: _unsink_corners(i)
+	_recolor(i); dirty_tex = true
 
+
+func _mark_chunks(i: int) -> void:   # the pieces of land round this cell get rebuilt
+	var r := i / W; var c := i % W
+	for dr in [-1, 0, 1]:
+		for dc in [-1, 0, 1]:
+			var rr: int = r + dr; var cc: int = c + dc
+			if rr >= 0 and cc >= 0 and rr < H and cc < W: dirty_chunks[Vector2i(mini(cc / CH, ceili(float(W - 1) / CH) - 1), mini(rr / CH, ceili(float(H - 1) / CH) - 1))] = true
+
+
+func cells_of(k: String) -> Array:   # every cell that's now k (the flooded pits, say)
+	return changed.keys().filter(func(i): return changed[i] == k)
+
+
+func has_pine(i: int) -> bool:
+	return pine_at.has(i)
+
+
+func has_bush(i: int) -> bool:
+	return bush_at.has(i)
+
+
+func remove_plant(i: int) -> bool:   # cut: the bush shrinks away, the pine tips over and falls; cleared brush becomes firm ground. True if there was a plant
+	var had := bush_at.has(i) or pine_at.has(i)
+	var gone := Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0))
+	if had: cut[i] = true
+	if bush_at.has(i):   # the bush shrinks away
+		var b: Array = bush_at[i]; var bm: MultiMesh = mm["bush%s" % b[0]]; var t0: Transform3D = b[2]; bush_at.erase(i)
+		create_tween().tween_method(func(f: float): bm.set_instance_transform(b[1], gone if f >= 1.0 else Transform3D(t0.basis.scaled(Vector3.ONE * (1.0 - f)), t0.origin)), 0.0, 1.0, 0.35)
+	if pine_at.has(i):   # the pine tips over and falls, then it's gone (the logs are on someone's back)
+		var p: Array = pine_at[i]; var cm: MultiMesh = mm["cone%s" % p[0]]; var tm: MultiMesh = mm["trunk%s" % p[0]]; var t0: Transform3D = p[2]; pine_at.erase(i)
+		var axis := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
+		create_tween().tween_method(func(f: float):
+			if f >= 1.0: cm.set_instance_transform(p[1], gone); tm.set_instance_transform(p[1], gone); return
+			var rot := Basis(axis, f * f * PI / 2)
+			cm.set_instance_transform(p[1], Transform3D(rot * t0.basis, t0.origin + rot * (t0.basis * Vector3(0, 2.6, 0))))
+			tm.set_instance_transform(p[1], Transform3D(rot * t0.basis, t0.origin + rot * (t0.basis * Vector3(0, 0.5, 0)))), 0.0, 1.0, 0.8)
+	if kind_of(i) == "b": set_cell(i, "f")
+	return had
+
+
+func load_cut(cells: Array) -> void:   # a loaded game: the plants that were cut are gone
+	var gone := Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0))
+	for k in cells:
+		var i := int(k); cut[i] = true
+		if bush_at.has(i): mm["bush%s" % bush_at[i][0]].set_instance_transform(bush_at[i][1], gone); bush_at.erase(i)
+		if pine_at.has(i):
+			var p: Array = pine_at[i]; mm["cone%s" % p[0]].set_instance_transform(p[1], gone); mm["trunk%s" % p[0]].set_instance_transform(p[1], gone); pine_at.erase(i)
+
+
+func show_all_plants(all: bool) -> void:   # on the map every tree shows, however far
+	for p in plant_mis: p[0].visibility_range_end = 0.0 if all else p[1]
+
+
+func to_save() -> Dictionary:   # (the same fields the save has always had)
+	var ch := {}
+	for i in changed: ch[str(i)] = changed[i]
+	return {"changed": ch, "cut": cut.keys()}
+
+
+# ---------------------------------------------------------------- the land, its plants, the stream
 
 func kind_at(x: float, z: float) -> String:   # the ground at a point (f, m, r, b, d)
 	var c := clampi(int(x / STEP), 0, W - 1); var r := clampi(int(z / STEP), 0, H - 1)
@@ -145,7 +137,7 @@ func _cell_color(i: int) -> Color:
 	if kind_of(i) == "x": return Color(0.17, 0.15, 0.12)
 	if D.ground[i / W][i % W] == "m" and kind_of(i) == "f": return Color(0.46, 0.38, 0.25).lerp(Color(0.42, 0.35, 0.23), n)   # (drained and filled: firm, still a little dark)
 	if D.ground[i / W][i % W] == "b" and kind_of(i) == "f": return Color(0.5, 0.44, 0.28).lerp(Color(0.44, 0.4, 0.26), n)   # (cleared: bare, a little darker)
-	return _ground_color(kind_of(i), n)
+	return ground_color(kind_of(i), n)
 
 
 func _recolor(i: int) -> void:
@@ -159,7 +151,7 @@ func height_at(x: float, z: float) -> float:   # bilinear between the four sampl
 	return lerpf(lerpf(a, b, tx), lerpf(d, e, tx), tz)
 
 
-func _ground_color(k: String, n: float) -> Color:
+func ground_color(k: String, n: float) -> Color:
 	match k:
 		"m": return Color(0.3, 0.22, 0.15).lerp(Color(0.24, 0.18, 0.12), n)
 		"r": return Color(0.45, 0.42, 0.36).lerp(Color(0.37, 0.35, 0.3), n)
@@ -175,14 +167,14 @@ func _land() -> void:   # the land in 16 × 16-cell pieces, so a dug trench only
 		var row: String = D.ground[r]
 		for c in W:
 			var i := r * W + c
-			ground_img.set_pixel(c, r, _cell_color(i) if changed.has(i) else _ground_color(row[c], nimg.get_pixel(c, r).r))
+			ground_img.set_pixel(c, r, _cell_color(i) if changed.has(i) else ground_color(row[c], nimg.get_pixel(c, r).r))
 	ground_tex = ImageTexture.create_from_image(ground_img)
 	land_mat = StandardMaterial3D.new(); land_mat.albedo_texture = ground_tex; land_mat.roughness = 0.95
 	for cz in range(0, ceili(float(H - 1) / CH)):
 		for cx in range(0, ceili(float(W - 1) / CH)): _chunk(cx, cz)
 	# the land's edge: drop it down to a skirt so it doesn't float
 	var sk := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(W * STEP + 400, 1, H * STEP + 400); sk.mesh = bm
-	sk.position = Vector3(W * STEP / 2, -4.0, H * STEP / 2); sk.material_override = _mat("far", Color(0.42, 0.46, 0.3)); add_child(sk)
+	sk.position = Vector3(W * STEP / 2, -4.0, H * STEP / 2); sk.material_override = make_mat.call("far", Color(0.42, 0.46, 0.3)); add_child(sk)
 
 
 func _chunk(cx: int, cz: int) -> void:   # one piece: its vertices, normals from the heights round each one (so pieces meet without a seam)
@@ -217,7 +209,7 @@ func _chunk(cx: int, cz: int) -> void:   # one piece: its vertices, normals from
 
 
 func _stream() -> void:   # 수원천: a ribbon of water down its bed
-	var wm := _mat("water", Color(0.25, 0.42, 0.52, 0.85), 0.15); wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; wm.metallic = 0.1; wm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var wm: StandardMaterial3D = make_mat.call("water", Color(0.25, 0.42, 0.52, 0.85), 0.15); wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; wm.metallic = 0.1; wm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for line in D.stream:
 		if line.size() < 2: continue
 		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
@@ -274,8 +266,8 @@ func _plants() -> void:   # bushes on the brush, pines on the hill, boulders on 
 	var cone := CylinderMesh.new(); cone.top_radius = 0.0; cone.bottom_radius = 1.1; cone.height = 3.6; cone.radial_segments = 6; cone.cap_top = false
 	var tk := CylinderMesh.new(); tk.top_radius = 0.12; tk.bottom_radius = 0.16; tk.height = 1.0; tk.radial_segments = 4; tk.cap_top = false; tk.cap_bottom = false
 	var disc := CylinderMesh.new(); disc.top_radius = 0.7; disc.bottom_radius = 0.7; disc.height = 0.02; disc.radial_segments = 8
-	var bm := _mat("bush", Color(0.2, 0.32, 0.14)); var rm := _mat("boulder", Color(0.55, 0.54, 0.5)); var pmat := _mat("pine", Color(0.13, 0.27, 0.16))
-	var tm := _mat("trunk", Color(0.4, 0.26, 0.16)); var pm := _mat("puddle", Color(0.3, 0.36, 0.38), 0.1); pm.metallic = 0.2
+	var bm: StandardMaterial3D = make_mat.call("bush", Color(0.2, 0.32, 0.14)); var rm: StandardMaterial3D = make_mat.call("boulder", Color(0.55, 0.54, 0.5)); var pmat: StandardMaterial3D = make_mat.call("pine", Color(0.13, 0.27, 0.16))
+	var tm: StandardMaterial3D = make_mat.call("trunk", Color(0.4, 0.26, 0.16)); var pm: StandardMaterial3D = make_mat.call("puddle", Color(0.3, 0.36, 0.38), 0.1); pm.metallic = 0.2
 	for g in groups:
 		var G: Dictionary = groups[g]
 		if not G.bush.is_empty(): mm["bush%s" % g] = _multi(sph, bm, G.bush, 140.0, true)
@@ -286,3 +278,36 @@ func _plants() -> void:   # bushes on the brush, pines on the hill, boulders on 
 			mm["cone%s" % g] = _multi(cone, pmat, tr, 400.0, true)   # (the hill's pines show from anywhere)
 			mm["trunk%s" % g] = _multi(tk, tm, trunk, 90.0, false)
 		if not G.pud.is_empty(): _multi(disc, pm, G.pud, 70.0, false)
+
+
+func plant_near(i: int) -> bool:   # a bush or pine right next to this cell (digging would leave it hanging over the trench)
+	var r := i / W; var c := i % W
+	for dr in [-1, 0, 1]:
+		for dc in [-1, 0, 1]:
+			var rr: int = r + dr; var cc: int = c + dc
+			if rr < 0 or cc < 0 or rr >= H or cc >= W: continue
+			if bush_at.has(rr * W + cc) or pine_at.has(rr * W + cc): return true
+	return false
+
+
+func has_plants(i: int) -> bool:   # anything to cut: a bush, a pine, or brush ground
+	return bush_at.has(i) or pine_at.has(i) or kind_of(i) == "b"
+
+
+func _unsink_corners(i: int) -> void:   # filled back in: back to how it was (a corner stays down if the cell beside it is still dug)
+	for v in [i, i + 1, i + W, i + W + 1]:
+		if v >= W * H: continue
+		var still := false
+		for c in [v, v - 1, v - W, v - W - 1]:
+			if c >= 0 and c < W * H and kind_of(c) in ["d", "p", "x"]: still = true
+		hts[v] = float(D.heights[v]) / 10.0 - (TRENCH if still else 0.0)
+	var r := i / W; var c := i % W
+	for dr in [-1, 0, 1]:
+		for dc in [-1, 0, 1]:
+			var rr: int = r + dr; var cc: int = c + dc
+			if rr >= 0 and cc >= 0 and rr < H and cc < W: dirty_chunks[Vector2i(mini(cc / CH, ceili(float(W - 1) / CH) - 1), mini(rr / CH, ceili(float(H - 1) / CH) - 1))] = true
+
+
+func _sink_corners(i: int) -> void:   # a dug cell: its four corners go down (a trench wall slopes into the cell next to it)
+	for v in [i, i + 1, i + W, i + W + 1]:
+		if v < W * H: hts[v] = minf(hts[v], float(D.heights[v]) / 10.0 - TRENCH)

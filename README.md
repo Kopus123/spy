@@ -144,10 +144,9 @@ spy/                       the Godot project
   missions/
     gala/                  mission 1: cover (the car briefing), gala (the party; built from spy_src/gala/),
                            gala_test (its tests), gala.json, cover.json, words.json
-    fortress/              mission 2: court (the King's council), the site: site_land.gd (the terrain, trees, stream;
-                           every variable) → hwaseong.gd (you, the map, the crew, orders, saving) →
-                           hwaseong_test.gd (its tests, run as hwaseong_test.tscn), site_plan.gd (planning),
-                           site_build.gd (building walls, gates, towers, floodgates),
+    fortress/              mission 2: court (the King's council) and the site, split into systems that each own
+                           their part (its README is the map): hwaseong.gd sets them up, ground.gd, stores.gd,
+                           treasury.gd, notes.gd, site_plan.gd, site_build.gd; hwaseong_test.gd (its tests);
                            court.json, site.json, hwaseong.json (terrain)
   minigames/               the Endings games; progress.gd is the shared mistake log
     intercept/ slip/ parts/ night/ say/    each game's script, scene and data

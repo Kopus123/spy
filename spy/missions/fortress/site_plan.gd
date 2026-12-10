@@ -11,6 +11,8 @@ extends Node3D
 var site: Node3D
 var notes: Node                 # the site's notes (set before setup)
 var treasury: Node              # money (set before setup)
+const Ground = preload("res://missions/fortress/ground.gd")
+var ground: Ground              # the land (set before setup)
 var stores: Node3D              # timber, earth (set before setup)
 var walls: Array = []          # {pts: [Vector2], closed: bool, segs: [settings]}: settings per stretch (pts[k] → pts[k+1])
 var parts: Array = []          # {kind: gate / tower / floodgate, x, z, size, mat, king: bool, key, ko}
@@ -43,7 +45,7 @@ const TOWER := {"h": 8.0, "win": 0.0, "win_top": "arch", "guns": 3.0, "roof": "y
 
 func setup(s: Node3D, cl: Control, work_bar: Control) -> void:
 	site = s
-	for g in site.D.gates:
+	for g in ground.D.gates:
 		parts.append({"kind": "gate", "x": float(g.x), "z": float(g.z), "size": float(g.size), "mat": "stone", "king": true, "key": g.key, "ko": g.ko, "en": g.en})
 	ghost = MeshInstance3D.new(); add_child(ghost)
 	survey = MeshInstance3D.new(); add_child(survey)
@@ -118,7 +120,7 @@ func _marks() -> void:
 # ---------------------------------------------------------------- geometry
 
 func _scr(p: Vector2) -> Vector2:   # a map point on the screen
-	return site.cam.unproject_position(Vector3(p.x, site.height_at(p.x, p.y), p.y))
+	return site.cam.unproject_position(Vector3(p.x, ground.height_at(p.x, p.y), p.y))
 
 
 func _world(at: Vector2) -> Variant:
@@ -514,7 +516,7 @@ func has_floodgate_at(h: Vector2) -> bool:   # a floodgate whose passages span t
 
 
 func seg_crossings(w: Dictionary, k: int) -> Array:   # where this stretch crosses the stream
-	var out: Array = []; var line: Array = site.D.stream[0]; var e := seg_ends(w, k)
+	var out: Array = []; var line: Array = ground.D.stream[0]; var e := seg_ends(w, k)
 	for i in range(line.size() - 1):
 		var hit: Variant = Geometry2D.segment_intersects_segment(e[0], e[1], Vector2(line[i][0], line[i][1]), Vector2(line[i + 1][0], line[i + 1][1]))
 		if hit != null: out.append(hit)
@@ -522,7 +524,7 @@ func seg_crossings(w: Dictionary, k: int) -> Array:   # where this stretch cross
 
 
 func _crosses_stream() -> Array:   # where a wall crosses the stream (game metres)
-	var out: Array = []; var line: Array = site.D.stream[0]
+	var out: Array = []; var line: Array = ground.D.stream[0]
 	for w in walls:
 		for k in seg_count(w):
 			var e := seg_ends(w, k)
@@ -538,11 +540,11 @@ func footprint() -> Dictionary:   # cells under the walls (the trench is a littl
 		for k in seg_count(w):
 			var e := seg_ends(w, k); var half := float(w.segs[k].t) * Q / 2.0 + 1.0
 			var a: Vector2 = e[0]; var b: Vector2 = e[1]
-			var c0 := int(minf(a.x, b.x) / site.STEP) - 3; var c1 := int(maxf(a.x, b.x) / site.STEP) + 3
-			var r0 := int(minf(a.y, b.y) / site.STEP) - 3; var r1 := int(maxf(a.y, b.y) / site.STEP) + 3
-			for r in range(maxi(r0, 0), mini(r1, site.H - 1) + 1):
-				for c in range(maxi(c0, 0), mini(c1, site.W - 1) + 1):
-					if _dist_seg(Vector2(c * site.STEP + site.STEP / 2, r * site.STEP + site.STEP / 2), a, b) <= half: cells[r * site.W + c] = true
+			var c0 := int(minf(a.x, b.x) / ground.STEP) - 3; var c1 := int(maxf(a.x, b.x) / ground.STEP) + 3
+			var r0 := int(minf(a.y, b.y) / ground.STEP) - 3; var r1 := int(maxf(a.y, b.y) / ground.STEP) + 3
+			for r in range(maxi(r0, 0), mini(r1, ground.H - 1) + 1):
+				for c in range(maxi(c0, 0), mini(c1, ground.W - 1) + 1):
+					if _dist_seg(Vector2(c * ground.STEP + ground.STEP / 2, r * ground.STEP + ground.STEP / 2), a, b) <= half: cells[r * ground.W + c] = true
 	if site.build != null:   # and under the gates on the walls: their bases are wider than the wall
 		for p in parts:
 			if p.kind in ["gate", "tower"] and _on_wall(p):
@@ -565,7 +567,7 @@ func problem_list() -> Array:   # [english, korean]
 	if cross.any(func(h): return not has_floodgate_at(h)): out.append(["no floodgate where the wall crosses the stream", R.stream])   # (its arches have to span the water)
 	if parts.any(func(p): return p.kind == "floodgate" and p.get("grates", "yes") != "yes"): out.append(["a floodgate has no iron grates: enemies could come in along the stream", R.no_grates])
 	if parts.any(func(p): return p.kind == "floodgate" and p.get("top", "arch") == "flat"): out.append(["a floodgate has flat-topped passages with no arches: the stone over them will crack", R.flood_flat])
-	if footprint().keys().any(func(i): return site.kind_of(i) == "m"): out.append(["the wall runs over mud: drain it first", R.mud])
+	if footprint().keys().any(func(i): return ground.kind_of(i) == "m"): out.append(["the wall runs over mud: drain it first", R.mud])
 	if walls.any(func(w): return w.segs.any(func(s): return float(s.h) > float(s.t) * 1.3)): out.append(["a stretch is too tall for how thick it is: it could fall over", R.thin])
 	if parts.any(func(p): return p.kind == "tower" and _on_wall(p) and float(p.get("h", 8.0)) <= wall_h_near(Vector2(p.x, p.z))): out.append(["a watchtower is no taller than the wall beside it: you can't see over the wall from it", R.tower_low])
 	if parts.any(func(p): return p.kind == "tower" and float(p.get("win", 0.0)) > 0 and p.get("win_top", "arch") == "flat"): out.append(["a watchtower has flat-topped windows with no arch: the stone over them will crack", R.flat_windows])
@@ -592,9 +594,9 @@ func review() -> void:   # the stonemason looks it over; then you can mark the t
 func mark_trench() -> void:   # along the plan: cut where things grow, drain the mud, dig the rest (you still give each order)
 	var n := {"cut": 0, "drain": 0, "dig": 0}
 	for i in footprint():
-		if site.queued.has(i) or site.kind_of(i) in ["d", "p"]: continue
-		if site.has_plants(i): site.painted[i] = "cut"
-		elif site.kind_of(i) in ["m", "x"]: site.painted[i] = "drain"
+		if site.queued.has(i) or ground.kind_of(i) in ["d", "p"]: continue
+		if ground.has_plants(i): site.painted[i] = "cut"
+		elif ground.kind_of(i) in ["m", "x"]: site.painted[i] = "drain"
 		else: site.painted[i] = "dig"
 		n[site.painted[i]] += 1
 	site.paint_dirty = true
@@ -629,18 +631,18 @@ func redraw() -> void:
 			if s.has("b") and s.b.state in ["building", "done", "cracked"]: f0 = 1.0 if s.b.state != "building" else float(s.b.done) / maxf(site.build.units_of(w, k), 1)
 			var ns := maxi(1, ceili(a.distance_to(b) / 5.0))
 			for j in ns + 1:   # a stake every 5 m, string between them at knee height
-				var q := a.lerp(b, float(j) / ns); var qy: float = site.height_at(q.x, q.y)
+				var q := a.lerp(b, float(j) / ns); var qy: float = ground.height_at(q.x, q.y)
 				_box(sv, Vector3(q.x, qy - 0.1, q.y), Vector3(0.09, 0, 0), 0.09, 1.0, Color(0.55, 0.38, 0.22))
 				_box(sv, Vector3(q.x, qy + 0.9, q.y), Vector3(0.14, 0, 0), 0.14, 0.12, Color(0.85, 0.2, 0.15))   # (a red rag tied on top)
 				if j < ns:
-					var q2 := a.lerp(b, float(j + 1) / ns); var y2: float = site.height_at(q2.x, q2.y)
+					var q2 := a.lerp(b, float(j + 1) / ns); var y2: float = ground.height_at(q2.x, q2.y)
 					var mid3 := Vector3((q.x + q2.x) / 2, (qy + y2) / 2 + 0.7, (q.y + q2.y) / 2)
 					_box(sv, mid3, Vector3(q2.x - q.x, 0, q2.y - q.y), 0.035, 0.035, Color(0.93, 0.9, 0.8))
 			var n := maxi(1, ceili(a.distance_to(b) / 3.0))
 			for j in n:   # in short pieces that follow the ground
 				if (j + 0.5) / n < f0: continue
 				var p0 := a.lerp(b, float(j) / n); var p1 := a.lerp(b, float(j + 1) / n); var m := (p0 + p1) / 2
-				var y := minf(site.height_at(p0.x, p0.y), site.height_at(p1.x, p1.y)) - 0.2
+				var y := minf(ground.height_at(p0.x, p0.y), ground.height_at(p1.x, p1.y)) - 0.2
 				var h := float(s.h) * 0.6; var t := float(s.t) * Q   # (heights at human scale: see site_build.HQ)
 				var col: Color = Color(1, 0.85, 0.3, 0.45) if picked else (Color(1, 0.55, 0.1, 0.5) if to_build else cols[s.mat])
 				var along := Vector3(p1.x - p0.x, 0, p1.y - p0.y)
@@ -656,7 +658,7 @@ func redraw() -> void:
 							var off: Vector2 = Vector2(-dd.y, dd.x) * (t / 2 - 0.1) * sg
 							_box(st, Vector3(mid.x + off.x, y + h, mid.y + off.y), Vector3(dd.x, 0, dd.y) * gap * 0.6, 0.18, 0.35, col.darkened(0.1))
 	for i in parts.size():   # parts: a gate is a block with a passage, a tower a taller block, a floodgate a low block of arches
-		var p: Dictionary = parts[i]; var c := Vector3(p.x, site.height_at(p.x, p.z) - 0.2, p.z)
+		var p: Dictionary = parts[i]; var c := Vector3(p.x, ground.height_at(p.x, p.z) - 0.2, p.z)
 		if p.has("b") and p.b.state != "fallen": continue   # (being built, or built: the real thing stands there)
 		var col := Color(1, 0.85, 0.3, 0.5) if sel.get("part", -1) == i else (Color(1, 0.55, 0.1, 0.5) if site.build != null and site.build.psel.has(p) else (Color(0.5, 0.72, 1.0, 0.3) if _on_wall(p) else Color(0.95, 0.2, 0.15, 0.5)))
 		var sz := float(p.size)
@@ -701,7 +703,7 @@ func _draw_handles() -> void:   # the points you can drag, sized to stay the sam
 	handles.instance_count = pts.size()
 	for i in pts.size():
 		var p: Vector2 = pts[i][0]; var rr: float = r * float(pts[i][2])
-		handles.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(rr, 1, rr)), Vector3(p.x, site.height_at(p.x, p.y) + 2.5, p.y)))
+		handles.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(rr, 1, rr)), Vector3(p.x, ground.height_at(p.x, p.y) + 2.5, p.y)))
 		handles.set_instance_color(i, pts[i][1])
 
 
@@ -711,7 +713,7 @@ func _draw_labels() -> void:   # the King's gates, named
 		if not p.king: continue
 		var l := Label3D.new(); l.text = "%s\n%s" % [p.ko, String(p.en).split(",")[0]]; l.font = site.F_SONG; l.font_size = 96; l.outline_size = 18
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.fixed_size = true; l.pixel_size = 0.00045; l.offset = Vector2(0, 150)   # (above its marker, not on it)
-		l.position = Vector3(p.x, site.height_at(p.x, p.z) + 6.0, p.z); add_child(l); labels.append(l)
+		l.position = Vector3(p.x, ground.height_at(p.x, p.z) + 6.0, p.z); add_child(l); labels.append(l)
 
 
 var sketch_mi: MeshInstance3D
@@ -724,7 +726,7 @@ func _draw_sketch() -> void:   # the line under your finger while you draw
 	for i in sketch.size() - 1:
 		var a := sketch[i]; var b := sketch[i + 1]; var d := (b - a).normalized(); var s := Vector2(-d.y, d.x) * w
 		var y := 3.0
-		var q := [Vector3(a.x - s.x, site.height_at(a.x, a.y) + y, a.y - s.y), Vector3(b.x - s.x, site.height_at(b.x, b.y) + y, b.y - s.y), Vector3(b.x + s.x, site.height_at(b.x, b.y) + y, b.y + s.y), Vector3(a.x + s.x, site.height_at(a.x, a.y) + y, a.y + s.y)]
+		var q := [Vector3(a.x - s.x, ground.height_at(a.x, a.y) + y, a.y - s.y), Vector3(b.x - s.x, ground.height_at(b.x, b.y) + y, b.y - s.y), Vector3(b.x + s.x, ground.height_at(b.x, b.y) + y, b.y + s.y), Vector3(a.x + s.x, ground.height_at(a.x, a.y) + y, a.y + s.y)]
 		for k in [0, 1, 2, 0, 2, 3]: st.add_vertex(q[k])
 	sketch_mi.mesh = st.commit()
 
