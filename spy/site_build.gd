@@ -183,7 +183,7 @@ func _give(frame: String, v: Dictionary, f: int) -> void:
 		site.money -= int(site.S.confused_cost); lines.append({"who": F, "ko": site.S.confused})
 		site.toast("They didn't follow: %s is too polite for workers (use -아라/-어라). −%d냥, nothing done." % [v.forms[f], int(site.S.confused_cost)], true)
 	elif not v.get("right", false):
-		site.money -= cost / 10; lines.append({"who": F, "ko": site.S.yes}); lines.append({"who": F, "ko": v.says})
+		site.money -= cost / 10; lines.append({"who": F, "ko": v.says})
 		site.toast("Wrong word: %s means \"%s\", so that's what they did. −%s냥 in wages wasted." % [v.stem, v.en, site._n(cost / 10)], true)
 	else:
 		# what can go up: the ground under it has to be dug; unpacked trench is allowed, with a warning

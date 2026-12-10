@@ -9,6 +9,10 @@ run/main_scene="res://menu.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
 
+[autoload]
+
+AgentBridge="*res://agent_bridge.gd"
+
 [display]
 
 window/size/viewport_width=1280

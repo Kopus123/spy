@@ -61,6 +61,7 @@ func setup(s: Node3D, cl: Control, work_bar: Control) -> void:
 		b.pressed.connect(func(): tool = "" if tool == k else k; _marks())
 	var undo: Button = site._button(bar, "되돌리기\nundo", 20, Vector2(120, 96)); undo.pressed.connect(_undo); tool_bs["_undo"] = undo
 	var rev: Button = site._button(bar, "검토\nreview", 22, Vector2(130, 96)); rev.pressed.connect(review); tool_bs["_review"] = rev
+	cl.move_child(mode_b, -1)   # (on top of the bar, or the bar's background hides it)
 	info_l = Label.new(); info_l.add_theme_font_size_override("font_size", 17); info_l.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82))
 	info_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); info_l.add_theme_constant_override("outline_size", 4); bar.add_child(info_l)
 	# the settings panel: whatever you've tapped
@@ -76,7 +77,7 @@ func layout(r: Vector2, work_bar: Control) -> void:
 	for k in ["wall", "gate", "tower", "floodgate", "delete", "_undo"]: tool_bs[k].position = Vector2(x, 12); x += 126
 	tool_bs["_review"].position = Vector2(x, 12); x += 140
 	info_l.position = Vector2(x, 12)
-	panel.position = Vector2(16, 160)
+	panel.position = Vector2(16, 14)   # (at the top: tall settings stay clear of the tool bar)
 
 
 func show_bar(map: bool) -> void:   # on the map: the switch; plan mode: this bar instead of the work tools
@@ -277,6 +278,13 @@ func _place(kind: String, at: Vector2) -> void:   # tapped on a wall: it sits in
 	var p: Variant = _world(at)
 	if p == null: return
 	var s := _hit_seg(at)
+	if s.is_empty() and not sel.is_empty():   # (something's selected: a tap on empty ground just closes its panel)
+		sel = {}; redraw(); _panel(); return
+	if kind == "floodgate":   # near where a wall crosses the stream: it goes right over the water
+		var best: Variant = null; var bd: float = maxf(15.0, 50.0 * site._m_per_px())
+		for h in _crosses_stream():
+			if (h as Vector2).distance_to(p) < bd: bd = (h as Vector2).distance_to(p); best = h
+		if best != null: p = best; s = {}
 	if not s.is_empty():
 		var e := seg_ends(walls[s.wall], s.seg); var a: Vector2 = e[0]; var b: Vector2 = e[1]
 		var t := clampf(((p as Vector2) - a).dot(b - a) / maxf((b - a).length_squared(), 0.0001), 0, 1); p = a + (b - a) * t
@@ -358,8 +366,12 @@ func _part_panel(p: Dictionary) -> void:
 	_options("재료 · material", p, "mat", [["돌", "stone", "stone"], ["벽돌", "brick", "brick"]])
 
 
-func _title(t: String) -> void:
-	var l := Label.new(); l.text = t; l.add_theme_font_size_override("font_size", 22); l.add_theme_font_override("font", site.F_SONG); l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12)); panel_box.add_child(l)
+func _title(t: String) -> void:   # the heading, and ✕ to close the panel
+	var row := HBoxContainer.new(); panel_box.add_child(row)
+	var l := Label.new(); l.text = t; l.add_theme_font_size_override("font_size", 22); l.add_theme_font_override("font", site.F_SONG); l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12))
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(l)
+	var x := Button.new(); x.text = "✕"; x.custom_minimum_size = Vector2(56, 48); x.add_theme_font_size_override("font_size", 24); row.add_child(x)
+	x.pressed.connect(func(): sel = {}; redraw(); _panel())
 
 
 func _line(t: String) -> void:
@@ -378,9 +390,9 @@ func _stepper(name: String, d: Dictionary, key: String, lo: float, hi: float, un
 			v.add_theme_font_size_override("font_size", 20); v.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); row.add_child(v)
 
 
-func _options(name: String, d: Dictionary, key: String, opts: Array) -> void:   # [korean, english, value]
-	var l := Label.new(); l.text = name; l.add_theme_font_size_override("font_size", 17); l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); panel_box.add_child(l)
+func _options(name: String, d: Dictionary, key: String, opts: Array) -> void:   # [korean, english, value]: on one row with its name
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 6); panel_box.add_child(row)
+	var l := Label.new(); l.text = name; l.custom_minimum_size.x = 210; l.add_theme_font_size_override("font_size", 17); l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); row.add_child(l)
 	for o in opts:
 		var b := Button.new(); b.text = "%s\n%s" % [o[0], o[1]]; b.custom_minimum_size = Vector2(104, 52); b.add_theme_font_size_override("font_size", 15)
 		if d[key] == o[2]: b.modulate = Color(1.3, 1.15, 0.6)
@@ -423,7 +435,7 @@ func _info() -> void:
 	if info_l == null: return
 	var n := 0.0
 	for w in walls: n += _wall_len(w)
-	info_l.text = "성벽 %d m (실제)\n예상 %s냥\nwall %d m · estimate" % [roundi(n / Q), site._n(total_cost()), roundi(n / Q)]
+	info_l.text = "성벽 %d m (실제) · 문 %d\n예상 %s냥\nwall %d m, %d gates · estimate" % [roundi(n / Q), parts.filter(func(p): return p.kind == "gate").size(), site._n(total_cost()), roundi(n / Q), parts.filter(func(p): return p.kind == "gate").size()]   # (the King's gates count from the start)
 
 
 func _on_wall(p: Dictionary) -> bool:   # a part touching some wall
@@ -488,7 +500,7 @@ func problem_list() -> Array:   # [english, korean]
 		if p.king and not _on_wall(p): out.append(["%s (%s) isn't joined to a wall: it would fall" % [p.ko, String(p.en).split(",")[0]], String(R.gate_loose).replace("{name}", p.ko)])
 	if parts.any(func(p): return not p.king and not _on_wall(p)): out.append(["a part stands on its own, off the walls: it would fall", R.part_loose])
 	var cross := _crosses_stream()
-	if cross.any(func(h): return not parts.any(func(p): return p.kind == "floodgate" and Vector2(p.x, p.z).distance_to(h) < 6.0)): out.append(["no floodgate where the wall crosses the stream", R.stream])
+	if cross.any(func(h): return not parts.any(func(p): return p.kind == "floodgate" and Vector2(p.x, p.z).distance_to(h) < 3.3 * float(p.size) + 2.0)): out.append(["no floodgate where the wall crosses the stream", R.stream])   # (its arches have to span the water)
 	if footprint().keys().any(func(i): return site.kind_of(i) == "m"): out.append(["the wall runs over mud: drain it first", R.mud])
 	if walls.any(func(w): return w.segs.any(func(s): return float(s.h) > float(s.t) * 1.3)): out.append(["a stretch is too tall for how thick it is: it could fall over", R.thin])
 	if total_cost() > site.money: out.append(["it costs more than you have (%s냥)" % site._n(total_cost()), R.broke])
@@ -609,12 +621,17 @@ func _draw_handles() -> void:   # the points you can drag, sized to stay the sam
 	var r: float = 9.0 * site._m_per_px() if site.map_view else 0.6
 	var pts: Array = []
 	for wi in walls.size():
-		for pi in walls[wi].pts.size(): pts.append([walls[wi].pts[pi], sel.get("wall", -1) == wi])
+		for pi in walls[wi].pts.size(): pts.append([walls[wi].pts[pi], Color(1, 0.85, 0.3) if sel.get("wall", -1) == wi else Color(1, 1, 1), 1.0])
+	if site.map_view:   # the parts, as markers you can find on the map: gold gates, orange towers, blue floodgates; red if off the walls
+		var kc := {"gate": Color(0.95, 0.75, 0.2), "tower": Color(0.95, 0.5, 0.15), "floodgate": Color(0.25, 0.65, 1.0)}
+		for i in parts.size():
+			var p: Dictionary = parts[i]
+			pts.append([Vector2(p.x, p.z), Color(1, 1, 0.6) if sel.get("part", -1) == i else (kc[p.kind] if _on_wall(p) else Color(0.95, 0.2, 0.15)), 1.5])
 	handles.instance_count = pts.size()
 	for i in pts.size():
-		var p: Vector2 = pts[i][0]
-		handles.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(r, 1, r)), Vector3(p.x, site.height_at(p.x, p.y) + 2.5, p.y)))
-		handles.set_instance_color(i, Color(1, 0.85, 0.3) if pts[i][1] else Color(1, 1, 1))
+		var p: Vector2 = pts[i][0]; var rr: float = r * float(pts[i][2])
+		handles.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(rr, 1, rr)), Vector3(p.x, site.height_at(p.x, p.y) + 2.5, p.y)))
+		handles.set_instance_color(i, pts[i][1])
 
 
 func _draw_labels() -> void:   # the King's gates, named
@@ -622,7 +639,7 @@ func _draw_labels() -> void:   # the King's gates, named
 	for p in parts:
 		if not p.king: continue
 		var l := Label3D.new(); l.text = "%s\n%s" % [p.ko, String(p.en).split(",")[0]]; l.font = site.F_SONG; l.font_size = 96; l.outline_size = 18
-		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.fixed_size = true; l.pixel_size = 0.00045
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.fixed_size = true; l.pixel_size = 0.00045; l.offset = Vector2(0, 150)   # (above its marker, not on it)
 		l.position = Vector3(p.x, site.height_at(p.x, p.z) + 6.0, p.z); add_child(l); labels.append(l)
 
 

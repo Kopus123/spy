@@ -27,6 +27,11 @@ var tool := ""                             # "", "cut", "dig", "erase"
 var tool_bs := {}
 var order_b: Button
 var cost_l: Label
+var nt: PanelContainer   # (the next-step line's tag)
+var log_b: Button
+var log_pc: PanelContainer
+var log_l: Label
+var log_lines: Array = []   # [text, key]: the last notes, newest last
 var bar: Control
 var res_l: Label
 var money := 0
@@ -381,7 +386,7 @@ func _mount() -> void:
 
 
 func _ride_text() -> void:
-	ride_b.text = "내리기" if riding else ("오는 중…" if calling else "말 타기")
+	ride_b.text = "내리기\nget off" if riding else ("오는 중…\ncoming" if calling else "말 타기\nride")
 
 
 func _ball(parent: Node3D, r: float, at: Vector3, m: Material, squash := Vector3.ONE) -> void:
@@ -421,17 +426,22 @@ func _hud() -> void:
 	var title := PanelContainer.new(); title.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); title.position = Vector2(20, 70); title.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(title)
 	var tl := Label.new(); tl.text = "화성 터 · the site at Suwon"; tl.add_theme_font_size_override("font_size", 18); tl.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); title.add_child(tl)
 	menu_b = _button(cl, "MENU", 22, Vector2(116, 52)); menu_b.pressed.connect(func(): get_tree().change_scene_to_file("res://menu.tscn"))
-	map_b = _button(cl, "지도", 22, Vector2(116, 52)); map_b.pressed.connect(_toggle_map)
-	ride_b = _button(cl, "말 타기", 22, Vector2(116, 52)); ride_b.pressed.connect(_ride)
+	map_b = _button(cl, "지도\nmap", 16, Vector2(116, 52)); map_b.pressed.connect(_toggle_map)
+	ride_b = _button(cl, "말 타기\nride", 16, Vector2(116, 52)); ride_b.pressed.connect(_ride)
+	log_b = _button(cl, "기록
+log", 16, Vector2(116, 52)); log_b.pressed.connect(_show_log)   # the notes so far (at 20× they go by fast)
+	log_pc = PanelContainer.new(); log_pc.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(18, 12, 18, 12))); log_pc.visible = false; log_pc.z_index = 30; cl.add_child(log_pc)
+	log_l = Label.new(); log_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; log_l.custom_minimum_size.x = 560; log_l.add_theme_font_size_override("font_size", 17); log_l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); log_pc.add_child(log_l)
+	log_pc.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: log_pc.visible = false)
 	speed_b = _button(cl, "1×", 22, Vector2(116, 52))   # (while developing: run the site 1×, 10× or 20× as fast)
 	speed_b.pressed.connect(func():
 		Engine.time_scale = {1.0: 10.0, 10.0: 20.0}.get(Engine.time_scale, 1.0); speed_b.text = "%d×" % int(Engine.time_scale))
 	reset_b = _button(cl, "RESET", 20, Vector2(116, 52))   # (while developing: start the site over; tap twice)
 	reset_b.pressed.connect(func():
-		if reset_b.text == "RESET": reset_b.text = "SURE?"; get_tree().create_timer(3.0).timeout.connect(func(): if is_instance_valid(reset_b): reset_b.text = "RESET")
+		if reset_b.text == "RESET": reset_b.text = "SURE?\ntap again"; reset_b.add_theme_font_size_override("font_size", 16); get_tree().create_timer(6.0, true, false, true).timeout.connect(func(): if is_instance_valid(reset_b): reset_b.text = "RESET"; reset_b.add_theme_font_size_override("font_size", 20))
 		else: reset_game())
 	var rt := PanelContainer.new(); rt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); rt.position = Vector2(20, 112); rt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(rt)
-	var nt := PanelContainer.new(); nt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); nt.position = Vector2(20, 154); nt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(nt)
+	nt = PanelContainer.new(); nt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); nt.position = Vector2(20, 154); nt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(nt)
 	next_l = Label.new(); next_l.add_theme_font_size_override("font_size", 19); next_l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); nt.add_child(next_l)   # what to do next
 	jobs_box = VBoxContainer.new(); jobs_box.position = Vector2(20, 198); jobs_box.add_theme_constant_override("separation", 4); jobs_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(jobs_box)
 	toast_box = VBoxContainer.new(); toast_box.add_theme_constant_override("separation", 6); toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; toast_box.z_index = 20; cl.add_child(toast_box)
@@ -446,12 +456,35 @@ func _hud() -> void:
 	get_viewport().size_changed.connect(_layout); _layout()
 
 
+func _show_log(keep := false) -> void:   # 기록: the notes so far, newest first; tap it (or 기록 again) to close
+	if log_pc.visible and not keep: log_pc.visible = false; return
+	var r := get_viewport().get_visible_rect().size
+	var lines: Array = log_lines.map(func(x): return "• " + String(x[0])); lines.reverse()
+	log_l.text = "기록 · notes so far (newest first)
+
+" + ("
+".join(lines) if not lines.is_empty() else "(nothing yet)")
+	log_pc.visible = true; log_pc.reset_size(); log_pc.position = Vector2(r.x - 150 - 600, 14)
+
+
+func _set_next(t: String) -> void:   # the next-step line: wrapped short of the buttons on the right; the work list and notes go under it
+	var r := get_viewport().get_visible_rect().size; var maxw := r.x - 20 - 150 - 32
+	if next_l.text != t:
+		next_l.text = t
+		var w := next_l.get_theme_font("font").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+		next_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if w > maxw else TextServer.AUTOWRAP_OFF
+		next_l.custom_minimum_size.x = maxw if w > maxw else 0.0
+		nt.reset_size()
+	var below := nt.position.y + nt.size.y + 8
+	jobs_box.position.y = below; toast_box.position.y = below
+
+
 func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
 	fps_l.position = Vector2(r.x - 250, 22)
-	toast_box.position = Vector2(470, 14); toast_box.size.x = r.x - 470 - 280   # (between the tags on the left and the buttons on the right)
+	toast_box.position = Vector2(470, 198); toast_box.size.x = r.x - 470 - 150   # (under the next-step line, right of the work list, left of the buttons)
 	toast_w = toast_box.size.x
-	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258)
+	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320)
 	bar.position = Vector2(0, r.y - 120); bar.size = Vector2(r.x, 120)
 	var x := maxf(124.0, (r.x - (TOOLS.size() * 124 - 4 + 14 + 150 + 16 + 220)) / 2.0)   # (right of the plan / work switch)
 	for k in TOOLS: tool_bs[k].position = Vector2(x, 12); x += 124
@@ -461,12 +494,11 @@ func _layout() -> void:
 
 
 func _toggle_map() -> void:   # the whole site from above, and back; on the map you can mark ground to clear
-	map_view = not map_view; map_b.text = "돌아가기" if map_view else "지도"
+	map_view = not map_view; map_b.text = "돌아가기\nback" if map_view else "지도\nmap"
 	if map_view: map_h = _map_top(); map_at = Vector2(W, H) * STEP / 2
 	for p in plant_mis: p[0].visibility_range_end = 0.0 if map_view else p[1]   # every tree shows on the map
 	sun.shadow_enabled = not map_view
 	paint_dirty = true
-	map_b.add_theme_font_size_override("font_size", 18 if map_view else 22)
 	if not map_view: tool = ""; _tool_marks()
 	bar.visible = map_view and not plan.on
 	_place_camera()
@@ -502,8 +534,11 @@ func _m_per_px() -> float:   # on the map: how many metres one screen pixel cove
 	return 2.0 * map_h * tan(deg_to_rad(cam.fov / 2.0)) / get_viewport().get_visible_rect().size.y
 
 
-func _zoom(f: float) -> void:
-	if map_view: map_h *= f
+func _zoom(f: float, at := Vector2(-1, -1)) -> void:   # on the map, towards the point under your fingers (or the mouse), not the middle
+	if map_view:
+		var before: Variant = _flat(at) if at.x >= 0 else null
+		map_h *= f; _place_camera()
+		if before != null: map_at += (before as Vector2) - (_flat(at) as Vector2)
 	else: dist = clampf(dist * f, 8.0, 140.0)
 	_place_camera()
 	if map_view and plan != null: plan._draw_handles()
@@ -524,12 +559,12 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag and touches.size() == 2:
 		touches[e.index] = e.position
 		var d: float = touches.values()[0].distance_to(touches.values()[1]); var mid: Vector2 = (touches.values()[0] + touches.values()[1]) / 2
-		if pinch_from > 0.0 and d > 0.0: _zoom(pinch_from / d)
+		if pinch_from > 0.0 and d > 0.0: _zoom(pinch_from / d, mid if map_view else Vector2(-1, -1))
 		if map_view: map_at -= (mid - pinch_mid) * _m_per_px(); _place_camera()
 		pinch_from = d; pinch_mid = mid
 	elif e is InputEventMouseButton:
-		if e.button_index == MOUSE_BUTTON_WHEEL_UP: _zoom(0.9)
-		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: _zoom(1.1)
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP: _zoom(0.9, e.position)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: _zoom(1.1, e.position)
 		elif e.button_index == MOUSE_BUTTON_LEFT:
 			if box.visible: return
 			if map_view and tool == "build" and touches.size() < 2:   # building: tap stretches of the plan to pick them
@@ -550,6 +585,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		if not dragging: return
 		if map_view: map_at -= e.relative * _m_per_px(); _place_camera()   # one finger on the map (no tool): slide it
 		else: yaw -= e.relative.x * 0.006; pitch = clampf(pitch - e.relative.y * 0.004, -1.35, -0.08); _place_camera()
+
+
+func _flat(at: Vector2) -> Vector2:   # the map point under a spot on the screen (the camera looks straight down)
+	var from := cam.project_ray_origin(at); var dir := cam.project_ray_normal(at)
+	var p := from + dir * (-from.y / minf(dir.y, -0.001))
+	return Vector2(p.x, p.z)
 
 
 func ground_hit(at: Vector2) -> Variant:   # where a point on the screen meets the land (marching down the ray), or null
@@ -616,7 +657,7 @@ func _process(dt: float) -> void:
 	jobs_t -= dt
 	if jobs_t <= 0.0: jobs_t = 0.25; _jobs()
 	next_t -= dt
-	if next_t <= 0.0: next_t = 0.5; next_l.text = "다음 · next:  " + _next_step()
+	if next_t <= 0.0: next_t = 0.5; _set_next("다음 · next:  " + _next_step())
 	save_t += dt
 	if save_t > 5.0:   # every few seconds, if anything changed
 		save_t = 0.0
@@ -671,7 +712,7 @@ func _cost_text() -> void:
 	var lines: Array = []
 	for k in ["cut", "dig", "pack", "drain"]:
 		if n[k] > 0: lines.append("%s %d칸 · %s냥" % [{"cut": "베기", "dig": "파기", "pack": "다지기", "drain": "물 빼기"}[k], n[k], _n(_cost(k))])
-	if build != null and build.has_picks(): lines.append("쌓기 %s · %s냥" % [build.picks_text(), _n(build.picked_cost())])
+	if build != null and build.has_picks(): lines.append("쌓기 %s\n%s냥" % [build.picks_text(), _n(build.picked_cost())])
 	cost_l.text = "\n".join(lines) if not lines.is_empty() else "칠한 곳 없음\nnothing marked"
 	cost_l.add_theme_font_size_override("font_size", 17)
 
@@ -731,10 +772,14 @@ func _paint_at(at: Vector2) -> void:   # a round brush, the same size on the scr
 	if mud_marked and not mud_warned:   # the warning: digging in mud floods (you can still do it)
 		mud_warned = true; painting = false
 		box.say([{"who": "십장 · the foreman", "ko": S.mud_warn}], "", S.gloss, Callable())
-	if flood_refused and not told.has("no_pack_flood"):
-		told.no_pack_flood = true; painting = false
-		box.say([{"who": "십장 · the foreman", "ko": S.no_pack_flood}], "", S.gloss, Callable())
+		toast("⚠ That's mud: dug without draining it floods and caves in. Drain it first (물 빼기), or dig anyway.", true, "mud")
+	if flood_refused:
+		toast("Flooded pits can't be packed: drain them first (물 빼기).", true, "no_pack_flood")
+		if not told.has("no_pack_flood"):
+			told.no_pack_flood = true; painting = false
+			box.say([{"who": "십장 · the foreman", "ko": S.no_pack_flood}], "", S.gloss, Callable())
 	var why: String = {"dig": "need_cut", "pack": "need_dig", "drain": "need_mud"}.get(tool, "need_cut")
+	if refused: toast({"need_cut": "Can't dig there yet: trees or brush in the way. Cut it first (베기).", "need_dig": "Packing (다지기) only works on ground that's been dug: some of that wasn't marked.", "need_mud": "Draining (물 빼기) only works on mud or flooded pits: some of that wasn't marked."}[why], true, why)
 	if refused and not told.has(why):
 		told[why] = true; painting = false
 		box.say([{"who": "십장 · the foreman", "ko": S[why]}], "", S.gloss, Callable())
@@ -755,6 +800,7 @@ func _redraw_paint() -> void:   # marked cells tinted on the ground: amber to cu
 
 
 func _order() -> void:   # what's marked, said to the foreman: the verb, then the ending
+	if box.double_tap(): return   # (a fast second tap on 다음 that landed here as the box closed)
 	if tool == "build" or (painted.is_empty() and build.has_picks()): build.order(); return
 	var kind := tool if tool in ["cut", "dig", "pack", "drain"] else ""
 	if kind == "" or not painted.values().has(kind):
@@ -800,8 +846,8 @@ func _give(kind: String, frame: String, v: Dictionary, f: int) -> void:   # you 
 		if v.get("kind", "") == "burn": told["burn_pending"] = true
 		mud_warned = false   # (a new dig in mud gets the warning again)
 	else:   # the wrong job, done properly: the wages are gone
-		money -= cost; lines.append({"who": F, "ko": S.yes}); lines.append({"who": F, "ko": v.says})
-		toast("Wrong word: %s means \"%s\", so that's what they did. −%s냥 wasted%s." % [v.stem, v.en, _n(cost), "; the trench is filled back in" if v.get("kind", "") == "fill" else ""], true)
+		money -= cost; lines.append({"who": F, "ko": v.says})   # (no "yes sir, right away" first: he's reporting what they did)
+		toast("Wrong word: %s means \"%s\", so that's what they did. −%s냥 wasted%s. Mark it again to have it done right." % [v.stem, v.en, _n(cost), "; the trench is filled back in" if v.get("kind", "") == "fill" else ""], true)
 		for i in painted.keys():
 			if painted[i] != kind: continue
 			painted.erase(i)
@@ -1178,8 +1224,12 @@ func _sink(i: int) -> void:   # a dug cell: its four corners go down (a trench w
 
 
 func toast(text: String, warn := false, key := "") -> void:   # a short note at the top: what just happened, in English (even if you skip every Korean line)
-	for t in toasts:   # (the same kind of note still showing: update it rather than stack another)
-		if key != "" and t.size() > 2 and t[2] == key: (t[0].get_child(0) as Label).text = text; t[1] = 5.0; t[0].modulate.a = 1.0; return
+	if key != "" and not log_lines.is_empty() and log_lines.back()[1] == key: log_lines.back()[0] = ("⚠ " if warn else "") + text
+	elif log_lines.is_empty() or log_lines.back()[0] != ("⚠ " if warn else "") + text: log_lines.append([("⚠ " if warn else "") + text, key])   # (not the same note twice in a row)
+	if log_lines.size() > 14: log_lines.pop_front()
+	if log_pc != null and log_pc.visible: _show_log(true)
+	for t in toasts:   # (the same kind of note, or the very same note, still showing: update it rather than stack another)
+		if (key != "" and t.size() > 2 and t[2] == key) or (t[0].get_child(0) as Label).text == text: (t[0].get_child(0) as Label).text = text; t[1] = 5.0; t[0].modulate.a = 1.0; return
 	var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 6, 16, 6))); pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := Label.new(); l.text = text; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = toast_w - 32; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", 20); l.add_theme_color_override("font_color", Color(0.6, 0.1, 0.06) if warn else Color(0.137, 0.09, 0.063)); pc.add_child(l)
@@ -1209,7 +1259,7 @@ func _jobs() -> void:   # the work list
 	var now := Time.get_ticks_msec()
 	orders = orders.filter(func(o): return int(o.get("at_done", 0)) == 0 or now - int(o.at_done) < 5000)
 	var rows: Array = []
-	for o in orders: rows.append([("✓ " if int(o.done) >= int(o.total) else "") + "%s  %d / %d" % [JOB_EN[o.kind], o.done, o.total], float(o.done) / maxf(float(o.total), 1.0), false])
+	for o in orders: rows.append([("✓ " if int(o.done) >= int(o.total) else "") + "%s  %d / %d" % ["태우기 · burning brush & trees (no timber)" if o.get("burn", false) else JOB_EN[o.kind], o.done, o.total], float(o.done) / maxf(float(o.total), 1.0), false])
 	var waiting := 0
 	for p in piles: waiting += int(p.logs)
 	for w in workers: waiting += int(w.get("logs", 0))
@@ -1420,6 +1470,8 @@ func _shot(nm: String) -> void:
 
 func _finger(b: Control) -> void:   # (tester) a real touch on the middle of a button: down, up
 	var at := b.get_global_rect().get_center()
+	if b != box.next_b and Time.get_ticks_msec() - int(box.taps[1][0]) < 450 and at.distance_to(box.taps[1][1]) < 60:
+		await get_tree().create_timer(0.45, true, false, true).timeout   # (a person doesn't tap the same spot twice that fast; the game ignores it if they do)
 	for down in [true, false]:
 		var t := InputEventScreenTouch.new(); t.index = 0; t.position = at; t.pressed = down; Input.parse_input_event(t)
 		await get_tree().create_timer(0.08).timeout
@@ -1523,7 +1575,7 @@ func _run_test() -> void:
 	var a := _find("f", Vector3(W * STEP * 0.8, 0, H * STEP * 0.3)); player.position = a; target = a
 	_check(player.position.distance_to(horse.position) > 50, "the horse is far away (%.0f m)" % player.position.distance_to(horse.position))
 	_ride()
-	_check(calling and not riding and ride_b.text == "오는 중…", "말 타기: he's called over")
+	_check(calling and not riding and ride_b.text.begins_with("오는 중…"), "말 타기: he's called over")
 	for k in 600:
 		_process(1.0 / 30.0)
 		if riding: break
@@ -1536,7 +1588,7 @@ func _run_test() -> void:
 	yaw = 2.2; pitch = -0.25; dist = 12.0; _place_camera()
 	await _shot("hwaseong_horse")
 	_ride()
-	_check(not riding and rider.position.y == 0.0 and player.position.distance_to(horse.position) > 0.8 and ride_b.text == "말 타기", "내리기: you get off beside him; he stays")
+	_check(not riding and rider.position.y == 0.0 and player.position.distance_to(horse.position) > 0.8 and ride_b.text.begins_with("말 타기"), "내리기: you get off beside him; he stays")
 	# site prep: paint on the map, order the crew in Korean
 	told.erase("intro")   # (the earlier map looks skipped his hello)
 	_check(workers.size() == 8 and foreman != null and money == S.money and res_l.text.contains("870,000"), "the crew waits at the camp; 870,000냥, 1,500 sacks of rice, no timber")
@@ -1776,7 +1828,10 @@ func _run_test() -> void:
 	_check(found.has(S.plan.review.stream) and not found.has(S.plan.review.no_loop), "it loops, but it crosses the stream with no floodgate")
 	# a floodgate where it crosses: tap on the wall at the stream
 	await _finger(plan.tool_bs.floodgate)
-	for h in plan._crosses_stream(): await _tap_world(h)
+	for h in plan._crosses_stream(): await _tap_world(h + Vector2(6, 4))   # (a little off: it snaps onto the water)
+	var n_parts: int = plan.parts.size()
+	await _tap_world(G.north.lerp(G.south, 0.5) + Vector2(30, 0))   # (empty ground, with the last floodgate's panel open)
+	_check(plan.parts.size() == n_parts and not plan.panel.visible, "with a part's panel open, tapping empty ground just closes it (no stray floodgate)")
 	_check(plan.parts.filter(func(p): return p.kind == "floodgate").size() == plan._crosses_stream().size() and not plan.problems().has(S.plan.review.stream), "수문: tap the wall where the stream crosses: a floodgate sits on the wall there (%d)" % plan._crosses_stream().size())
 	# settings: tap a stretch
 	await _finger(plan.tool_bs.floodgate)   # (tool off)
@@ -1800,6 +1855,11 @@ func _run_test() -> void:
 	await _finger(plan.tool_bs.delete); await _tap_world(Vector2(plan.parts.back().x, plan.parts.back().z)); await _tap_world(G.north)
 	_check(not plan.parts.any(func(p): return p.kind == "tower") and plan.parts.filter(func(p): return p.king).size() == 4 and plan.parts.all(func(p): return not p.king or plan._on_wall(p)), "지우기: the tower goes; the King's gates stay (and the wall on them)")
 	await _finger(plan.tool_bs.delete)
+	# review → keep planning: the box closes
+	plan.review()
+	while box.next_b.is_visible_in_tree(): await _finger(box.next_b)
+	await _finger(box.choice("더 고칠게요"))
+	_check(not box.visible and plan.bar.visible, "검토 → 더 고칠게요 · keep planning: the box goes away, the plan tools are back")
 	# review → mark the trench
 	var n_before := painted.size()
 	plan.review()

@@ -30,6 +30,8 @@ var ask_l: Label
 var close_b: Button
 var ko_text := ""                    # the line on screen, plain (for testers)
 signal line_shown(who: String)       # each time a line comes up (who's speaking)
+var opened := 0                      # counts say() / choose(): a choice whose answer opens nothing new closes the box
+var taps: Array = [[-9999, Vector2(-999, -999)], [-9999, Vector2(-999, -999)]]   # the last two presses anywhere: [msec, where]
 
 
 func _init() -> void:
@@ -121,13 +123,25 @@ func _layout() -> void:
 	close_b.position = Vector2(paper.size.x - 100, 10)
 
 
+func _input(e: InputEvent) -> void:
+	if e.device == InputEvent.DEVICE_ID_EMULATION: return   # (a touch also makes a pretend mouse click, and a click a pretend touch: count each press once)
+	if (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed) or (e is InputEventScreenTouch and e.pressed and e.index == 0):
+		taps = [taps[1], [Time.get_ticks_msec(), e.position]]
+
+
+func double_tap() -> bool:   # this press came right on top of the last one: a fast second tap that fell through onto whatever came up under it
+	return taps[1][0] - taps[0][0] < 400 and (taps[1][1] as Vector2).distance_to(taps[0][1]) < 60
+
+
 func say(lines: Array, reply_text: String, gl: Dictionary, done: Callable) -> void:
+	opened += 1
 	_clear_choices()
 	queue = lines.duplicate(); reply = reply_text; gloss = gl; then = done
 	visible = true; _show()
 
 
 func choose(who: String, frame_ko: String, ask_en: String, opts: Array, gl: Dictionary, done: Callable) -> void:   # opts: [[button text, value]]; done(value)
+	opened += 1
 	gloss = gl; visible = true; queue = []
 	var wp: PackedStringArray = who.split(" · "); who_l.text = wp[0]; who_en.text = wp[1] if wp.size() > 1 else ""
 	_words(frame_ko); next_b.visible = false; reply_b.visible = false
@@ -137,7 +151,10 @@ func choose(who: String, frame_ko: String, ask_en: String, opts: Array, gl: Dict
 	for o in opts:
 		var b := _button(choices, String(o[0]), 26, Vector2(w, 96))
 		var v: Variant = o[1]
-		b.pressed.connect(func(): _clear_choices(); done.call(v))
+		b.pressed.connect(func():
+			if double_tap(): return   # (a fast tap meant for the button that was here a moment ago)
+			_clear_choices(); var n := opened; done.call(v)
+			if opened == n: visible = false)   # (the answer led nowhere new: close, don't leave an empty box up)
 	choices.position.x = (paper.size.x - opts.size() * w - (opts.size() - 1) * 24) / 2.0
 
 
@@ -162,7 +179,7 @@ func _show() -> void:
 	who_l.text = wp[0]; who_en.text = wp[1] if wp.size() > 1 else ""
 	_words(l.ko)
 	var last := queue.size() == 1
-	reply_b.visible = last and reply != ""; reply_b.text = "▶  " + reply
+	reply_b.visible = last and reply != ""; reply_b.text = "▶  " + reply; reply_b.add_theme_font_size_override("font_size", 28 if reply.length() < 24 else 22)
 	next_b.visible = not reply_b.visible
 	line_shown.emit(String(l.who))
 
