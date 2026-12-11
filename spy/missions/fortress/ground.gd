@@ -238,6 +238,7 @@ func _chunk(cx: int, cz: int) -> void:   # one piece: its vertices, normals from
 
 func _stream() -> void:   # 수원천: a ribbon of water down its bed
 	var wm: StandardMaterial3D = make_mat.call("water", Color(0.25, 0.42, 0.52, 0.85), 0.15); wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; wm.metallic = 0.1; wm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	wm.render_priority = 1   # (drawn after the see-through marks and plans on the ground: the stream always shows on top of them)
 	for line in D.stream:
 		if line.size() < 2: continue
 		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)

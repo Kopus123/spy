@@ -193,14 +193,14 @@ func redraw_soon() -> void:   # (the map opened or closed: ordered ground is tin
 	paint_dirty = true
 
 
-func _redraw_paint() -> void:   # marked cells tinted on the ground: amber to cut, blue to dig, faint once ordered
+func _redraw_paint() -> void:   # marked cells tinted on the ground: amber to cut, rust red to dig (not blue: it hid the stream), faint once ordered
 	var cells: Array = painted.keys() + (queued.keys() if view.map_view else [])   # (ordered ground is tinted only on the map: on the ground you watch the work)
 	paint_mm.instance_count = cells.size()
 	for k in cells.size():
 		var i: int = cells[k]; var x := (i % W) * STEP + STEP / 2; var z := (i / W) * STEP + STEP / 2
 		paint_mm.set_instance_transform(k, Transform3D(Basis.IDENTITY, Vector3(x, ground.height_at(x, z) + 0.25, z)))
 		var kind: String = painted[i] if painted.has(i) else queued[i].kind
-		var col: Color = {"cut": Color(1, 0.62, 0.15), "dig": Color(0.25, 0.55, 1), "pack": Color(0.85, 0.3, 0.9), "drain": Color(0.2, 0.9, 0.85)}[kind]
+		var col: Color = {"cut": Color(1, 0.62, 0.15), "dig": Color(0.9, 0.28, 0.18), "pack": Color(0.85, 0.3, 0.9), "drain": Color(0.2, 0.9, 0.85)}[kind]
 		col.a = 0.55 if painted.has(i) else 0.12   # (ordered: just a hint, so you can watch the work)
 		paint_mm.set_instance_color(k, col)
 	marks_changed.emit()
