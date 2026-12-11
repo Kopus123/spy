@@ -13,7 +13,7 @@ var per_pine := 2                          # timber from one load of logs
 
 var _timber := 0
 var yard: Node3D                           # the timber yard: posts and a rope, logs stacked inside
-var logs_shown := 0
+var _yard_logs: Array[MeshInstance3D] = []   # the logs stacked in the yard, bottom first
 var piles: Array = []                      # {pos, logs, reserved, node}: logs stacked at the foot of a cutting
 var _earth := 0
 var earth_reserved := 0                    # promised to packing teams already at work
@@ -41,7 +41,7 @@ func set_timber(n: int) -> void:   # (a loaded game)
 
 
 func take_timber(n: int) -> void:   # spent on a pavilion, doors, the kilns (the caller checked there's enough)
-	_timber -= n; changed.emit()
+	_timber -= n; _stack_logs(); changed.emit()
 
 
 func deliver(loads: int) -> void:   # logs carried into the yard: timber you can use, stacked where you can see it
@@ -62,15 +62,22 @@ func yard_pos() -> Vector3:
 	return yard.position
 
 
-func _stack_logs() -> void:   # a log in the yard for every 2 timber, in rows of six, piled up
+func logs_in_yard() -> int:
+	return _yard_logs.size()
+
+
+func _stack_logs() -> void:   # a log in the yard for every 2 timber, in rows of six, piled up; spent timber comes off the top
 	if yard == null: return
+	var want := mini(_timber / 2, 120)
+	while _yard_logs.size() > want:
+		_yard_logs.pop_back().queue_free()
 	var logm: Material = mat.call("log", Color(0.55, 0.38, 0.22))
-	while logs_shown < mini(_timber / 2, 120):
-		var k := logs_shown; var lg := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.16; cy.bottom_radius = 0.16; cy.height = 2.6; cy.radial_segments = 6
+	while _yard_logs.size() < want:
+		var k := _yard_logs.size(); var lg := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.16; cy.bottom_radius = 0.16; cy.height = 2.6; cy.radial_segments = 6
 		lg.mesh = cy; lg.material_override = logm; lg.rotation.z = PI / 2
 		var layer: int = (k / 6) % 5 + (k / 60) * 5
 		lg.position = Vector3(-1.6 + ((k / 30) % 2) * 3.2, 0.16 + layer * 0.3, -1.6 + (k % 6) * 0.34 + (layer % 2) * 0.17)
-		yard.add_child(lg); logs_shown += 1
+		yard.add_child(lg); _yard_logs.append(lg)
 
 
 # ---------------------------------------------------------------- log piles at the cuttings

@@ -16,7 +16,7 @@ func t_painted() -> Dictionary: return groundworks.painted   # cell → job mark
 func t_queued() -> Dictionary: return groundworks.queued   # cell → job ordered, waiting for a worker
 func t_piles() -> Array: return stores.piles   # log piles by the cutting
 func t_mounds() -> Array: return stores.mounds   # earth mounds
-func t_logs_in_yard() -> int: return stores.logs_shown
+func t_logs_in_yard() -> int: return stores.logs_in_yard()
 func t_told() -> Dictionary: return told   # what the foreman has already said
 func t_changed() -> Dictionary: return ground.changed   # cell → its ground now
 func t_set_cell(i: int, k: String) -> void: ground.set_cell(i, k)   # ("" = back to the land as it was)
@@ -382,7 +382,7 @@ func _run_test() -> void:
 	save_game()
 	var copy: Node3D = load("res://missions/fortress/hwaseong.tscn").instantiate(); copy.reloaded = true; get_tree().root.add_child(copy)
 	await get_tree().process_frame
-	_check(copy.stores.timber() == t_timber() and copy.treasury.money() == t_money() and copy.ground.kind_of(bi) == ground.kind_of(bi) and copy.stores.earth() == t_earth() and copy.stores.mounds.size() == t_mounds().size() and copy.ground.cut.size() == t_cut().size() and not copy.ground.has_pine(pi) and copy.stores.logs_shown == t_logs_in_yard(),
+	_check(copy.stores.timber() == t_timber() and copy.treasury.money() == t_money() and copy.ground.kind_of(bi) == ground.kind_of(bi) and copy.stores.earth() == t_earth() and copy.stores.mounds.size() == t_mounds().size() and copy.ground.cut.size() == t_cut().size() and not copy.ground.has_pine(pi) and copy.stores.logs_in_yard() == t_logs_in_yard(),
 		"saved: come back and the money, timber, earth mounds, cut trees, packed trench and log pile are as you left them (%d cells cut)" % t_cut().size())
 	_check(absf(copy.ground.hts[bi] - ground.hts[bi]) < 0.01 and copy.view.player.position.distance_to(view.player.position) < 0.5, "and the trench is still dug, you're where you were")
 	copy.queue_free(); await get_tree().process_frame
@@ -550,7 +550,7 @@ func _run_test() -> void:
 	await _tap_world(G.north); await _tap_world(Vector2(gl.x, gl.z))
 	_check(construction.psel.size() == 2 and work.cost_l.text.contains("문 2"), "쌓기: tap two gates to pick them (%s)" % work.cost_l.text.split("
 ")[-1])
-	var mg := t_money(); var tg := t_timber()
+	var mg := t_money(); var tg := t_timber(); var lg0 := t_logs_in_yard()
 	await _finger(work.order_b)
 	_check(box.ko_text.begins_with("성벽과 성문을") and box.choice("쌓다") != null, "명령하기 with the gates (and the undug stretch still picked): 성벽과 성문을 ___")
 	await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
@@ -558,6 +558,7 @@ func _run_test() -> void:
 	while box.visible: heard_g += box.ko_text; await _finger(box.next_b)
 	_check(t_built(gn) and t_built(gl) and construction.jobs.filter(func(j): return j.has("part")).size() == 2 and t_money() == mg - construction.part_cost(gn) - construction.part_cost(gl) and t_timber() == tg - construction.gate_timber(gn) - construction.gate_timber(gl),
 		"both gates start; paid %s냥 and %d timber" % [Treasury.fmt(mg - t_money()), tg - t_timber()])
+	_check(t_logs_in_yard() == mini(t_timber() / 2, 120) and (t_logs_in_yard() < lg0 or tg - t_timber() < 2), "the timber spent comes off the yard's stack (%d logs, was %d)" % [t_logs_in_yard(), lg0])
 	_check(heard_g.contains("목재를") and heard_g.contains("혼자 서면 무너집니다"), "the foreman: stone and timber are coming; the gate off the walls will fall")
 	view.toggle_map()
 	view.player.position = Vector3(G.north.x + 10, 0, G.north.y + 14); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position; view.yaw = 0.5; view.pitch = -0.28; view.dist = 20.0; view.place_camera()
