@@ -522,6 +522,7 @@ func _run_test() -> void:
 	await _finger(box.choice("더 고칠게요"))
 	_check(not box.visible and plan.bar.visible, "검토 → 더 고칠게요 · keep planning: the box goes away, the plan tools are back")
 	# review → mark the trench
+	_fortress_price_check()
 	var n_before := t_painted().size()
 	plan.review()
 	_check(box.visible and box.who_l.text == "석수", "검토: the stonemason looks it over")
@@ -850,6 +851,25 @@ func _run_test() -> void:
 ## A save from 3.20 (test_saves/save_3_20.json: everything built, plus work under way) is loaded into a fresh
 ## site and saved straight back: it must come out the same. Every refactor step has to pass this, so the
 ## progress on the phone survives.
+func _fortress_price_check() -> void:   # the whole of Hwaseong built properly costs about what the King gave (870,000냥), never more: 5,744 m of 5 m stone wall 6 m thick, its ground cleared, dug and packed, 4 gates (2 big), 2 floodgates, 12 watchtowers
+	var L := 5744.0; var fp: Dictionary = plan.footprint(); var len_now := 0.0
+	for w in plan.walls: len_now += plan._wall_len(w) / Ground.Q
+	var per_cell := 0.0; var c: Dictionary = S.cost
+	for i in fp:
+		if ground.has_pine(i): per_cell += int(c.trees)
+		elif ground.has_plants(i): per_cell += int(c.brush)
+		var k: String = ground.D.ground[i / W][i % W]
+		per_cell += int({"r": c.dig_rock, "m": c.dig_mud}.get(k, c.dig)) + int(c.pack) + (int(c.drain) if k == "m" else 0)
+	var ground_cost := L * fp.size() / len_now * per_cell / fp.size()
+	var wall_cost := L * 5 * 6 * float(S.plan.cost.stone)
+	var parts_cost := 0
+	for key in ["north", "south", "east", "west"]: parts_cost += plan.part_cost({"kind": "gate", "size": 1.0, "king": true, "key": key})
+	for k in 2: parts_cost += plan.part_cost(plan.FLOOD.merged({"kind": "floodgate", "size": 1.0}))
+	for k in 12: parts_cost += plan.part_cost(plan.TOWER.merged({"kind": "tower", "size": 1.0}))
+	var total := roundi(ground_cost + wall_cost + parts_cost)
+	_check(total <= 870000 and total >= 780000, "built properly, the whole fortress costs about the King's 870,000냥: %s냥 (walls %s, ground %s, gates, floodgates and towers %s)" % [Treasury.fmt(total), Treasury.fmt(roundi(wall_cost)), Treasury.fmt(roundi(ground_cost)), Treasury.fmt(parts_cost)])
+
+
 func _old_save_check() -> void:   # a 3.20 save (building records inside the plan, no ids) loads, converts, and the converted save round-trips
 	var fixture := "res://missions/fortress/test_saves/save_3_20.json"
 	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(fixture))

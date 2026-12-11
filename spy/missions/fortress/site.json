@@ -3,13 +3,13 @@
  "money": 870000,
  "rice": 1500,
  "cost": {
-  "brush": 20,
-  "trees": 60,
-  "dig": 80,
-  "dig_rock": 200,
-  "dig_mud": 50,
-  "pack": 40,
-  "drain": 60
+  "brush": 10,
+  "trees": 25,
+  "dig": 35,
+  "dig_rock": 90,
+  "dig_mud": 25,
+  "pack": 18,
+  "drain": 25
  },
  "timber_per_pine": 2,
  "intro": [
@@ -625,15 +625,15 @@
    "flood_flat": "홍예 없는 수문이 있습니다. 위가 갈라집니다."
   },
   "cost": {
-   "stone": 3.4,
-   "brick": 2.6,
-   "both": 3.0,
+   "stone": 3.0,
+   "brick": 2.3,
+   "both": 2.6,
    "gate": 20000,
    "gate_big": 30000,
-   "tower": 8000,
+   "tower": 4500,
    "floodgate": 15000,
-   "tower_window": 400,
-   "tower_roof": 3000,
+   "tower_window": 200,
+   "tower_roof": 1500,
    "flood_grate": 400,
    "flood_roof": 3000
   }
