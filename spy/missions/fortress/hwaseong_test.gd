@@ -525,7 +525,7 @@ func _run_test() -> void:
 		if not shot_mid and int(t_b(wl.segs[0]).done) > construction.units_of(wl, 0) / 2: shot_mid = true; await get_tree().process_frame; await _shot("hwaseong_build_rising")
 		if t_b(wl.segs[0]).state != "building" and t_b(wl.segs[1]).state != "building": break
 	_check(t_b(wl.segs[0]).state == "done" and int(t_b(wl.segs[0]).done) == construction.units_of(wl, 0), "the crew carries the stone up and the wall rises section by section: built (%d sections)" % int(t_b(wl.segs[0]).done))
-	_check(construction.wall_mi.mesh != null and construction.wall_mi.mesh.get_surface_count() > 0, "a real wall stands there now, earth bank behind it")
+	_check(construction.meshes.wall_mi.mesh != null and construction.meshes.wall_mi.mesh.get_surface_count() > 0, "a real wall stands there now, earth bank behind it")
 	await get_tree().process_frame; await _shot("hwaseong_built")
 	for k in 3000:
 		_process(1.0 / 30.0)
