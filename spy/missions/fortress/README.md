@@ -51,6 +51,3 @@ missions (shared code doesn't name a mission; missions don't name each other).
 and floods, planning, building walls, gates, towers and floodgates, cracking and collapse, the plan's locks and
 undo, saving and the old-save check. The tests read and change state only through the `t_*` helpers at the top of
 `hwaseong_test.gd`. `test court` plays the council.
-
-## Known
-- The yard's logs never go down when timber is spent (left for a separate fix).
