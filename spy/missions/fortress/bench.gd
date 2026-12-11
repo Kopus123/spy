@@ -22,6 +22,8 @@ func _ready() -> void:
 	var seg := _a_built_stretch()
 	steps = [
 		["standing", Callable(), Callable()],
+		["no shadows", func(): site.sun.shadow_enabled = false, func(): site.sun.shadow_enabled = true],
+		["3D at 75% resolution", func(): get_viewport().scaling_3d_scale = 0.75, func(): get_viewport().scaling_3d_scale = 1.0],
 		["the whole map", func(): v.toggle_map(); v.map_h = v.map_top(); v.place_camera(), func(): v.toggle_map()],
 		["a wall section placed every frame", func(): if not seg.is_empty(): each_frame = func(): con.meshes.redraw_seg(seg[0], seg[1], 0), func(): each_frame = Callable()],
 		["a big fire (150 fires)", func():
