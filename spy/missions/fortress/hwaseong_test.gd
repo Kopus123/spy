@@ -627,7 +627,7 @@ func _run_test() -> void:
 		if not shot_mid and int(t_b(wl.segs[0]).done) > construction.units_of(wl, 0) / 2: shot_mid = true; await get_tree().process_frame; await _shot("hwaseong_build_rising")
 		if t_b(wl.segs[0]).state != "building" and t_b(wl.segs[1]).state != "building": break
 	_check(t_b(wl.segs[0]).state == "done" and int(t_b(wl.segs[0]).done) == construction.units_of(wl, 0), "the crew carries the stone up and the wall rises section by section: built (%d sections)" % int(t_b(wl.segs[0]).done))
-	_check(construction.meshes.wall_mi.mesh != null and construction.meshes.wall_mi.mesh.get_surface_count() > 0, "a real wall stands there now, earth bank behind it")
+	_check(construction.meshes.pieces.size() >= ceili(construction.units_of(wl, 0) / float(construction.meshes.CHUNK)) and construction.meshes.pieces.values().all(func(mi): return mi.mesh != null), "a real wall stands there now, earth bank behind it (in %d pieces: a section placed redraws only its own)" % construction.meshes.pieces.size())
 	await get_tree().process_frame; await _shot("hwaseong_built")
 	var ef1: Array = plan.seg_ends(wl, 1); var mid1: Vector2 = ((ef1[0] as Vector2) + (ef1[1] as Vector2)) / 2; var out1: Vector2 = -construction.inner_of(wl, 1)   # (looking at the unpacked stretch from outside, to see it go)
 	if view.map_view: view.toggle_map()

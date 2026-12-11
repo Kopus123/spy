@@ -13,13 +13,14 @@ const TILE := Color(0.27, 0.28, 0.3)     # roof tiles
 var con: Construction
 var plan: Node3D
 var ground: Node3D
-var wall_mi: MeshInstance3D
+var pieces := {}                # "s<stretch id>:<chunk>" or "p<part id>" → its MeshInstance3D: a section placed redraws only its chunk, not the fortress
+var mat: StandardMaterial3D
+const CHUNK := 32               # sections of a stretch in one piece (a full fortress: some 1,400 sections, so about 50 pieces of wall)
 
 
 func setup(construction: Construction) -> void:
 	con = construction; plan = con.plan; ground = con.ground
-	wall_mi = MeshInstance3D.new(); add_child(wall_mi)
-	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.roughness = 0.95; m.cull_mode = BaseMaterial3D.CULL_DISABLED; wall_mi.material_override = m   # (both sides: the faces are wound by hand)
+	mat = StandardMaterial3D.new(); mat.vertex_color_use_as_albedo = true; mat.roughness = 0.95; mat.cull_mode = BaseMaterial3D.CULL_DISABLED   # (both sides: the faces are wound by hand)
 
 
 func _lbox(st: SurfaceTool, c: Vector3, along: Vector3, w: float, h: float, col: Color, h_end := -1.0) -> void:   # a lit box from its bottom-centre (h_end: a different top at the far end, so it follows the ground)
@@ -105,57 +106,93 @@ func part_pieces(p: Dictionary) -> Array:   # a gate, tower or floodgate as the 
 	return out
 
 
-func draw() -> void:   # every built section and gate (Construction calls it when something changed)
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var stone := Color(0.7, 0.68, 0.63); var brick := Color(0.55, 0.3, 0.22); var earth := Color(0.42, 0.33, 0.22)
+func draw() -> void:   # everything built, from scratch (a load, or the plan changed): one mesh for each CHUNK sections of a stretch, one for each gate, tower and floodgate
+	var keep := {}
 	for w in plan.walls:
 		for k in plan.seg_count(w):
 			var s: Dictionary = w.segs[k]
-			if not con.built.has(s.id) or int(con.built[s.id].done) <= 0: continue
-			var units := con.units_of(w, k); var done := mini(int(con.built[s.id].done), units)
-			var e: Array = plan.seg_ends(w, k); var a: Vector2 = e[0]; var bb: Vector2 = e[1]
-			var inner := con.inner_of(w, k); var h := float(s.h) * HQ; var t := float(s.t) * con.Q * 0.55   # (the stone wall; the rest of the thickness is the bank)
-			var fallen: bool = con.built[s.id].state == "fallen"; var cracked: bool = con.built[s.id].state == "cracked"
-			var gaps := _gaps(w, k)
-			for u in done:
-				var p0 := a.lerp(bb, float(u) / units); var p1 := a.lerp(bb, float(u + 1) / units); var m := (p0 + p1) / 2
-				if gaps.any(func(g): return m.distance_to(g[0]) < g[1]): continue   # (a gate goes there)
-				var y0: float = ground.height_at(p0.x, p0.y); var y1: float = ground.height_at(p1.x, p1.y); var y := minf(y0, y1) - 0.6
-				var along := Vector3(p1.x - p0.x, 0, p1.y - p0.y)
-				if fallen:   # a heap of stone where it stood (once its stones have come down)
-					if con.falling.has(s.id): continue
-					var hm := Vector3(m.x, ground.height_at(m.x, m.y) - 0.2, m.y)
-					_lbox(st, hm + Vector3(sin(u * 12.9) * 0.4, 0, cos(u * 7.3) * 0.4), along * 0.8, t * 1.8, h * 0.25, stone.darkened(0.15))
-					continue
-				var face := m - inner * (float(s.t) * con.Q / 2 - t / 2)   # (the stone face on the outside edge)
-				var col := brick if s.mat == "brick" else stone
-				var lean := 0.12 if cracked else 0.0
-				var d0 := y0 - y; var d1 := y1 - y   # (the top follows the ground: one continuous wall, not steps)
-				if s.mat == "both":
-					_lbox(st, Vector3(face.x, y, face.y), along * 1.01, t, d0 + h * 0.55, stone, d1 + h * 0.55)
-					_lbox_between(st, face, along, t * 0.92, y + d0 + h * 0.55, y + d1 + h * 0.55, h * 0.45 - lean, brick)
-				else: _lbox(st, Vector3(face.x, y, face.y), along * 1.01, t, d0 + h - lean, col, d1 + h - lean)
-				if u % 2 == 0: _lbox_between(st, face, along * 1.02, t * 1.02, y + d0 + h * 0.33, y + d1 + h * 0.33, 0.05, col.darkened(0.25))   # (a course line)
-				var bank := m + inner * (t * 0.5 + 0.05)   # 내탁: the rammed earth bank behind, a little lower than the wall
-				_lbox(st, Vector3(bank.x, y, bank.y), along * 1.01, float(s.t) * con.Q * 0.5, d0 + h * 0.85 - lean, earth, d1 + h * 0.85 - lean)
-				if s.parapet != "none":
-					var gap := float(s.gap) * con.Q; var cnt := maxi(1, floori(p0.distance_to(p1) / gap)); var dd := (p1 - p0).normalized()
-					for q in cnt:
-						var mid := p0.lerp(p1, (q + 0.5) / cnt)
-						var outer := mid - inner * (float(s.t) * con.Q / 2 - 0.12)
-						var gy: float = ground.height_at(mid.x, mid.y)
-						_lbox(st, Vector3(outer.x, gy + h - lean, outer.y), Vector3(dd.x, 0, dd.y) * gap * 0.62, 0.22, 0.42 * V, brick if s.mat != "stone" else stone.darkened(0.08))
-						if s.parapet == "both":
-							var inside := mid + inner * (float(s.t) * con.Q / 2 - 0.12)
-							_lbox(st, Vector3(inside.x, gy + h * 0.85, inside.y), Vector3(dd.x, 0, dd.y) * gap * 0.62, 0.22, 0.35 * V, brick if s.mat != "stone" else stone.darkened(0.08))
-				if cracked and u % 3 == 1:   # dark cracks down the face
-					var cf := face - inner * (t / 2 + 0.02)
-					_lbox(st, Vector3(cf.x, y + 0.6, cf.y), along.normalized() * 0.05, 0.03, h * 0.9, Color(0.1, 0.09, 0.08))
+			if not con.built.has(s.id): continue
+			for c in ceili(float(mini(int(con.built[s.id].done), con.units_of(w, k))) / CHUNK): keep[_seg_piece(w, k, c)] = true
 	for p in plan.parts:
-		if p.kind == "gate" and con.built.has(p.id): _squashed(st, p, _draw_gate)
-		if p.kind == "tower" and con.built.has(p.id): _squashed(st, p, _draw_tower)
-		if p.kind == "floodgate" and con.built.has(p.id): _draw_floodgate(st, p)
-	wall_mi.mesh = st.commit()
+		if con.built.has(p.id): keep[_part_piece(p)] = true
+	for key in pieces.keys():   # (what's gone: a record dropped, a stretch redrawn shorter)
+		if not keep.has(key): pieces[key].queue_free(); pieces.erase(key)
+
+
+func redraw_seg(w: Dictionary, k: int, u := -1) -> void:   # one stretch changed: the chunk with section u in it (-1: the whole stretch)
+	var s: Dictionary = w.segs[k]
+	if not con.built.has(s.id): return
+	if u >= 0: _seg_piece(w, k, u / CHUNK); return
+	for c in ceili(float(mini(int(con.built[s.id].done), con.units_of(w, k))) / CHUNK): _seg_piece(w, k, c)
+
+
+func redraw_part(p: Dictionary) -> void:
+	if con.built.has(p.id): _part_piece(p)
+
+
+func _piece(key: String, mesh: ArrayMesh) -> String:   # put this mesh up under key (replacing what was there)
+	if not pieces.has(key):
+		var mi := MeshInstance3D.new(); mi.material_override = mat; add_child(mi); pieces[key] = mi
+	(pieces[key] as MeshInstance3D).mesh = mesh
+	return key
+
+
+func _seg_piece(w: Dictionary, k: int, c: int) -> String:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_draw_sections(st, w, k, c * CHUNK, (c + 1) * CHUNK)
+	return _piece("s%d:%d" % [w.segs[k].id, c], st.commit())
+
+
+func _part_piece(p: Dictionary) -> String:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if p.kind == "gate": _squashed(st, p, _draw_gate)
+	elif p.kind == "tower": _squashed(st, p, _draw_tower)
+	elif p.kind == "floodgate": _draw_floodgate(st, p)
+	return _piece("p%d" % p.id, st.commit())
+
+
+func _draw_sections(st: SurfaceTool, w: Dictionary, k: int, u0: int, u1: int) -> void:   # sections u0 to u1 of a stretch, as far as it's built
+	var stone := Color(0.7, 0.68, 0.63); var brick := Color(0.55, 0.3, 0.22); var earth := Color(0.42, 0.33, 0.22)
+	var s: Dictionary = w.segs[k]
+	var units := con.units_of(w, k); var done := mini(int(con.built[s.id].done), units)
+	var e: Array = plan.seg_ends(w, k); var a: Vector2 = e[0]; var bb: Vector2 = e[1]
+	var inner := con.inner_of(w, k); var h := float(s.h) * HQ; var t := float(s.t) * con.Q * 0.55   # (the stone wall; the rest of the thickness is the bank)
+	var fallen: bool = con.built[s.id].state == "fallen"; var cracked: bool = con.built[s.id].state == "cracked"
+	var gaps := _gaps(w, k)
+	for u in range(u0, mini(u1, done)):
+		var p0 := a.lerp(bb, float(u) / units); var p1 := a.lerp(bb, float(u + 1) / units); var m := (p0 + p1) / 2
+		if gaps.any(func(g): return m.distance_to(g[0]) < g[1]): continue   # (a gate goes there)
+		var y0: float = ground.height_at(p0.x, p0.y); var y1: float = ground.height_at(p1.x, p1.y); var y := minf(y0, y1) - 0.6
+		var along := Vector3(p1.x - p0.x, 0, p1.y - p0.y)
+		if fallen:   # a heap of stone where it stood (once its stones have come down)
+			if con.falling.has(s.id): continue
+			var hm := Vector3(m.x, ground.height_at(m.x, m.y) - 0.2, m.y)
+			_lbox(st, hm + Vector3(sin(u * 12.9) * 0.4, 0, cos(u * 7.3) * 0.4), along * 0.8, t * 1.8, h * 0.25, stone.darkened(0.15))
+			continue
+		var face := m - inner * (float(s.t) * con.Q / 2 - t / 2)   # (the stone face on the outside edge)
+		var col := brick if s.mat == "brick" else stone
+		var lean := 0.12 if cracked else 0.0
+		var d0 := y0 - y; var d1 := y1 - y   # (the top follows the ground: one continuous wall, not steps)
+		if s.mat == "both":
+			_lbox(st, Vector3(face.x, y, face.y), along * 1.01, t, d0 + h * 0.55, stone, d1 + h * 0.55)
+			_lbox_between(st, face, along, t * 0.92, y + d0 + h * 0.55, y + d1 + h * 0.55, h * 0.45 - lean, brick)
+		else: _lbox(st, Vector3(face.x, y, face.y), along * 1.01, t, d0 + h - lean, col, d1 + h - lean)
+		if u % 2 == 0: _lbox_between(st, face, along * 1.02, t * 1.02, y + d0 + h * 0.33, y + d1 + h * 0.33, 0.05, col.darkened(0.25))   # (a course line)
+		var bank := m + inner * (t * 0.5 + 0.05)   # 내탁: the rammed earth bank behind, a little lower than the wall
+		_lbox(st, Vector3(bank.x, y, bank.y), along * 1.01, float(s.t) * con.Q * 0.5, d0 + h * 0.85 - lean, earth, d1 + h * 0.85 - lean)
+		if s.parapet != "none":
+			var gap := float(s.gap) * con.Q; var cnt := maxi(1, floori(p0.distance_to(p1) / gap)); var dd := (p1 - p0).normalized()
+			for q in cnt:
+				var mid := p0.lerp(p1, (q + 0.5) / cnt)
+				var outer := mid - inner * (float(s.t) * con.Q / 2 - 0.12)
+				var gy: float = ground.height_at(mid.x, mid.y)
+				_lbox(st, Vector3(outer.x, gy + h - lean, outer.y), Vector3(dd.x, 0, dd.y) * gap * 0.62, 0.22, 0.42 * V, brick if s.mat != "stone" else stone.darkened(0.08))
+				if s.parapet == "both":
+					var inside := mid + inner * (float(s.t) * con.Q / 2 - 0.12)
+					_lbox(st, Vector3(inside.x, gy + h * 0.85, inside.y), Vector3(dd.x, 0, dd.y) * gap * 0.62, 0.22, 0.35 * V, brick if s.mat != "stone" else stone.darkened(0.08))
+		if cracked and u % 3 == 1:   # dark cracks down the face
+			var cf := face - inner * (t / 2 + 0.02)
+			_lbox(st, Vector3(cf.x, y + 0.6, cf.y), along.normalized() * 0.05, 0.03, h * 0.9, Color(0.1, 0.09, 0.08))
 
 
 func _base_y(p: Dictionary) -> float:   # the ground a gate or tower stands on (as its drawing takes it)

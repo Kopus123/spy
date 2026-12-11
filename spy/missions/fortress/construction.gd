@@ -39,7 +39,9 @@ var jobs: Array = []            # {wall, seg | part, ref, units, stone, due, res
 var carts: Array = []           # {node, job, n, goal, back, wait, home}
 const ConstructionMeshes = preload("res://missions/fortress/construction_meshes.gd")
 var meshes: ConstructionMeshes  # what's built, drawn (construction_meshes.gd)
-var dirty := true
+var dirty := true               # everything to be redrawn (a load, an order, something called off)
+var redo := {}                  # just these pieces to redraw this frame: "s<id>" → [wall, k, section or -1], "p<id>" → [part]
+var settling := {}              # id → [piece, wall, k, kind]: built pieces with a crack or a fall still to come (the rest stand: nothing to check)
 var falling := {}               # id → seconds: just fell, its stones still tumbling (Effects); its heap waits for them
 var effects: Node3D             # the site's effects: a collapse's falling stones and dust (set before setup)
 var told := {}
@@ -553,7 +555,7 @@ func _foreman(key: String) -> void:
 
 func _placed(job: Dictionary) -> void:   # one more section of wall, its bank behind it
 	var b: Dictionary = built[job.wall.segs[job.seg].id]
-	b.done += 1; dirty = true; changed.emit()
+	b.done += 1; redo["s%d" % job.wall.segs[job.seg].id] = [job.wall, job.seg, int(b.done) - 1]; changed.emit()
 	book.progress(int(job.ref))
 	if stores.earth() >= int(B().earth_per_unit): stores.take_earth(job.pos, int(B().earth_per_unit))
 	elif not told.has("bank"):
@@ -565,13 +567,14 @@ func _placed(job: Dictionary) -> void:   # one more section of wall, its bank be
 		if float(b.weak) > float(B().weak_cracks): b.crack_in = float(B().crack_after)   # (unpacked trench: it settles, and cracks)
 		if float(b.weak) > float(B().weak_falls): b.fall_in = float(B().fall_after)
 		if plan.seg_crossings(job.wall, job.seg).any(func(h): return not plan.has_floodgate_at(h)): b.fall_in = float(B().washout_after); b.why = "stream"   # (a dam with no way through: the water rises behind it)
+		_watch(job.wall.segs[job.seg], job.wall, job.seg, "wall")
 		_foreman("done")
 		plan.redraw()
 
 
 func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into the base or body, or timber into the pavilion
 	var p: Dictionary = job.part; var b: Dictionary = built[p.id]; var tower: bool = p.kind == "tower"
-	dirty = true; changed.emit()
+	redo["p%d" % p.id] = [p]; changed.emit()
 	book.progress(int(job.ref))
 	if b.stage == "dam":   # one more basket of earth on the cofferdam
 		b.dam += 1; stores.take_earth(job.pos, int(B().dam_earth))
@@ -600,6 +603,7 @@ func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into th
 		if float(b.weak) > float(B().weak_falls): b.fall_in = float(B().fall_after)
 		if tower and float(p.get("win", 0.0)) > 0 and p.get("win_top", "arch") == "flat" and not b.has("crack_in"): b.crack_in = float(B().flat_crack_after); b.why = "flat"   # (wide openings with no arch: the stone over them gives)
 		if p.kind == "floodgate" and p.get("top", "arch") == "flat" and not b.has("crack_in"): b.crack_in = float(B().flat_crack_after); b.why = "flat"
+	_watch(p, {}, -1, p.kind)
 	if p.kind == "floodgate":
 		b.dam_gone = true   # (the dam's taken down: the stream runs through the passages again)
 		notes.announce("✓ Floodgate built%s. The cofferdam's taken down and the stream runs through its passages." % (" with its pavilion" if gate_timber(p) > 0 else ""))
@@ -613,15 +617,30 @@ func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into th
 func tick(dt: float) -> void:
 	book.tick()
 	for c in carts.duplicate(): _drive(c, dt)
-	for w in plan.walls:   # weak foundations: a crack, then maybe it comes down
-		for k in w.segs.size():
-			if built.has(w.segs[k].id): _settle(built[w.segs[k].id], dt, "wall", w.segs[k], w, k)
-	for p in plan.parts:
-		if built.has(p.id): _settle(built[p.id], dt, p.kind, p)
+	for id in settling.keys():   # weak foundations, flat tops, no floodgate: a crack, then maybe it comes down (only the pieces with one coming)
+		var e: Array = settling[id]
+		if built.has(id): _settle(built[id], dt, e[3], e[0], e[1], e[2])
+		if not built.has(id) or not (built[id].has("crack_in") or built[id].has("fall_in")): settling.erase(id)
 	for id in falling.keys():   # (its stones are still coming down: the heap is drawn once they're down)
 		falling[id] -= dt
 		if falling[id] <= 0: falling.erase(id); dirty = true
-	if dirty: dirty = false; meshes.draw()
+	if dirty: dirty = false; redo.clear(); meshes.draw()
+	elif not redo.is_empty():   # (one section placed: only its chunk of wall is redrawn, not the fortress)
+		for key in redo:
+			var r: Array = redo[key]
+			if r.size() == 1: meshes.redraw_part(r[0])
+			else: meshes.redraw_seg(r[0], r[1], r[2])
+		redo.clear()
+
+
+func _redo_piece(d: Dictionary, w: Dictionary, k: int) -> void:   # the whole stretch (or part) redrawn: cracked or fallen
+	if w.is_empty(): redo["p%d" % d.id] = [d]
+	else: redo["s%d" % d.id] = [w, k, -1]
+
+
+func _watch(d: Dictionary, w: Dictionary, k: int, kind: String) -> void:   # it has a crack or a fall coming: check it each frame until it's happened
+	var b: Dictionary = built.get(d.id, {})
+	if b.has("crack_in") or b.has("fall_in"): settling[d.id] = [d, w, k, kind]
 
 
 func _bring_down(d: Dictionary, w: Dictionary, k: int) -> void:   # it falls: its stones break loose and tumble (Effects), then the heap is drawn where it stood
@@ -636,7 +655,7 @@ func _settle(b: Dictionary, dt: float, kind: String, d: Dictionary, w := {}, k :
 	if b.has("crack_in"):
 		b.crack_in -= dt
 		if b.crack_in <= 0:
-			b.erase("crack_in"); b.state = "cracked"; dirty = true; changed.emit()
+			b.erase("crack_in"); b.state = "cracked"; _redo_piece(d, w, k); changed.emit()
 			if b.get("why", "") == "flat":
 				notes.announce("⚠ The %s cracked above its openings: flat tops with no arch can't hold the stone over them. Use arches (아치, 홍예)." % ("watchtower's windows" if kind == "tower" else "floodgate"), true)
 				_foreman(pre + "flat")
@@ -647,7 +666,7 @@ func _settle(b: Dictionary, dt: float, kind: String, d: Dictionary, w := {}, k :
 		b.fall_in -= dt
 		if b.fall_in <= 0:
 			_bring_down(d, w, k)
-			b.erase("fall_in"); b.state = "fallen"; dirty = true; changed.emit()
+			b.erase("fall_in"); b.state = "fallen"; _redo_piece(d, w, k); changed.emit()
 			if b.get("why", "") == "stream":
 				notes.announce("⚠ The stream washed the wall out: it dammed the water with no way through, the water rose behind it and broke it. A wall across the stream needs a floodgate there.", true)
 				box.say([{"who": "십장 · the foreman", "ko": B().wash}], "", S.gloss, Callable())
@@ -703,7 +722,10 @@ func from_save(sv: Dictionary) -> void:   # the building records (a save from be
 	restore()
 
 
-func restore() -> void:   # (a loaded game) the work under way picks up where it was
+func restore() -> void:   # (a loaded game) the work under way picks up where it was; what still has a crack or fall coming is watched again
+	for w in plan.walls:
+		for k in plan.seg_count(w): _watch(w.segs[k], w, k, "wall")
+	for p in plan.parts: _watch(p, {}, -1, p.kind)
 	for wi in plan.walls.size():
 		var w: Dictionary = plan.walls[wi]
 		for k in plan.seg_count(w):
