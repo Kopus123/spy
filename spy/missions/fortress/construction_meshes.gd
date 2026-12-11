@@ -5,7 +5,9 @@ extends Node3D
 ## changed. It reads Construction's records and sizes and the plan's lines; it changes nothing.
 
 const Construction = preload("res://missions/fortress/construction.gd")
-const HQ := 0.6                 # heights: the ground is a quarter of real size, the people aren't; at a quarter a wall would only come up to their chest
+const Ground = preload("res://missions/fortress/ground.gd")
+const HQ := Ground.Q            # heights: a quarter of real, like everything else
+const V := Ground.Q / 0.6       # (the gates', towers' and floodgates' shapes were drawn at 0.6 of real height: squashed by this to the quarter)
 const RED := Color(0.55, 0.17, 0.11)     # painted posts (the gate pavilions' columns)
 const TILE := Color(0.27, 0.28, 0.3)     # roof tiles
 var con: Construction
@@ -91,7 +93,7 @@ func wall_pieces(w: Dictionary, k: int) -> Array:   # a stretch as the stones it
 
 func part_pieces(p: Dictionary) -> Array:   # a gate, tower or floodgate as the stones it breaks into
 	var rr := con.part_rect(p); var c2: Vector2 = rr[0]; var dir: Vector2 = rr[1]; var L: float = rr[2]; var D: float = rr[3]
-	var H: float = float(con.gate_dims(p).bh) if p.kind == "gate" else (float(p.get("h", 8.0)) * HQ + 0.6 if p.kind == "tower" else 1.4 * float(p.size) + 1.5)
+	var H: float = (float(con.gate_dims(p).bh) if p.kind == "gate" else (float(p.get("h", 8.0)) * 0.6 + 0.6 if p.kind == "tower" else 1.4 * float(p.size) + 1.5)) * V
 	var col := Color(0.55, 0.3, 0.22) if p.get("mat", "stone") == "brick" else Color(0.72, 0.7, 0.65)
 	var a3 := Vector3(dir.x, 0, dir.y); var s3 := Vector3(-dir.y, 0, dir.x); var y: float = ground.height_at(c2.x, c2.y)
 	var nl := clampi(int(L / 1.2), 2, 8); var nd := 2; var nh := clampi(int(H / 1.0), 2, 6); var out: Array = []
@@ -142,18 +144,32 @@ func draw() -> void:   # every built section and gate (Construction calls it whe
 						var mid := p0.lerp(p1, (q + 0.5) / cnt)
 						var outer := mid - inner * (float(s.t) * con.Q / 2 - 0.12)
 						var gy: float = ground.height_at(mid.x, mid.y)
-						_lbox(st, Vector3(outer.x, gy + h - lean, outer.y), Vector3(dd.x, 0, dd.y) * gap * 0.62, 0.22, 0.42, brick if s.mat != "stone" else stone.darkened(0.08))
+						_lbox(st, Vector3(outer.x, gy + h - lean, outer.y), Vector3(dd.x, 0, dd.y) * gap * 0.62, 0.22, 0.42 * V, brick if s.mat != "stone" else stone.darkened(0.08))
 						if s.parapet == "both":
 							var inside := mid + inner * (float(s.t) * con.Q / 2 - 0.12)
-							_lbox(st, Vector3(inside.x, gy + h * 0.85, inside.y), Vector3(dd.x, 0, dd.y) * gap * 0.62, 0.22, 0.35, brick if s.mat != "stone" else stone.darkened(0.08))
+							_lbox(st, Vector3(inside.x, gy + h * 0.85, inside.y), Vector3(dd.x, 0, dd.y) * gap * 0.62, 0.22, 0.35 * V, brick if s.mat != "stone" else stone.darkened(0.08))
 				if cracked and u % 3 == 1:   # dark cracks down the face
 					var cf := face - inner * (t / 2 + 0.02)
 					_lbox(st, Vector3(cf.x, y + 0.6, cf.y), along.normalized() * 0.05, 0.03, h * 0.9, Color(0.1, 0.09, 0.08))
 	for p in plan.parts:
-		if p.kind == "gate" and con.built.has(p.id): _draw_gate(st, p)
-		if p.kind == "tower" and con.built.has(p.id): _draw_tower(st, p)
+		if p.kind == "gate" and con.built.has(p.id): _squashed(st, p, _draw_gate)
+		if p.kind == "tower" and con.built.has(p.id): _squashed(st, p, _draw_tower)
 		if p.kind == "floodgate" and con.built.has(p.id): _draw_floodgate(st, p)
 	wall_mi.mesh = st.commit()
+
+
+func _base_y(p: Dictionary) -> float:   # the ground a gate or tower stands on (as its drawing takes it)
+	if p.kind == "tower": var c2: Vector2 = con.part_rect(p)[0]; return minf(ground.height_at(c2.x, c2.y), ground.height_at(p.x, p.z))
+	return ground.height_at(p.x, p.z)
+
+
+func _squashed(st: SurfaceTool, p: Dictionary, draw_fn: Callable) -> void:   # a gate or tower drawn as shaped, then its heights brought down by V from the ground it stands on
+	var pst := SurfaceTool.new(); pst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	draw_fn.call(pst, p)
+	var m := pst.commit()
+	if m.get_surface_count() == 0: return
+	var gy := _base_y(p)
+	st.append_from(m, 0, Transform3D(Basis.from_scale(Vector3(1, V, 1)), Vector3(0, gy * (1.0 - V), 0)))
 
 
 func _draw_gate(st: SurfaceTool, p: Dictionary) -> void:   # the stone base rising course by course round its arched passage, then the pavilion: posts, beams, roof, doors
@@ -237,13 +253,13 @@ func _draw_floodgate(st: SurfaceTool, p: Dictionary) -> void:   # the cofferdam 
 	if con.unfinished(b) and not b.get("dam_gone", false):   # the cofferdam: an earth bank across the stream, upstream
 		var f := clampf(float(b.get("dam", 0)) / float(con.B().dam_units), 0.0, 1.0)
 		var dc: Vector2 = (sa[0] as Vector2) - (sa[1] as Vector2) * con.dam_back(p); var across := Vector3(-(sa[1] as Vector2).y, 0, (sa[1] as Vector2).x)
-		if f > 0: _lbox(st, Vector3(dc.x, bed - 0.3, dc.y), across * (6.0 + 2.0 * sz), 1.6, (wy - bed + 0.9) * f + 0.3, Color(0.45, 0.34, 0.22))
+		if f > 0: _lbox(st, Vector3(dc.x, bed - 0.3, dc.y), across * (6.0 + 2.0 * sz), 1.6, (wy - bed + 0.9 * V) * f + 0.3, Color(0.45, 0.34, 0.22))
 	if b.state == "fallen" and con.falling.has(p.id): return
 	if b.state == "fallen":
-		for k in 7: _lbox(st, Vector3(c2.x, bed, c2.y) + a3 * (k - 3) * L / 7.0, a3 * L / 6.0, D * 0.8, 0.5 + 0.3 * absf(sin(k * 1.9)), stone.darkened(0.15))
+		for k in 7: _lbox(st, Vector3(c2.x, bed, c2.y) + a3 * (k - 3) * L / 7.0, a3 * L / 6.0, D * 0.8, (0.5 + 0.3 * absf(sin(k * 1.9))) * V, stone.darkened(0.15))
 		return
 	var n := int(p.get("arches", 5.0)); var ow := 1.3 * sz; var pw := 0.55 * sz
-	var H := (wy - bed) + 1.4 * sz + 0.4; var arch_h := (wy - bed) + 0.9 * sz + 0.4   # (the deck stands well above the water; the passages open from the bed)
+	var H := (wy - bed) + (1.4 * sz + 0.4) * V; var arch_h := (wy - bed) + (0.9 * sz + 0.4) * V   # (the deck stands well above the water; the passages open from the bed)
 	var fs := clampf(float(b.done) / maxf(con.gate_stone(p), 1), 0.0, 1.0) if b.stage != "dam" else 0.0
 	if not con.unfinished(b): fs = 1.0
 	var cur := H * fs
@@ -256,7 +272,7 @@ func _draw_floodgate(st: SurfaceTool, p: Dictionary) -> void:   # the cofferdam 
 		for q in n:
 			var oc: Vector3 = c + a3 * (-L / 2 + pw + ow / 2 + q * (ow + pw))
 			if p.get("top", "arch") == "arch":
-				for sg in [-1.0, 1.0]: _lbox(st, oc + a3 * sg * (ow / 2 - 0.15) + Vector3(0, arch_h - 0.35, 0), a3 * 0.3, D, 0.35, stone)
+				for sg in [-1.0, 1.0]: _lbox(st, oc + a3 * sg * (ow / 2 - 0.15) + Vector3(0, arch_h - 0.35 * V, 0), a3 * 0.3, D, 0.35 * V, stone)
 				_lbox(st, oc + Vector3(0, arch_h, 0), a3 * ow, D, cur - arch_h, stone)
 			else:
 				_lbox(st, oc + Vector3(0, arch_h, 0), a3 * ow, D, cur - arch_h, stone.darkened(0.05))
@@ -265,19 +281,19 @@ func _draw_floodgate(st: SurfaceTool, p: Dictionary) -> void:   # the cofferdam 
 				for g in 4: _lbox(st, oc + a3 * ((g + 0.5) / 4.0 - 0.5) * ow * 0.9 - Vector3(sa[1].x, 0, sa[1].y) * (D / 2 - 0.1), a3 * 0.06, 0.06, arch_h - 0.1, Color(0.18, 0.18, 0.2))
 	if fs < 1.0: return
 	var top := c + Vector3(0, H, 0)
-	for sg in [-1.0, 1.0]: _lbox(st, top + Vector3(sa[1].x, 0, sa[1].y) * sg * (D / 2 - 0.12), a3 * L, 0.22, 0.4, stone.darkened(0.05))   # (parapets both sides of the deck)
+	for sg in [-1.0, 1.0]: _lbox(st, top + Vector3(sa[1].x, 0, sa[1].y) * sg * (D / 2 - 0.12), a3 * L, 0.22, 0.4 * V, stone.darkened(0.05))   # (parapets both sides of the deck)
 	var fw := float(b.wood) / maxf(con.gate_timber(p), 1) if b.stage == "wood" else 0.0
 	if not con.unfinished(b): fw = 1.0 if con.gate_timber(p) > 0 else 0.0
 	if fw <= 0.0: return
-	var ph := 1.5 + 0.2 * sz; var lf := minf(L * 0.6, 6.0 * sz); var df := D * 0.7; var acr := Vector3(sa[1].x, 0, sa[1].y)
+	var ph := (1.5 + 0.2 * sz) * V; var lf := minf(L * 0.6, 6.0 * sz); var df := D * 0.7; var acr := Vector3(sa[1].x, 0, sa[1].y)
 	var posts := ceili(clampf(fw / 0.45, 0, 1) * 6.0); var k2 := 0
 	for sb in [-1.0, 1.0]:
 		for i in 3:
 			if k2 >= posts: break
 			_lbox(st, top + a3 * (i / 2.0 - 0.5) * lf + acr * sb * df / 2, a3 * 0.18, 0.18, ph, RED); k2 += 1
 	if fw >= 0.45:
-		for sb in [-1.0, 1.0]: _lbox(st, top + acr * sb * df / 2 + Vector3(0, ph - 0.22, 0), a3 * (lf + 0.2), 0.2, 0.24, Color(0.3, 0.42, 0.36))
-	if fw >= 0.7: _hip(st, top + Vector3(0, ph, 0), dir, lf + 1.2, df + 1.2, 0.9 + 0.2 * sz, TILE if fw >= 0.9 else Color(0.62, 0.48, 0.3))
+		for sb in [-1.0, 1.0]: _lbox(st, top + acr * sb * df / 2 + Vector3(0, ph - 0.22 * V, 0), a3 * (lf + 0.2), 0.2, 0.24 * V, Color(0.3, 0.42, 0.36))
+	if fw >= 0.7: _hip(st, top + Vector3(0, ph, 0), dir, lf + 1.2, df + 1.2, (0.9 + 0.2 * sz) * V, TILE if fw >= 0.9 else Color(0.62, 0.48, 0.3))
 
 
 func _draw_tower(st: SurfaceTool, p: Dictionary) -> void:   # the body rising off the wall's face, its windows and gun holes; a parapet; posts and a roof on top
@@ -285,7 +301,7 @@ func _draw_tower(st: SurfaceTool, p: Dictionary) -> void:   # the body rising of
 	var a3 := Vector3(dir.x, 0, dir.y); var out2 := -con.inner_at(Vector2(p.x, p.z), dir); var out3 := Vector3(out2.x, 0, out2.y)
 	var col := Color(0.55, 0.3, 0.22) if p.mat == "brick" else Color(0.72, 0.7, 0.65); var dark := Color(0.08, 0.07, 0.07)
 	var gy: float = minf(ground.height_at(c2.x, c2.y), ground.height_at(p.x, p.z)); var c := Vector3(c2.x, gy - 0.6, c2.y)
-	var H := float(p.get("h", 8.0)) * HQ + 0.6; var sz := float(p.size)
+	var H := float(p.get("h", 8.0)) * 0.6 + 0.6; var sz := float(p.size)   # (shaped at 0.6 of real height: _squashed brings it down)
 	if b.state == "fallen" and con.falling.has(p.id): return
 	if b.state == "fallen":   # a heap of stone
 		for k in 7: _lbox(st, Vector3(c2.x, gy - 0.2, c2.y) + a3 * (k - 3) * L / 7.0 + out3 * sin(k * 2.9) * 0.5, a3 * L / 6.0, D * 0.8, 0.5 + 0.4 * absf(sin(k * 1.7)), col.darkened(0.15))

@@ -54,7 +54,7 @@ var mode_b: Button
 var on := false                # plan mode (vs. the work tools)
 const SNAP_PX := 28.0
 const DEFAULT := {"h": 5, "t": 6, "mat": "stone", "pattern": 0, "parapet": "out", "gap": 3}   # real metres
-const Q := 0.25                # real → game metres (a quarter of real size)
+const Q := Ground.Q            # real → game metres (a quarter of real size)
 const FLOOD := {"arches": 5.0, "top": "arch", "grates": "yes", "roof": "yes"}   # a floodgate's own settings: how many water passages, arched or flat, iron grates in them, a pavilion on top
 const TOWER := {"h": 8.0, "win": 0.0, "win_top": "arch", "guns": 3.0, "roof": "yes"}   # a watchtower's own settings (real metres; per face)
 

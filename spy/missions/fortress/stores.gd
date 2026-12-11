@@ -6,6 +6,7 @@ extends Node3D
 
 signal changed                             # timber or earth went up or down
 
+const Ground = preload("res://missions/fortress/ground.gd")
 var height: Callable                       # (x, z) → the ground's height there
 var mat: Callable                          # (key, colour) → a shared material
 var blk: Callable                          # (parent, size, position, material) → a box
@@ -53,7 +54,7 @@ func deliver(loads: int) -> void:   # logs carried into the yard: timber you can
 
 
 func place_yard(at: Vector3) -> void:   # four posts and a rope
-	yard = Node3D.new(); yard.position = at; add_child(yard)
+	yard = Node3D.new(); yard.position = at; yard.scale = Vector3.ONE * Ground.Q; add_child(yard)   # (laid out life-size, at the land's quarter)
 	var wood: Material = mat.call("yard_post", Color(0.4, 0.27, 0.16)); var rope: Material = mat.call("rope", Color(0.85, 0.75, 0.5))
 	for sx in [-1, 1]:
 		for sz in [-1, 1]: blk.call(yard, Vector3(0.12, 1.2, 0.12), Vector3(sx * 3.2, 0.6, sz * 2.2), wood)
@@ -89,7 +90,7 @@ func _stack_logs() -> void:   # a log in the yard for every 2 timber, in rows of
 func new_pile(at: Vector3) -> Dictionary:
 	for p in piles:   # (a job right next to an old pile adds to it)
 		if p.pos.distance_to(at) < 12.0: return p
-	var node := Node3D.new(); node.position = at; add_child(node)
+	var node := Node3D.new(); node.position = at; node.scale = Vector3.ONE * Ground.Q; add_child(node)
 	var p := {"pos": at, "logs": 0, "reserved": 0, "node": node}
 	piles.append(p); return p
 

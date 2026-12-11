@@ -4,6 +4,7 @@ extends Node3D
 ## named, and the line under your finger while you sketch. It reads the plan and changes nothing.
 
 const Planning = preload("res://missions/fortress/planning.gd")
+const V: float = preload("res://missions/fortress/construction_meshes.gd").V   # (gates, towers and floodgates: their heights, brought to the land's quarter)
 var plan: Planning
 var font: Font
 var ghost: MeshInstance3D
@@ -58,18 +59,18 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 			var ns := maxi(1, ceili(a.distance_to(b) / 5.0))
 			for j in ns + 1:   # a stake every 5 m, string between them at knee height
 				var q := a.lerp(b, float(j) / ns); var qy: float = plan.ground.height_at(q.x, q.y)
-				_box(sv, Vector3(q.x, qy - 0.1, q.y), Vector3(0.09, 0, 0), 0.09, 1.0, Color(0.55, 0.38, 0.22))
-				_box(sv, Vector3(q.x, qy + 0.9, q.y), Vector3(0.14, 0, 0), 0.14, 0.12, Color(0.85, 0.2, 0.15))   # (a red rag tied on top)
+				_box(sv, Vector3(q.x, qy - 0.05, q.y), Vector3(0.04, 0, 0), 0.04, 0.35, Color(0.55, 0.38, 0.22))   # (a stake, 1.2 m real)
+				_box(sv, Vector3(q.x, qy + 0.27, q.y), Vector3(0.06, 0, 0), 0.06, 0.05, Color(0.85, 0.2, 0.15))   # (a red rag tied on top)
 				if j < ns:
 					var q2 := a.lerp(b, float(j + 1) / ns); var y2: float = plan.ground.height_at(q2.x, q2.y)
-					var mid3 := Vector3((q.x + q2.x) / 2, (qy + y2) / 2 + 0.7, (q.y + q2.y) / 2)
-					_box(sv, mid3, Vector3(q2.x - q.x, 0, q2.y - q.y), 0.035, 0.035, Color(0.93, 0.9, 0.8))
+					var mid3 := Vector3((q.x + q2.x) / 2, (qy + y2) / 2 + 0.2, (q.y + q2.y) / 2)
+					_box(sv, mid3, Vector3(q2.x - q.x, 0, q2.y - q.y), 0.02, 0.02, Color(0.93, 0.9, 0.8))
 			var n := maxi(1, ceili(a.distance_to(b) / 3.0))
 			for j in n:   # in short pieces that follow the ground
 				if (j + 0.5) / n < f0: continue
 				var p0 := a.lerp(b, float(j) / n); var p1 := a.lerp(b, float(j + 1) / n); var m := (p0 + p1) / 2
 				var y := minf(plan.ground.height_at(p0.x, p0.y), plan.ground.height_at(p1.x, p1.y)) - 0.2
-				var h := float(s.h) * 0.6; var t := float(s.t) * plan.Q   # (heights at human scale: see construction.HQ)
+				var h := float(s.h) * plan.Q; var t := float(s.t) * plan.Q   # (true to scale, like the people)
 				var col: Color = Color(1, 0.85, 0.3, 0.45) if picked else (Color(1, 0.55, 0.1, 0.5) if to_build else cols[s.mat])
 				var along := Vector3(p1.x - p0.x, 0, p1.y - p0.y)
 				if s.mat == "both" and not picked:
@@ -82,7 +83,7 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 						var sides := [1.0] if s.parapet == "out" else [1.0, -1.0]
 						for sg in sides:
 							var off: Vector2 = Vector2(-dd.y, dd.x) * (t / 2 - 0.1) * sg
-							_box(st, Vector3(mid.x + off.x, y + h, mid.y + off.y), Vector3(dd.x, 0, dd.y) * gap * 0.6, 0.18, 0.35, col.darkened(0.1))
+							_box(st, Vector3(mid.x + off.x, y + h, mid.y + off.y), Vector3(dd.x, 0, dd.y) * gap * 0.6, 0.18, 0.35 * V, col.darkened(0.1))
 	for i in plan.parts.size():   # parts: a gate is a block with a passage, a tower a taller block, a floodgate a low block of arches
 		var p: Dictionary = plan.parts[i]; var c := Vector3(p.x, plan.ground.height_at(p.x, p.z) - 0.2, p.z)
 		if plan.locked(p): continue   # (being built, or built: the real thing stands there)
@@ -91,17 +92,17 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 		var dir := plan.wall_dir_near(Vector2(p.x, p.z))
 		match p.kind:
 			"gate":
-				for sgn in [-1, 1]: _box(st, c + Vector3(-dir.y, 0, dir.x) * 0.0 + Vector3(dir.x, 0, dir.y) * sgn * 1.6 * sz, Vector3(dir.x, 0, dir.y) * 1.6 * sz, 3.0 * sz, 2.2 * sz, col)
-				_box(st, c + Vector3(0, 2.2 * sz, 0), Vector3(dir.x, 0, dir.y) * 4.8 * sz, 3.2 * sz, 1.0 * sz, col.darkened(0.25))   # (the gatehouse roof)
+				for sgn in [-1, 1]: _box(st, c + Vector3(dir.x, 0, dir.y) * sgn * 1.6 * sz, Vector3(dir.x, 0, dir.y) * 1.6 * sz, 3.0 * sz, 2.2 * sz * V, col)
+				_box(st, c + Vector3(0, 2.2 * sz * V, 0), Vector3(dir.x, 0, dir.y) * 4.8 * sz, 3.2 * sz, 1.0 * sz * V, col.darkened(0.25))   # (the gatehouse roof)
 			"tower":   # jutting out from the wall's outer face, as tall as it's set
 				var tc := c
 				if plan.construction != null:
 					var rr: Array = plan.construction.part_rect(p); tc = Vector3(rr[0].x, c.y, rr[0].y)
-				_box(st, tc, Vector3(dir.x, 0, dir.y) * 3.0 * sz, 2.8 * sz, float(p.get("h", 8.0)) * 0.6, col)
+				_box(st, tc, Vector3(dir.x, 0, dir.y) * 3.0 * sz, 2.8 * sz, float(p.get("h", 8.0)) * plan.Q, col)
 			"floodgate":   # its piers across the water, the deck over them
 				var n := int(p.get("arches", 5.0)); var span := plan.flood_span(p); var d3 := Vector3(dir.x, 0, dir.y)
-				for q in n + 1: _box(st, c + d3 * (-span / 2 + 0.275 * sz + q * 1.85 * sz), d3 * 0.55 * sz, 3.0 * sz, 1.8 * sz, col)
-				_box(st, c + Vector3(0, 1.8 * sz, 0), d3 * span, 3.0 * sz, 0.5 * sz, col)
+				for q in n + 1: _box(st, c + d3 * (-span / 2 + 0.275 * sz + q * 1.85 * sz), d3 * 0.55 * sz, 3.0 * sz, 1.8 * sz * V, col)
+				_box(st, c + Vector3(0, 1.8 * sz * V, 0), d3 * span, 3.0 * sz, 0.5 * sz * V, col)
 	ghost.mesh = st.commit()
 	survey.mesh = sv.commit()
 	draw_handles(); _draw_labels()

@@ -23,7 +23,8 @@ var scorched := {}                         # cells burned clear: black until the
 var dirty_tex := false
 const CH := 32                              # cells per side of a land piece
 const VC := 32                              # cells per side of a patch of plants
-const TRENCH := 1.0                         # how deep the foundation trench goes (game metres; 4 m real)
+const Q := 0.25                            # the land is a quarter of real size, and so is everything on it: people, horses, carts, walls
+const TRENCH := 0.5                         # how deep the foundation trench goes (game metres; 2 m real)
 var chunks := {}                            # Vector2i → MeshInstance3D
 var dirty_chunks := {}
 var land_mat: StandardMaterial3D
@@ -102,7 +103,7 @@ func remove_plant(i: int) -> bool:   # cut: the bush shrinks away, the pine tips
 
 
 func burn_plant(i: int) -> float:   # burned: the bush or pine burns down where it stands (slowly, under the flames), the ground left black. The plant's height (0: nothing there)
-	var size := 1.2 if bush_at.has(i) else (4.5 if pine_at.has(i) else 0.0)
+	var size := 0.6 if bush_at.has(i) else (4.5 if pine_at.has(i) else 0.0)
 	var gone := Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0))
 	if size > 0: cut[i] = true
 	var parts: Array = []   # [multimesh, index, its transform]
@@ -276,7 +277,7 @@ func _plants() -> void:   # bushes on the brush, pines on the hill, boulders on 
 			var G: Dictionary = groups[g]
 			if k == "b" and roll < 0.35:
 				var s := rng.randf_range(0.7, 1.4)
-				var t := Transform3D(Basis.from_scale(Vector3(s, s * 0.7, s)), Vector3(x, y + 0.3 * s, z))
+				var t := Transform3D(Basis.from_scale(Vector3(s, s * 0.7, s)), Vector3(x, y + 0.15 * s, z))
 				bush_at[r * W + c] = [g, G.bush.size(), t]
 				G.bush.append(t)
 			elif k == "r" and roll < 0.06:
@@ -290,7 +291,7 @@ func _plants() -> void:   # bushes on the brush, pines on the hill, boulders on 
 			elif k == "m" and roll < 0.025:
 				var s := rng.randf_range(0.4, 0.9)
 				G.pud.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.5, 1, s)), Vector3(x, y + 0.04, z)))
-	var sph := SphereMesh.new(); sph.radius = 0.6; sph.height = 1.2; sph.radial_segments = 6; sph.rings = 3
+	var sph := SphereMesh.new(); sph.radius = 0.3; sph.height = 0.6; sph.radial_segments = 6; sph.rings = 3   # (a bush: 1–2 m real)
 	var bx := SphereMesh.new(); bx.radius = 0.5; bx.height = 0.8; bx.radial_segments = 5; bx.rings = 2
 	var cone := CylinderMesh.new(); cone.top_radius = 0.0; cone.bottom_radius = 1.1; cone.height = 3.6; cone.radial_segments = 6; cone.cap_top = false
 	var tk := CylinderMesh.new(); tk.top_radius = 0.12; tk.bottom_radius = 0.16; tk.height = 1.0; tk.radial_segments = 4; tk.cap_top = false; tk.cap_bottom = false

@@ -165,16 +165,16 @@ func _run_test() -> void:
 	for k in 600:
 		_process(1.0 / 30.0)
 		if view.riding: break
-	_check(view.riding and view.horse.position.distance_to(view.player.position) < 0.1 and view.rider.position.y > 1.0, "he trots over and you get on")
+	_check(view.riding and view.horse.position.distance_to(view.player.position) < 0.1 and view.rider.position.y > 1.0 * Ground.Q, "he trots over and you get on")
 	view.target = view.player.position + Vector3(-20, 0, 0); var p0 := view.player.position
 	_process(0.1)
 	var sp := Vector2(view.player.position.x - p0.x, view.player.position.z - p0.z).length() / 0.1
 	_check(sp > view.WALK * 2.5 * float(ground.GROUND[ground.kind_at(p0.x, p0.z)][2]), "riding: %.1f m/s (walking is %.0f)" % [sp, view.WALK])
 	for k in 60: _process(1.0 / 30.0)
-	view.yaw = 2.2; view.pitch = -0.25; view.dist = 12.0; view.place_camera()
+	view.yaw = 2.2; view.pitch = -0.25; view.dist = 4.0; view.place_camera()
 	await _shot("hwaseong_horse")
 	view.toggle_ride()
-	_check(not view.riding and view.rider.position.y == 0.0 and view.player.position.distance_to(view.horse.position) > 0.8 and ride_b.text.begins_with("말 타기"), "내리기: you get off beside him; he stays")
+	_check(not view.riding and view.rider.position.y == 0.0 and view.player.position.distance_to(view.horse.position) > 0.8 * Ground.Q and ride_b.text.begins_with("말 타기"), "내리기: you get off beside him; he stays")
 	# site prep: paint on the map, order the crew in Korean
 	t_told().erase("intro")   # (the earlier map looks skipped his hello)
 	_check(t_workers().size() == 8 and crew.foreman != null and t_money() == S.money and res_l.text.contains("870,000"), "the crew waits at the camp; 870,000냥, 1,500 sacks of rice, no timber")

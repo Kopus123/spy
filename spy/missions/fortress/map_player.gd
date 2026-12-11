@@ -24,7 +24,7 @@ var player: Node3D
 var target := Vector3.ZERO
 var yaw := 0.6
 var pitch := -0.45
-var dist := 26.0
+var dist := 9.0
 var pressed := false
 var press_at := Vector2.ZERO
 var dragging := false
@@ -48,7 +48,7 @@ func setup(land: Ground, environment: Environment, material: Callable, box: Call
 
 
 func _make_you() -> void:
-	player = Node3D.new(); add_child(player); rider = Node3D.new(); player.add_child(rider)
+	player = Node3D.new(); add_child(player); rider = Node3D.new(); rider.scale = Vector3.ONE * Ground.Q; player.add_child(rider)   # (you, life-size, at the land's quarter)
 	var b := MeshInstance3D.new(); var cap := CapsuleMesh.new(); cap.radius = 0.38; cap.height = 1.5; cap.radial_segments = 12; cap.rings = 2; b.mesh = cap; b.material_override = mat.call("robe", Color(0.2, 0.32, 0.6)); b.position = Vector3(0, 0.75, 0); rider.add_child(b)
 	ball.call(rider, 0.24, Vector3(0, 1.72, 0), mat.call("skin", Color(0.86, 0.68, 0.52)))
 	var hat: Material = mat.call("hat", Color(0.08, 0.08, 0.09))
@@ -58,13 +58,13 @@ func _make_you() -> void:
 	ball.call(rider, 0.25, Vector3(0, 1.7, 0.225), mat.call("lacquer", Color(0.05, 0.05, 0.07), 0.25), Vector3(0.88, 1.04, 0.3))
 	var start := Vector3(ground.W * ground.STEP * 0.55, 0, ground.H * ground.STEP * 0.5)   # just east of the stream, mid-site
 	player.position = Vector3(start.x, ground.height_at(start.x, start.z), start.z); target = player.position
-	dot = MeshInstance3D.new(); var dm := CylinderMesh.new(); dm.top_radius = 0.35; dm.bottom_radius = 0.35; dm.height = 0.04; dot.mesh = dm
+	dot = MeshInstance3D.new(); var dm := CylinderMesh.new(); dm.top_radius = 0.15; dm.bottom_radius = 0.15; dm.height = 0.04; dot.mesh = dm
 	var dmat := StandardMaterial3D.new(); dmat.albedo_color = Color(1, 0.85, 0.3); dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; dot.material_override = dmat
 	dot.visible = false; add_child(dot)
 	_horse()
 
 func _horse() -> void:   # a bay horse with a red saddle (a plain block of a head: no face)
-	horse = Node3D.new(); add_child(horse)
+	horse = Node3D.new(); horse.scale = Vector3.ONE * Ground.Q; add_child(horse)
 	var coat: Material = mat.call("horse", Color(0.42, 0.26, 0.15)); var dark: Material = mat.call("mane", Color(0.12, 0.08, 0.06)); var red: Material = mat.call("saddle", Color(0.62, 0.17, 0.12))
 	blk.call(horse, Vector3(0.62, 0.75, 1.8), Vector3(0, 1.25, 0), coat)
 	var neck: MeshInstance3D = blk.call(horse, Vector3(0.36, 0.95, 0.42), Vector3(0, 1.75, 0.95), coat); neck.rotation.x = 0.55
@@ -76,22 +76,22 @@ func _horse() -> void:   # a bay horse with a red saddle (a plain block of a hea
 		for sz in [-1, 1]:
 			var leg := Node3D.new(); leg.position = Vector3(sx * 0.2, 0.95, sz * 0.68); leg.name = "leg"; horse.add_child(leg)
 			blk.call(leg, Vector3(0.17, 0.95, 0.17), Vector3(0, -0.47, 0), coat)
-	var at := player.position + Vector3(2.0, 0, 1.0)
+	var at := player.position + Vector3(0.6, 0, 0.3)
 	horse.position = Vector3(at.x, ground.height_at(at.x, at.z), at.z)
 
 func toggle_ride() -> void:   # 말 타기: get on (if he's far off, he comes to you first); 내리기: get off, he stays there
 	if riding:
 		riding = false; rider.position = Vector3.ZERO
-		var off := player.global_transform.basis.x * 1.2
+		var off := player.global_transform.basis.x * 1.2 * Ground.Q
 		player.position += off; target = player.position
-	elif player.position.distance_to(horse.position) < 2.5: _mount()
+	elif player.position.distance_to(horse.position) < 0.7: _mount()
 	else: calling = true
 	ride_changed.emit(ride_text())
 
 func _mount() -> void:
 	riding = true; calling = false
 	player.position = Vector3(horse.position.x, player.position.y, horse.position.z); target = player.position; player.rotation.y = horse.rotation.y
-	rider.position = Vector3(0, 1.3, 0)
+	rider.position = Vector3(0, 1.3 * Ground.Q, 0)   # (in the saddle)
 	ride_changed.emit(ride_text())
 
 func ride_text() -> String:   # what the ride button says
@@ -114,10 +114,10 @@ func place_camera() -> void:
 		map_at = Vector2(clampf(map_at.x, mid.x - half.x, mid.x + half.x), clampf(map_at.y, mid.y - half.y, mid.y + half.y))
 		var down := 60.0 * m_per_px()   # (half the bar's height: what's at map_at shows in the middle of the open space, not behind the bar)
 		cam.position = Vector3(map_at.x, map_h, map_at.y + down + 0.01); cam.look_at(Vector3(map_at.x, 0, map_at.y + down), Vector3(0, 0, -1)); return
-	var focus := player.position + Vector3(0, 1.5, 0)
+	var focus := player.position + Vector3(0, 0.4, 0)
 	var off := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch)) * dist
 	cam.position = focus + off
-	cam.position.y = maxf(cam.position.y, ground.height_at(cam.position.x, cam.position.z) + 1.0)   # never under the hill
+	cam.position.y = maxf(cam.position.y, ground.height_at(cam.position.x, cam.position.z) + 0.3)   # never under the hill
 	cam.look_at(focus, Vector3.UP)
 
 func map_top() -> float:   # zoomed all the way out: the whole site fits between the top of the screen and the bar
@@ -133,7 +133,7 @@ func zoom(f: float, at := Vector2(-1, -1)) -> void:   # on the map, towards the 
 		var before: Variant = flat(at) if at.x >= 0 else null
 		map_h *= f; place_camera()
 		if before != null: map_at += (before as Vector2) - (flat(at) as Vector2)
-	else: dist = clampf(dist * f, 8.0, 140.0)
+	else: dist = clampf(dist * f, 2.0, 140.0)
 	place_camera()
 	zoomed.emit()
 
@@ -208,7 +208,7 @@ func tick(dt: float) -> void:   # you walk to where you tapped (mud, brush and r
 		horse.position = player.position; horse.rotation.y = player.rotation.y
 	elif calling:   # he trots over
 		var h := player.position - horse.position; h.y = 0
-		if h.length() < 1.6: _mount()
+		if h.length() < 0.5: _mount()
 		else:
 			horse.position += h.normalized() * minf(h.length(), GALLOP * 0.8 * dt); horse.rotation.y = atan2(h.x, h.z)
 			horse.position.y = ground.height_at(horse.position.x, horse.position.z); moving = true
@@ -218,7 +218,7 @@ func tick(dt: float) -> void:   # you walk to where you tapped (mud, brush and r
 	for leg in horse.get_children():
 		if leg.name.begins_with("leg"):
 			leg.rotation.x = swing * (1 if n in [0, 3] else -1); n += 1
-	rider.position.y = (1.3 + absf(sin(gait)) * 0.08) if riding else 0.0
+	rider.position.y = (1.3 + absf(sin(gait)) * 0.08) * Ground.Q if riding else 0.0
 
 
 func to_save() -> Dictionary:   # (the same fields the save has always had)

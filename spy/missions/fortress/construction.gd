@@ -43,7 +43,7 @@ var dirty := true
 var falling := {}               # id → seconds: just fell, its stones still tumbling (Effects); its heap waits for them
 var effects: Node3D             # the site's effects: a collapse's falling stones and dust (set before setup)
 var told := {}
-const Q := 0.25
+const Q := Ground.Q
 const QUARRY := Vector2(2.0, 0.72)   # the quarry road comes in at the west edge (x in metres, z as a fraction of the site)
 
 
@@ -366,7 +366,7 @@ func _book_row(d: Dictionary, kind: String, w := {}, k := -1) -> int:   # its ro
 func _seg_job(w: Dictionary, k: int) -> void:   # the work on a stretch from where its record says it's got to: the pile, and carts for the stone not there yet
 	var s: Dictionary = w.segs[k]; var b: Dictionary = built[s.id]; var units := units_of(w, k)
 	var job := {"wall": w, "seg": k, "ref": int(b.ref), "units": units, "reserved": 0, "next": int(b.done), "due": 0, "t": 0.0}
-	job.pos = _pile_pos(w, k); job.pile = Node3D.new(); job.pile.position = job.pos; add_child(job.pile); jobs.append(job); _show_pile(job)
+	job.pos = _pile_pos(w, k); job.pile = Node3D.new(); job.pile.position = job.pos; job.pile.scale = Vector3.ONE * Q; add_child(job.pile); jobs.append(job); _show_pile(job)
 	var still := units - int(b.done) - int(b.stone)
 	if still > 0: job.due = still; _send(job, still, _quarry(), false)
 
@@ -375,11 +375,11 @@ func _part_job(p: Dictionary) -> void:   # the same for a gate, tower or floodga
 	var b: Dictionary = built[p.id]; var wood: bool = b.stage == "wood"
 	if b.stage == "dam":   # heaping the cofferdam: the earth's at hand, from the mounds
 		var jd := {"part": p, "ref": int(b.ref), "units": int(B().dam_units), "reserved": 0, "next": int(b.dam), "due": 0, "t": 0.0}
-		jd.pos = _gate_pile(p); jd.pile = Node3D.new(); jd.pile.position = jd.pos; add_child(jd.pile); jobs.append(jd); b.stone = int(B().dam_units) - int(b.dam); _show_pile(jd)
+		jd.pos = _gate_pile(p); jd.pile = Node3D.new(); jd.pile.position = jd.pos; jd.pile.scale = Vector3.ONE * Q; add_child(jd.pile); jobs.append(jd); b.stone = int(B().dam_units) - int(b.dam); _show_pile(jd)
 		crew.wake(); return
 	var units := gate_timber(p) if wood else gate_stone(p); var done := int(b.wood if wood else b.done)
 	var job := {"part": p, "ref": int(b.ref), "units": units, "reserved": 0, "next": done, "due": 0, "t": 0.0}
-	job.pos = _gate_pile(p); job.pile = Node3D.new(); job.pile.position = job.pos; add_child(job.pile); jobs.append(job); _show_pile(job)
+	job.pos = _gate_pile(p); job.pile = Node3D.new(); job.pile.position = job.pos; job.pile.scale = Vector3.ONE * Q; add_child(job.pile); jobs.append(job); _show_pile(job)
 	var still := units - done - int(b.stone)
 	if still > 0: job.due = still; _send(job, still, stores.yard_pos() if wood else _quarry(), wood)
 
@@ -450,7 +450,7 @@ func _gate_pile(p: Dictionary) -> Vector3:   # inside the wall, off to one side 
 # ---------------------------------------------------------------- ox carts: stone from the quarry, timber from the yard
 
 func _cart(job: Dictionary, n: int, wait: float, from: Vector3, wood := false) -> void:
-	var c := Node3D.new(); c.position = from; c.visible = false; add_child(c)
+	var c := Node3D.new(); c.position = from; c.visible = false; c.scale = Vector3.ONE * Q; add_child(c)   # (an ox cart, life-size, at the land's quarter)
 	var wd: Material = mat.call("cart_wood", Color(0.45, 0.3, 0.18)); var ox: Material = mat.call("ox", Color(0.42, 0.28, 0.17)); var stone: Material = mat.call("cart_stone", Color(0.72, 0.7, 0.66))
 	blk.call(c, Vector3(1.4, 0.3, 2.4), Vector3(0, 0.9, 0), wd)
 	for s in [-1, 1]:
@@ -462,7 +462,7 @@ func _cart(job: Dictionary, n: int, wait: float, from: Vector3, wood := false) -
 		for q in 5: blk.call(c, Vector3(0.22, 0.22, 2.6), Vector3(-0.5 + (q % 3) * 0.5, 1.2 + (q / 3) * 0.22, -0.2), lg)
 	else:
 		for q in 4: blk.call(c, Vector3(0.55, 0.4, 0.5), Vector3(-0.3 + (q % 2) * 0.6, 1.25, -0.6 + (q / 2) * 0.8), stone)
-	carts.append({"node": c, "job": job, "n": n, "goal": job.pos + Vector3(0, 0, -3), "back": false, "wait": wait, "home": from, "wood": wood})
+	carts.append({"node": c, "job": job, "n": n, "goal": job.pos + Vector3(0, 0, -0.9), "back": false, "wait": wait, "home": from, "wood": wood})
 
 
 func _drive(c: Dictionary, dt: float) -> void:

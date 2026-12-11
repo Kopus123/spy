@@ -12,7 +12,8 @@ var blocks: MultiMesh
 var fires: Array = []                      # {pos, size, t, life, puff}
 var puffs: Array = []                      # {pos, vel, t, life, size, col}: smoke and dust
 var stones: Array = []                     # {pos, vel, rot (Basis), spin (axis, speed), size, col, t, life}
-const GRAVITY := 9.8
+const Ground = preload("res://missions/fortress/ground.gd")
+const GRAVITY := 9.8 * Ground.Q              # (the land's at a quarter: falling at a quarter of g takes as long as a real fall, so it looks full size)
 const MAX_PUFFS := 600
 const MAX_STONES := 900
 
@@ -54,7 +55,7 @@ func _fires(dt: float) -> void:
 		if f.puff <= 0 and puffs.size() < MAX_PUFFS:   # smoke: thick while it burns, thin as it dies
 			f.puff = 0.18 + (1.0 - heat) * 0.3
 			var dark := 0.18 + 0.25 * (1.0 - heat)
-			puffs.append({"pos": f.pos + Vector3(randf_range(-0.3, 0.3), f.size * 0.6, randf_range(-0.3, 0.3)), "vel": Vector3(randf_range(-0.3, 0.3), 1.4 + heat, randf_range(-0.3, 0.3)), "t": 0.0, "life": 3.5, "size": 0.5 + f.size * 0.4, "grow": 1.6, "col": Color(dark, dark, dark * 1.05, 0.55)})
+			puffs.append({"pos": f.pos + Vector3(randf_range(-0.3, 0.3), f.size * 0.6, randf_range(-0.3, 0.3)), "vel": Vector3(randf_range(-0.15, 0.15), 0.5 + heat * 0.4, randf_range(-0.15, 0.15)), "t": 0.0, "life": 3.5, "size": 0.25 + f.size * 0.4, "grow": 1.6, "col": Color(dark, dark, dark * 1.05, 0.55)})
 		for j in 3:   # three tongues of flame, flickering
 			var fl: float = sin(f.t * (11.0 + j * 3.0) + f.seed + j) * 0.18 + 0.82
 			var h: float = f.size * 1.5 * heat * fl * (1.0 - j * 0.22)
@@ -72,15 +73,15 @@ func collapse(pieces: Array, out: Vector3) -> void:   # pieces: [centre, size, c
 	for p in pieces:
 		if stones.size() >= MAX_STONES: break
 		var c: Vector3 = p[0]; var base: float = height_at.call(c.x, c.z)
-		var up: float = clampf((c.y - base) / 6.0, 0.0, 1.5)   # (the higher it was, the further out it's thrown)
+		var up: float = clampf((c.y - base) / 1.5, 0.0, 1.5)   # (the higher it was, the further out it's thrown)
 		var a: Vector3 = p[3]
-		stones.append({"pos": c, "vel": out * (0.6 + up * 2.2) * randf_range(0.7, 1.3) + Vector3(randf_range(-0.6, 0.6), randf_range(0.0, 1.2), randf_range(-0.6, 0.6)),
+		stones.append({"pos": c, "vel": (out * (0.6 + up * 2.2) * randf_range(0.7, 1.3) + Vector3(randf_range(-0.6, 0.6), randf_range(0.0, 1.2), randf_range(-0.6, 0.6))) * 0.5,
 			"rot": Basis.looking_at(a.normalized() if a.length() > 0.01 else Vector3.FORWARD, Vector3.UP), "axis": Vector3(randf_range(-1, 1), randf_range(-0.3, 0.3), randf_range(-1, 1)).normalized(), "spin": randf_range(1.5, 4.0),
 			"size": p[1], "col": p[2], "t": randf_range(-0.35, 0.0) * up, "life": 4.0, "rest": false})
 	for k in 14:   # dust thrown up along the base
 		if pieces.is_empty(): break
 		var c: Vector3 = pieces[randi() % pieces.size()][0]; var y: float = height_at.call(c.x, c.z)
-		puffs.append({"pos": Vector3(c.x, y + 0.4, c.z), "vel": Vector3(randf_range(-1, 1), randf_range(0.3, 0.9), randf_range(-1, 1)) + out * 0.6, "t": 0.0, "life": randf_range(2.5, 4.0), "size": 1.2, "grow": 2.2, "col": Color(0.66, 0.6, 0.5, 0.5)})
+		puffs.append({"pos": Vector3(c.x, y + 0.4, c.z), "vel": Vector3(randf_range(-1, 1), randf_range(0.3, 0.9), randf_range(-1, 1)) + out * 0.6, "t": 0.0, "life": randf_range(2.5, 4.0), "size": 0.5, "grow": 2.2, "col": Color(0.66, 0.6, 0.5, 0.5)})
 
 
 func _stones(dt: float) -> void:
@@ -96,9 +97,9 @@ func _stones(dt: float) -> void:
 			var floor_y: float = height_at.call(s.pos.x, s.pos.z) + s.size.y * 0.35
 			if s.pos.y < floor_y:   # it hits the ground: a bounce, slower each time; then it lies there
 				s.pos.y = floor_y
-				if absf(s.vel.y) > 2.0 and puffs.size() < MAX_PUFFS: puffs.append({"pos": s.pos, "vel": Vector3(randf_range(-0.5, 0.5), 0.5, randf_range(-0.5, 0.5)), "t": 0.0, "life": 2.0, "size": 0.7, "grow": 2.0, "col": Color(0.66, 0.6, 0.5, 0.4)})
+				if absf(s.vel.y) > 1.0 and puffs.size() < MAX_PUFFS: puffs.append({"pos": s.pos, "vel": Vector3(randf_range(-0.5, 0.5), 0.5, randf_range(-0.5, 0.5)), "t": 0.0, "life": 2.0, "size": 0.3, "grow": 2.0, "col": Color(0.66, 0.6, 0.5, 0.4)})
 				s.vel.y = -s.vel.y * 0.25; s.vel.x *= 0.5; s.vel.z *= 0.5; s.spin *= 0.5
-				if s.vel.length() < 0.6: s.rest = true
+				if s.vel.length() < 0.3: s.rest = true
 		var fade: float = clampf((s.life - s.t) / 0.5, 0.0, 1.0)   # (sinks a little as the heap takes its place)
 		xf.append([Transform3D(s.rot.scaled(s.size * (0.6 + 0.4 * fade)), s.pos - Vector3(0, (1.0 - fade) * 0.3, 0)), s.col])
 	_fill(blocks, xf)

@@ -46,7 +46,7 @@ func setup(land: Ground, store: Stores, lines: Dictionary, material: Callable, b
 
 
 func _person(robe: Color, mask: String) -> Node3D:   # a worker (a rag over the face) or the foreman (a carved wooden mask): no faces
-	var p := Node3D.new()
+	var p := Node3D.new(); p.scale = Vector3.ONE * Ground.Q   # (drawn life-size, shrunk to the land's quarter)
 	var b := MeshInstance3D.new(); var cap := CapsuleMesh.new(); cap.radius = 0.36; cap.height = 1.45; cap.radial_segments = 12; cap.rings = 2; b.mesh = cap; b.material_override = mat.call("r%s" % robe.to_html(), robe); b.position = Vector3(0, 0.72, 0); p.add_child(b)
 	ball.call(p, 0.23, Vector3(0, 1.66, 0), mat.call("skin", Color(0.86, 0.68, 0.52)))
 	var band := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.5, 0.08, 0.5); band.mesh = bm; band.material_override = mat.call("band", Color(0.86, 0.82, 0.72)); band.position = Vector3(0, 1.86, 0); p.add_child(band)
@@ -115,7 +115,7 @@ func walk(w: Dictionary, goal: Vector3, dt: float) -> bool:   # a step towards g
 	var to := goal - n.position; to.y = 0
 	if to.length() < 0.5: return true
 	n.position += to.normalized() * minf(to.length(), float(S.walk_speed) * dt); n.rotation.y = atan2(to.x, to.z)
-	n.position.y = ground.height_at(n.position.x, n.position.z) + absf(sin(Time.get_ticks_msec() * 0.012 + n.get_instance_id())) * 0.06
+	n.position.y = ground.height_at(n.position.x, n.position.z) + absf(sin(Time.get_ticks_msec() * 0.012 + n.get_instance_id())) * 0.015
 	return false
 
 
@@ -163,30 +163,30 @@ func _work(w: Dictionary, dt: float) -> void:   # the job at hand; logs go on th
 					w.logs = logs; n.get_node("jige").visible = true; w.pile = stores.nearest_pile(n.position); w.state = "stack"
 		"stack":
 			var p: Dictionary = w.pile
-			if walk(w, p.pos + Vector3(randf_range(-1, 1), 0, 1.6), dt):
+			if walk(w, p.pos + Vector3(randf_range(-0.3, 0.3), 0, 0.5), dt):
 				stores.stack_on(p, int(w.logs)); w.logs = 0; n.get_node("jige").visible = false; changed.emit(); w.state = "pick"
 		"fetch":   # to a pile, load up
 			var p: Dictionary = w.pile
-			if walk(w, p.pos + Vector3(randf_range(-1, 1), 0, 1.6), dt):
+			if walk(w, p.pos + Vector3(randf_range(-0.3, 0.3), 0, 0.5), dt):
 				stores.take_from(p, int(w.fetch)); w.logs = w.fetch; w.fetch = 0; n.get_node("jige").visible = true; w.state = "haul"
 		"haul":   # loaded: to the yard
-			if walk(w, stores.yard_pos() + Vector3(randf_range(-2, 2), 0, 2.6), dt):
+			if walk(w, stores.yard_pos() + Vector3(randf_range(-0.5, 0.5), 0, 0.8), dt):
 				stores.deliver(int(w.logs)); changed.emit(); w.logs = 0; n.get_node("jige").visible = false; w.state = "pick"
 				drop_empty_piles()
 				if stores.piles.is_empty() and logs_carried() == 0: notes.announce("✓ All the logs are in the yard: timber %d." % stores.timber())
 		"team_go":   # to their place round the 달구
 			var t: Dictionary = w.team
 			var k: int = t.members.find(w)
-			var spot: Vector3 = t.center + Vector3(cos(k * TAU / 4) * 1.0, 0, sin(k * TAU / 4) * 1.0)
+			var spot: Vector3 = t.center + Vector3(cos(k * TAU / 4) * 0.35, 0, sin(k * TAU / 4) * 0.35)
 			if walk(w, spot, dt): w.state = "team"; n.look_at(Vector3(t.center.x, n.position.y, t.center.z), Vector3.UP); n.rotate_y(PI)
 		"team": pass   # (the team does the work together: Groundworks runs it)
 		"c_fetch":   # to the pile, load up
-			if walk(w, w.from + Vector3(randf_range(-1, 1), 0, 1.4), dt):
+			if walk(w, w.from + Vector3(randf_range(-0.3, 0.3), 0, 0.45), dt):
 				w.picked.call(); n.get_node("jige").visible = true; w.state = "c_carry"
 		"c_carry":
 			if walk(w, w.to, dt): w.state = "c_place"; w.t = float(S.place_time)
 		"c_place":   # setting it in
-			w.t -= dt; n.position.y = ground.height_at(n.position.x, n.position.z) + absf(sin(w.t * 9.0)) * 0.1
+			w.t -= dt; n.position.y = ground.height_at(n.position.x, n.position.z) + absf(sin(w.t * 9.0)) * 0.025
 			if w.t <= 0:
 				n.get_node("jige").visible = false
 				w.placed.call(); release(w)
