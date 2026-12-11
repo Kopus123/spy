@@ -45,8 +45,8 @@ var order_talk: OrderTalk                     # calling orders out to the forema
 var notes: Notes                           # the notes at the top, the log, the next-step line, the work list (notes.gd)
 var jobs_t := 0.0
 var next_t := 0.0
+var idle_t := 0.0                          # (real seconds nobody's been working: the next-step line comes up after a few)
 var test := false
-var ground_l: Label
 var map_b: Button
 var ride_b: Button
 var menu_b: Button
@@ -140,10 +140,6 @@ func _hud() -> void:
 	var layer := CanvasLayer.new(); add_child(layer)
 	var cl := Control.new(); cl.set_anchors_preset(Control.PRESET_FULL_RECT); cl.mouse_filter = Control.MOUSE_FILTER_IGNORE; layer.add_child(cl)
 	var th := Theme.new(); th.default_font = F_GOWUN; cl.theme = th
-	var tag := PanelContainer.new(); tag.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 6, 16, 6))); tag.position = Vector2(20, 14); tag.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(tag)
-	ground_l = Label.new(); ground_l.add_theme_font_size_override("font_size", 26); ground_l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); tag.add_child(ground_l)
-	var title := PanelContainer.new(); title.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); title.position = Vector2(20, 70); title.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(title)
-	var tl := Label.new(); tl.text = "화성 터 · the site at Suwon"; tl.add_theme_font_size_override("font_size", 18); tl.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); title.add_child(tl)
 	menu_b = _button(cl, "MENU", 22, Vector2(116, 52)); menu_b.pressed.connect(func(): get_tree().change_scene_to_file("res://gui/menu.tscn"))
 	map_b = _button(cl, "지도\nmap", 16, Vector2(116, 52)); map_b.pressed.connect(func(): view.toggle_map())
 	ride_b = _button(cl, "말 타기\nride", 16, Vector2(116, 52)); ride_b.pressed.connect(func(): view.toggle_ride())
@@ -156,7 +152,7 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	reset_b.pressed.connect(func():
 		if reset_b.text == "RESET": reset_b.text = "SURE?\ntap again"; reset_b.add_theme_font_size_override("font_size", 16); get_tree().create_timer(6.0, true, false, true).timeout.connect(func(): if is_instance_valid(reset_b): reset_b.text = "RESET"; reset_b.add_theme_font_size_override("font_size", 20))
 		else: reset_game())
-	var rt := PanelContainer.new(); rt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); rt.position = Vector2(20, 112); rt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(rt)
+	var rt := PanelContainer.new(); rt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); rt.position = Vector2(20, 14); rt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(rt)   # (money, rice, timber, earth: the one tag always up)
 	notes = Notes.new(); notes.name = "Notes"; add_child(notes); notes.setup(cl, _sb)   # the notes, the log, the next-step line, the work list
 	res_l = Label.new(); res_l.add_theme_font_size_override("font_size", 22); res_l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12)); res_l.add_theme_font_override("font", F_SONG); rt.add_child(res_l)
 	work = WorkBar.new(); work.name = "WorkBar"; cl.add_child(work)   # (set up below, once what it orders is up; on the screen now, under the plan's switch)
@@ -206,7 +202,6 @@ func _unhandled_input(e: InputEvent) -> void:   # a touch: the plan's tools firs
 	view.pointer(e)
 func _process(dt: float) -> void:
 	view.tick(dt)
-	var k := ground.kind_at(view.player.position.x, view.player.position.z)
 	crew.tick(dt)
 	groundworks.tick(dt)
 	construction.tick(dt)
@@ -216,13 +211,14 @@ func _process(dt: float) -> void:
 	if jobs_t <= 0.0: jobs_t = 0.25; _jobs()
 	next_t -= dt
 	if next_t <= 0.0: next_t = 0.5; notes.set_next("다음 · next:  " + _next_step())
+	idle_t = idle_t + dt / maxf(Engine.time_scale, 1.0) if _waiting_on_you() else 0.0
+	notes.show_next(idle_t > 6.0 and not box.visible)   # (the next-step line only when nothing's being done: then it's up to you)
 	save_t += dt
 	if save_t > 5.0:   # every few seconds, if anything changed
 		save_t = 0.0
 		if dirty_save: save_game()
 	var waiting := stores.logs_on_piles() + crew.logs_carried()
 	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d · 흙 %d" % [Treasury.fmt(treasury.money()), Treasury.fmt(treasury.rice()), stores.timber(), stores.earth()] + ("  (+%d to haul)" % (waiting * int(S.timber_per_pine)) if waiting > 0 else "")
-	ground_l.text = "%s · %s" % [ground.GROUND[k][0], ground.GROUND[k][1]]
 
 
 # ---------------------------------------------------------------- the crew, the work list, what to do next
@@ -240,6 +236,10 @@ func _jobs() -> void:   # the work list's rows, from the jobs under way (Notes s
 	var waiting := stores.logs_on_piles() + crew.logs_carried()
 	if waiting > 0: rows.append(["목재 운반 · logs waiting to be hauled to the yard: %d" % (waiting * int(S.timber_per_pine)), -1.0, false])
 	notes.set_rows(rows)
+
+
+func _waiting_on_you() -> bool:   # nobody's working: nothing ordered left, no stone or logs moving
+	return not groundworks.busy() and not groundworks.packing() and construction.jobs.is_empty() and stores.piles.is_empty() and crew.logs_carried() == 0
 
 
 func _next_step() -> String:   # what to do now, so there's never a dead end

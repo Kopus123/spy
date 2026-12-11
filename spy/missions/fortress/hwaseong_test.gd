@@ -145,7 +145,6 @@ func _run_test() -> void:
 		speeds[ground.kind_at(at.x, at.z)] = view.player.position.distance_to(before) / 0.1
 	_check(speeds.get("m", 9.0) < speeds.get("f", 0.0) * 0.6, "mud is slow going (%.1f vs %.1f m/s)" % [speeds.get("m", 0.0), speeds.get("f", 0.0)])
 	view.player.position = m; view.target = m; _process(0.01)
-	_check(ground_l.text.begins_with("진흙"), "the tag says what's under you: " + ground_l.text)
 	view.yaw = 0.9; view.pitch = -0.35; view.dist = 30.0; view.place_camera()
 	await _shot("hwaseong_stream")
 	var sp2: Array = inside[int(inside.size() * 0.8)]; view.player.position = Vector3(sp2[0] + 12, ground.height_at(sp2[0] + 12, sp2[1]), sp2[1]); view.target = view.player.position
@@ -208,6 +207,9 @@ func _run_test() -> void:
 	_check(t_note_shown("Ordered: cutting"), "a note at the top says it in English: " + str(t_notes().back()))
 	_jobs(); await get_tree().process_frame
 	_check(t_orders().size() == 1 and t_work_rows().size() >= 1 and String(t_work_rows()[0]).contains("0 / %d" % n_cut), "and the work list shows it: " + str(t_work_rows().front()))
+	_check(notes.tab_b.text.ends_with("jobs 1") and not notes.list.visible and not notes.next_on, "folded away: a small 일 · jobs 1 tab; the next-step line stays down while they work")
+	await _finger(notes.tab_b)
+	_check(notes.list.visible, "tap the tab: the list opens")
 	while box.visible: await _finger(box.next_b)
 	view.toggle_map(); view.player.position = bc + Vector3(10, 0, 10); view.target = view.player.position; view.yaw = 0.7; view.pitch = -0.4; view.dist = 22.0; view.place_camera()
 	for k in 20: _process(1.0 / 30.0)
