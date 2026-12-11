@@ -16,6 +16,7 @@ const Ground = preload("res://missions/fortress/ground.gd")
 const GRAVITY := 9.8 * Ground.Q              # (the land's at a quarter: falling at a quarter of g takes as long as a real fall, so it looks full size)
 const MAX_PUFFS := 600
 const MAX_STONES := 900
+const SMOKY := 25.0                         # past this many fires burning, they smoke no more than this many would
 const MAX_FIRES := 300                     # (flames: 3 each; the buffers are made this big once, and only the visible count changes)
 
 
@@ -24,19 +25,19 @@ func setup(ground_height: Callable) -> void:
 	var cone := CylinderMesh.new(); cone.top_radius = 0.0; cone.bottom_radius = 0.5; cone.height = 1.0; cone.radial_segments = 6; cone.rings = 1; cone.cap_bottom = false
 	flames = _mm(cone, true, true)
 	var ball := SphereMesh.new(); ball.radius = 0.5; ball.height = 1.0; ball.radial_segments = 6; ball.rings = 3
-	smoke = _mm(ball, true, false)
+	smoke = _mm(ball, true, true)   # (smoke and dust unlit too: see-through puffs stacked up are the costly part, and lighting each layer doubles it)
 	var box := BoxMesh.new()
 	blocks = _mm(box, false, false)
 	flames.instance_count = MAX_FIRES * 3; smoke.instance_count = MAX_PUFFS + 60; blocks.instance_count = MAX_STONES   # (made once: resizing them every frame would reallocate)
 	for m in [flames, smoke, blocks]: m.visible_instance_count = 0
 
 
-func _mm(mesh: Mesh, see_through: bool, glow: bool) -> MultiMesh:
+func _mm(mesh: Mesh, see_through: bool, unlit: bool) -> MultiMesh:
 	var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_colors = true; m.mesh = mesh; m.instance_count = 0
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if see_through else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var mat := StandardMaterial3D.new(); mat.vertex_color_use_as_albedo = true
 	if see_through: mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	if glow: mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # (fire lights itself)
+	if unlit: mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # (fire lights itself; smoke needs no sun)
 	mi.material_override = mat; add_child(mi)
 	return m
 
@@ -57,7 +58,7 @@ func _fires(dt: float) -> void:
 		var heat := smoothstep(0.0, 0.2, k) * (1.0 - smoothstep(0.55, 1.0, k))   # up quickly, burns, dies down
 		f.puff -= dt
 		if f.puff <= 0 and puffs.size() < MAX_PUFFS:   # smoke: thick while it burns, thin as it dies
-			f.puff = 0.18 + (1.0 - heat) * 0.3
+			f.puff = (0.18 + (1.0 - heat) * 0.3) * maxf(1.0, fires.size() / SMOKY)   # (a big burn: its smoke merges into one cloud anyway, so the fires share it; hundreds of see-through puffs on top of each other cost the phone more than the rest of the site)
 			var dark := 0.18 + 0.25 * (1.0 - heat)
 			puffs.append({"pos": f.pos + Vector3(randf_range(-0.3, 0.3), f.size * 0.6, randf_range(-0.3, 0.3)), "vel": Vector3(randf_range(-0.15, 0.15), 0.5 + heat * 0.4, randf_range(-0.15, 0.15)), "t": 0.0, "life": 3.5, "size": 0.25 + f.size * 0.4, "grow": 1.6, "col": Color(dark, dark, dark * 1.05, 0.55)})
 		for j in 3:   # three tongues of flame, flickering
