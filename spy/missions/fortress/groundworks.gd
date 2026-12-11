@@ -379,7 +379,7 @@ func _teams(dt: float) -> void:   # each team: all four in place, then the 달�
 	for t in teams.duplicate():
 		if t.state == "forming":
 			if t.members.size() >= _team_size() and t.members.all(func(m): return crew.in_place(m)):
-				t.state = "ram"; t.t = 3.2
+				t.state = "ram"; t.t = float(S.ram_time)
 				var ram := Node3D.new(); ram.position = t.center; add_child(ram); t.ram = ram   # 달구: a heavy stone with four rope handles
 				var stone := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.4; cy.bottom_radius = 0.46; cy.height = 0.7; cy.radial_segments = 8
 				stone.mesh = cy; stone.material_override = mat.call("ram_stone", Color(0.42, 0.41, 0.39)); stone.name = "stone"; ram.add_child(stone)

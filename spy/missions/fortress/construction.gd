@@ -237,9 +237,9 @@ func _frame() -> String:   # "성벽을 ___", "망루를 ___", "성벽과 성문
 	return (head + ", " if head != "" else "") + before + ("과" if fin.call(before) else "와") + " " + obj + " ___"
 
 
-func _dug(cells: Array) -> float:   # -1: not dug (under 90%); otherwise the share left unpacked
+func _dug(cells: Array) -> float:   # -1: not dug (under dug_enough, 90%); otherwise the share left unpacked
 	var dug := cells.filter(func(i): return ground.kind_of(i) in ["d", "p"]).size()
-	if cells.is_empty() or dug < cells.size() * 0.9: return -1.0
+	if cells.is_empty() or dug < cells.size() * float(B().dug_enough): return -1.0
 	return float(cells.filter(func(i): return ground.kind_of(i) == "d").size()) / cells.size()
 
 
@@ -253,7 +253,7 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 		for p in selected:
 			var w: Dictionary = plan.walls[p[0]]; var weak := _dug(_seg_cells(w, p[1]))
 			if weak < 0: no_trench += 1; continue
-			if weak > 0.05: weak_any = true
+			if weak > float(B().unpacked_warn): weak_any = true
 			ok.append({"pick": p, "weak": weak}); timber += timber_need(w, p[1]); total += seg_cost(w, p[1])
 		var dam_earth := 0; var across := false
 		for p in selected:
@@ -263,7 +263,7 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 			var weak := 0.0 if p.kind == "floodgate" else _dug(part_cells(p))   # (a floodgate stands in the water: its footings are dug inside the dam)
 			if p.kind == "floodgate": dam_earth += int(B().dam_units) * int(B().dam_earth)
 			if weak < 0: no_trench += 1; continue
-			if weak > 0.05: weak_any = true
+			if weak > float(B().unpacked_warn): weak_any = true
 			if not plan.on_wall(p): loose = true
 			ok.append({"part": p, "weak": weak}); timber += part_timber(p); total += part_cost(p)
 		if no_trench > 0:
@@ -332,7 +332,7 @@ func _start_gate(p: Dictionary, weak: float) -> void:   # the stone base first; 
 
 func _send(job: Dictionary, n: int, from: Vector3, wood: bool) -> void:   # enough carts for n loads, a few seconds apart
 	var per := int(B().timber_per_cart if wood else B().stone_per_cart)
-	for c in ceili(float(n) / per): _cart(job, mini(per, n - c * per), c * 3.0, from, wood)
+	for c in ceili(float(n) / per): _cart(job, mini(per, n - c * per), c * float(B().cart_gap), from, wood)
 
 
 func _quarry() -> Vector3:
@@ -394,7 +394,7 @@ func _drive(c: Dictionary, dt: float) -> void:
 	var n: Node3D = c.node; n.visible = true
 	var to: Vector3 = c.goal - n.position; to.y = 0
 	if to.length() > 0.6:
-		n.position += to.normalized() * minf(to.length(), 9.0 * dt); n.position.y = ground.height_at(n.position.x, n.position.z); n.rotation.y = atan2(to.x, to.z); return
+		n.position += to.normalized() * minf(to.length(), float(B().cart_speed) * dt); n.position.y = ground.height_at(n.position.x, n.position.z); n.rotation.y = atan2(to.x, to.z); return
 	if not c.back:   # unloaded at the pile
 		var job: Dictionary = c.job
 		_b(job).stone += int(c.n); job.due -= int(c.n); _show_pile(job)
@@ -478,9 +478,9 @@ func _placed(job: Dictionary) -> void:   # one more section of wall, its bank be
 	if int(b.done) >= int(job.units):
 		b.state = "done"; job.t = 0.0
 		job.pile.queue_free(); jobs.erase(job)
-		if float(b.weak) > 0.25: b.crack_in = 18.0   # (unpacked trench: it settles, and cracks)
-		if float(b.weak) > 0.55: b.fall_in = 40.0
-		if plan.seg_crossings(job.wall, job.seg).any(func(h): return not plan.has_floodgate_at(h)): b.fall_in = 25.0; b.why = "stream"   # (a dam with no way through: the water rises behind it)
+		if float(b.weak) > float(B().weak_cracks): b.crack_in = float(B().crack_after)   # (unpacked trench: it settles, and cracks)
+		if float(b.weak) > float(B().weak_falls): b.fall_in = float(B().fall_after)
+		if plan.seg_crossings(job.wall, job.seg).any(func(h): return not plan.has_floodgate_at(h)): b.fall_in = float(B().washout_after); b.why = "stream"   # (a dam with no way through: the water rises behind it)
 		_foreman("done")
 		plan.redraw()
 
@@ -510,12 +510,12 @@ func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into th
 		b.wood += 1
 		if int(b.wood) < int(job.units): return
 	b.state = "done"; job.pile.queue_free(); jobs.erase(job)
-	if b.get("loose", false): b.fall_in = 12.0   # (on its own, off the walls: it can't stand)
+	if b.get("loose", false): b.fall_in = float(B().loose_fall_after)   # (on its own, off the walls: it can't stand)
 	else:
-		if float(b.weak) > 0.25: b.crack_in = 18.0
-		if float(b.weak) > 0.55: b.fall_in = 40.0
-		if tower and float(p.get("win", 0.0)) > 0 and p.get("win_top", "arch") == "flat" and not b.has("crack_in"): b.crack_in = 15.0; b.why = "flat"   # (wide openings with no arch: the stone over them gives)
-		if p.kind == "floodgate" and p.get("top", "arch") == "flat" and not b.has("crack_in"): b.crack_in = 15.0; b.why = "flat"
+		if float(b.weak) > float(B().weak_cracks): b.crack_in = float(B().crack_after)
+		if float(b.weak) > float(B().weak_falls): b.fall_in = float(B().fall_after)
+		if tower and float(p.get("win", 0.0)) > 0 and p.get("win_top", "arch") == "flat" and not b.has("crack_in"): b.crack_in = float(B().flat_crack_after); b.why = "flat"   # (wide openings with no arch: the stone over them gives)
+		if p.kind == "floodgate" and p.get("top", "arch") == "flat" and not b.has("crack_in"): b.crack_in = float(B().flat_crack_after); b.why = "flat"
 	if p.kind == "floodgate":
 		b.dam_gone = true   # (the dam's taken down: the stream runs through the passages again)
 		notes.announce("✓ Floodgate built%s. The cofferdam's taken down and the stream runs through its passages." % (" with its pavilion" if gate_timber(p) > 0 else ""))
@@ -583,7 +583,7 @@ func dam_back(p: Dictionary) -> float:   # how far upstream of the floodgate the
 func to_save() -> Dictionary:
 	var out := {}
 	for id in built: out[str(id)] = built[id]
-	return out
+	return {"built": out}
 
 
 func from_save(sv: Dictionary) -> void:   # the building records (a save from before 3.21 kept them in the plan: the plan hands those over), then the work under way

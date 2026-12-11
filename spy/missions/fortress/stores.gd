@@ -194,10 +194,11 @@ func _draw_mounds() -> void:   # low brown heaps, bigger the more earth in them
 
 # ---------------------------------------------------------------- saving (the same fields the save has always had)
 
-func to_save() -> Dictionary:
+func to_save(carried := 0) -> Dictionary:   # carried: logs on someone's back right now (they go back on the first pile, or into the timber)
 	var ps: Array = []
 	for p in piles: ps.append({"x": p.pos.x, "z": p.pos.z, "logs": int(p.logs)})
-	return {"timber": _timber, "earth": _earth, "mounds": mounds, "piles": ps}
+	if not ps.is_empty(): ps[0].logs += carried
+	return {"timber": _timber + (carried * per_pine if ps.is_empty() else 0), "earth": _earth, "mounds": mounds, "piles": ps}
 
 
 func from_save(sv: Dictionary) -> void:

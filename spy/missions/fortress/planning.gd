@@ -689,10 +689,11 @@ func to_save() -> Dictionary:
 	var kg: Array = []
 	for p in parts:
 		if p.king: kg.append({"id": p.id, "key": p.key, "size": p.size, "mat": p.mat})
-	return {"walls": ws, "parts": ps, "king": kg}
+	return {"plan": {"walls": ws, "parts": ps, "king": kg}}
 
 
-func from_save(d: Dictionary) -> void:   # (a save from before 3.21 has no ids, and its building records inside the walls and parts: they're given ids and handed to Construction through legacy_built)
+func from_save(sv: Dictionary) -> void:   # (a save from before 3.21 has no ids, and its building records inside the walls and parts: they're given ids and handed to Construction through legacy_built)
+	var d: Dictionary = sv.get("plan", {})
 	if d.is_empty(): return
 	for w in d.get("walls", []): next_id = maxi(next_id, int(w.get("id", 0)))   # (new ids start past the saved ones)
 	for w in d.get("walls", []):

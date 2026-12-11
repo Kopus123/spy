@@ -69,8 +69,12 @@ def test(args):
     if need_import():
         print("importing new files…"); run([GODOT, "--headless", "--path", SPY, "--import"], quiet=True)
     which = args[0] if args else ""
+    def no_twins(pairs):   # (a key twice in one object: JSON keeps the last one without a word, so a number can quietly replace a line)
+        seen = [k for k, _ in pairs]; twins = sorted({k for k in seen if seen.count(k) > 1})
+        if twins: raise ValueError("the key %s is in there twice" % ", ".join(twins))
+        return dict(pairs)
     for f in data_files():   # the Korean lives in data files: a broken one stops here, with where
-        try: json.loads(f.read_text(encoding="utf-8"))
+        try: json.loads(f.read_text(encoding="utf-8"), object_pairs_hook=no_twins)
         except ValueError as e: print("%s is broken: %s" % (f.relative_to(SPY), e)); return 1
     G, F, M = "missions/gala/", "missions/fortress/", "minigames/"
     mine = {"car": [G + "cover.gd"], "menu": ["gui/menu.gd", "gui/pause_menu.gd"], "slip": [M + "slip/slip.gd", M + "progress.gd"], "say": [M + "say/say.gd"], "night": [M + "night/night.gd", M + "progress.gd"], "parts": [M + "parts/parts.gd", M + "progress.gd"], "intercept": [M + "intercept/intercept.gd", M + "progress.gd"], "hwaseong": sorted(F + g.name for g in (SPY / F).glob("*.gd")) + ["gui/talk_box.gd"], "court": [F + "court.gd", "gui/talk_box.gd"]}.get(which, [G + "gala.gd", G + "gala_test.gd"])

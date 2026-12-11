@@ -15,7 +15,8 @@ per step (below). Until it's done, this is where things are:
 |---|---|
 | `map_player.gd` | **Map and player** (done): the camera (walking view and map, zoom, slide), the gestures (pinch, two-finger slide, drag to turn, tap to walk), you and the horse, and the land under a point on the screen. The site's tools get touches first and pass the rest on (`gesture`, `pointer`); it announces `map_toggled`, `zoomed`, `ride_changed` |
 | `ground.gd` | **Ground** (done): the terrain (heights, what each cell is now), the land's mesh and colours, trees, bushes, rocks, the stream. Others ask `kind_of`, `height_at`, `has_plants`; change a cell with `set_cell(i, kind)` and cut with `remove_plant(i)` |
-| `hwaseong.gd` | sets up the systems and reacts to them; still runs the HUD and work bar, what a free worker does next (`_find_work`), the work list's orders and the next-step line, saving |
+| `hwaseong.gd` | sets up the systems and connects them; keeps what only the whole site sees: the screen's buttons and labels, which way a touch goes, what a free worker does next (`_find_work`), the work list and the next-step line, and the save file: each system has `to_save()` (its own keys) and `from_save(sv)`, and `_saved()` lists them in load order |
+| `work_bar.gd` | the work bar on the map: the tools, what's marked or picked and what it costs, the order button; painting and picking with a finger |
 | `crew.gd` | **Crew** (done): the eight workers and the foreman, their figures and tools, walking, hauling logs to the yard, going home. Jobs hand work out through it: `send_to_patch`, `send_to_team` (`in_place`, `lift`, `release`), `carry` (a load from a pile to the work); `wake` when there's new work |
 | `groundworks.gd` | **Groundworks** (done): marking cells on the map (`paint_at`, `mark_trench`), ordering them (`order`), the ordered cells, packing teams with their 달구, earth thrown up beside the trench, mud that floods. It hands the crew work (`take_task`, `finish`, `wants_hands`, `busy`) and announces `ordered`, `cell_done`, `work_ordered`, `marks_changed`, `changed`. Workers go through the Crew |
 | `stores.gd` | **Stores** (done): timber and the yard, the log piles at the cuttings, earth and its mounds. Others ask it to add, take, reserve and find; where things go is decided by whoever asks. Known bug, left for a separate fix: the yard's logs never go down when timber is spent |
@@ -49,5 +50,5 @@ Each system owns its data; it only asks the layers below it and announces upward
 | owners of state | Ground | heights, cells, trees and brush, the stream |
 | owners of state | Map and player | camera, map view, input, you and the horse |
 
-Order of the steps (done: test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks, Crew, Construction, Planning): test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks,
+Order of the steps (done: test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks, Crew, Construction, Planning, Saving): test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks,
 Crew, Construction, Planning, Save; then this map is rewritten to match. Each step keeps old saves loading.

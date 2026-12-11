@@ -1,5 +1,5 @@
 extends Node3D
-## Crew: the eight workers and their foreman at the camp east of the stream (faceless: a rag over the face, a wooden mask).
+## Crew: the workers (eight: site.json's crew) and their foreman at the camp east of the stream (faceless: a rag over the face, a wooden mask).
 ## It owns the workers: their figures and tools, walking, carrying logs from the piles to the yard, going home. What a free
 ## worker does next is the site's call (find_work); the jobs hand work out through these functions: a patch to clear or dig
 ## (send_to_patch), a place in a packing team (send_to_team, lift, in_place, release), or a load to carry from a pile to
@@ -19,12 +19,13 @@ var blk: Callable                          # (parent, size, at, material) → a 
 var ball: Callable                         # (parent, radius, at, material) → a sphere
 var find_work: Callable                    # (worker): the site gives a free worker something to do, or sends them home
 var work_waiting: Callable                 # () → true if a job wants hands (the ones at home come back)
+var S: Dictionary                          # site.json: how many, how fast, how long things take
 var workers: Array = []                    # {node, state, t, home; on a patch: cells, job, on_done; in a team: team; hauling: logs, fetch, pile; carrying: from, to, picked, placed}
 var foreman: Node3D
 
 
-func setup(land: Ground, store: Stores, material: Callable, box: Callable, sphere: Callable) -> void:   # eight workers and their foreman at the camp; the timber yard beside it
-	ground = land; stores = store; mat = material; blk = box; ball = sphere
+func setup(land: Ground, store: Stores, lines: Dictionary, material: Callable, box: Callable, sphere: Callable) -> void:   # eight workers and their foreman at the camp; the timber yard beside it
+	ground = land; stores = store; S = lines; mat = material; blk = box; ball = sphere
 	var W := ground.W; var H := ground.H; var STEP := ground.STEP
 	var camp := Vector3(W * STEP * CAMP.x, 0, H * STEP * CAMP.y)
 	var spot := camp + Vector3(16, 0, 4); var best := spot; var bd := INF   # the nearest firm, flat ground east of the camp (not the mud by the stream)
@@ -38,7 +39,7 @@ func setup(land: Ground, store: Stores, material: Callable, box: Callable, spher
 			if ok and p.distance_to(spot) < bd: bd = p.distance_to(spot); best = p
 	stores.place_yard(Vector3(best.x, ground.height_at(best.x, best.z), best.z))   # four posts and a rope: the timber yard
 	foreman = _person(Color(0.4, 0.33, 0.24), "wood"); foreman.position = camp + Vector3(-2, 0, -2); foreman.position.y = ground.height_at(foreman.position.x, foreman.position.z); add_child(foreman)
-	for k in 8:
+	for k in int(S.crew):
 		var n := _person(Color(0.8, 0.76, 0.66), "rag"); var at := camp + Vector3((k % 4) * 1.4, 0, (k / 4) * 1.4)
 		n.position = Vector3(at.x, ground.height_at(at.x, at.z), at.z); add_child(n)
 		workers.append({"node": n, "state": "idle", "cells": [], "t": 0.0, "home": n.position})
@@ -113,7 +114,7 @@ func walk(w: Dictionary, goal: Vector3, dt: float) -> bool:   # a step towards g
 	var n: Node3D = w.node
 	var to := goal - n.position; to.y = 0
 	if to.length() < 0.5: return true
-	n.position += to.normalized() * minf(to.length(), 12.0 * dt); n.rotation.y = atan2(to.x, to.z)
+	n.position += to.normalized() * minf(to.length(), float(S.walk_speed) * dt); n.rotation.y = atan2(to.x, to.z)
 	n.position.y = ground.height_at(n.position.x, n.position.z) + absf(sin(Time.get_ticks_msec() * 0.012 + n.get_instance_id())) * 0.06
 	return false
 
@@ -127,7 +128,7 @@ func logs_carried() -> int:   # logs on someone's back right now
 func fetch_logs(w: Dictionary) -> bool:   # a pile waiting to go to the yard: load up from it
 	var p := stores.pile_to_fetch((w.node as Node3D).position)
 	if p.is_empty(): return false
-	var take := mini(3, int(p.logs) - int(p.reserved)); stores.reserve_from(p, take); w.fetch = take; w.pile = p; w.state = "fetch"
+	var take := mini(int(S.logs_per_trip), int(p.logs) - int(p.reserved)); stores.reserve_from(p, take); w.fetch = take; w.pile = p; w.state = "fetch"
 	return true
 
 
@@ -149,7 +150,7 @@ func _work(w: Dictionary, dt: float) -> void:   # the job at hand; logs go on th
 			var STEP := ground.STEP; var c: int = w.cells[0]
 			if walk(w, Vector3((c % ground.W) * STEP + STEP / 2, 0, (c / ground.W) * STEP + STEP / 2), dt):
 				var cut_job: bool = w.job == "cut"
-				w.state = "work"; w.t = 0.9 if cut_job else 1.3
+				w.state = "work"; w.t = float(S.cut_time) if cut_job else float(S.dig_time)
 				n.get_node("tool/axe").visible = cut_job; n.get_node("tool/spade").visible = not cut_job
 		"work":
 			w.t -= dt
@@ -183,7 +184,7 @@ func _work(w: Dictionary, dt: float) -> void:   # the job at hand; logs go on th
 			if walk(w, w.from + Vector3(randf_range(-1, 1), 0, 1.4), dt):
 				w.picked.call(); n.get_node("jige").visible = true; w.state = "c_carry"
 		"c_carry":
-			if walk(w, w.to, dt): w.state = "c_place"; w.t = 1.2
+			if walk(w, w.to, dt): w.state = "c_place"; w.t = float(S.place_time)
 		"c_place":   # setting it in
 			w.t -= dt; n.position.y = ground.height_at(n.position.x, n.position.z) + absf(sin(w.t * 9.0)) * 0.1
 			if w.t <= 0:

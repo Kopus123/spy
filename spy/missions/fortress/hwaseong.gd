@@ -1,8 +1,8 @@
 extends Node3D
-## Hwaseong, the site (the user's design: the map comes first). It sets up the site's systems (Ground, Stores,
-## Treasury, Notes, Map and player, Orders, Groundworks, planning, building) and still runs what hasn't moved out yet:
-## the HUD and the work bar, the crew, the work list, saving. See README.md here for the map of who
-## owns what. The tests are in hwaseong_test.gd.
+## Hwaseong, the site (the user's design: the map comes first). It sets up the site's systems and connects them; it
+## keeps what only the whole site sees: the screen's buttons and labels, which way a touch goes, what a free worker does
+## next, the work list and the next-step line (they read every system), and the save file (each system writes its own
+## part of it). See README.md here for the map of who owns what. The tests are in hwaseong_test.gd.
 
 const Lines = preload("res://core/lines.gd")
 var S: Dictionary = Lines.data("site")          # site prep: the foreman, orders, costs
@@ -17,26 +17,19 @@ const MapPlayer = preload("res://missions/fortress/map_player.gd")
 const OrderTalk = preload("res://missions/fortress/order_talk.gd")
 const Groundworks = preload("res://missions/fortress/groundworks.gd")
 const Crew = preload("res://missions/fortress/crew.gd")
+const WorkBar = preload("res://missions/fortress/work_bar.gd")
+var work: WorkBar                          # the work tools at the bottom of the map (work_bar.gd)
 var construction: Construction              # building: picking, ordering, the work, the records of what's built (construction.gd)
 var plan: Planning                          # planning the fortress: walls, gates, towers, floodgates (planning.gd)
-var tool := ""                             # "", "cut", "dig", "erase"
-var tool_bs := {}
-var order_b: Button
-var cost_l: Label
 var log_b: Button
-var bar: Control
 var res_l: Label
 var treasury: Treasury                     # money and rice (treasury.gd)
 var view: MapPlayer                        # the camera, the map, gestures, you and the horse (map_player.gd)
 var ground: Ground                         # the land: heights, cells, plants, the stream (ground.gd)
-var W := 0                                 # (the land's size: copies of Ground's, read once at the start)
-var H := 0
-var STEP := 2.0
 var stores: Stores                         # timber and the yard, log piles, earth and its mounds (stores.gd)
 var told := {}
 var crew: Crew                             # the workers and the foreman (crew.gd)
 var box: TalkBox
-var painting := false
 var sun: DirectionalLight3D
 var save_path := "user://hwaseong_save.json"
 var reloaded := false                      # (tester) a second copy, made only to check the save loads
@@ -44,7 +37,6 @@ var dirty_save := false
 var reset_b: Button
 var speed_b: Button
 var save_t := 0.0
-const TOOLS := ["cut", "dig", "pack", "drain", "build", "erase"]
 var fps_l: Label
 var orders: Array = []                     # {kind, total, done, burn, at_done}
 var groundworks: Groundworks                # marking, ordering and finishing the ground jobs; packing teams; floods (groundworks.gd)
@@ -72,13 +64,12 @@ func _ready() -> void:
 	var sv: Dictionary = _read_save()   # (what you'd done last time: the ground first, so the land is built with it)
 	var t1 := Time.get_ticks_msec(); _sky()
 	ground = Ground.new(); ground.name = "Ground"; add_child(ground); ground.setup(_mat, sv.get("changed", {}))
-	W = ground.W; H = ground.H; STEP = ground.STEP   # (the land's size, read once: Ground owns it)
 	var t2 := Time.get_ticks_msec(); var t3 := t2
 	stores = Stores.new(); stores.name = "Stores"; add_child(stores)
 	stores.setup(ground.height_at, func(k: String, c: Color) -> Material: return mats[k] if mats.has(k) else _mat(k, c), _blk, int(S.timber_per_pine))
 	view = MapPlayer.new(); view.name = "View"; add_child(view)
 	view.setup(ground, ($Env as WorldEnvironment).environment, _mat, _blk, _ball)
-	crew = Crew.new(); crew.name = "Crew"; add_child(crew); crew.setup(ground, stores, _mat, _blk, _ball)
+	crew = Crew.new(); crew.name = "Crew"; add_child(crew); crew.setup(ground, stores, S, _mat, _blk, _ball)
 	_hud()
 	view.map_toggled.connect(_on_map_toggled); view.zoomed.connect(func(): if view.map_view: plan.look.draw_handles())
 	view.ride_changed.connect(func(t: String): ride_b.text = t)
@@ -167,28 +158,27 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	var rt := PanelContainer.new(); rt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); rt.position = Vector2(20, 112); rt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(rt)
 	notes = Notes.new(); notes.name = "Notes"; add_child(notes); notes.setup(cl, _sb)   # the notes, the log, the next-step line, the work list
 	res_l = Label.new(); res_l.add_theme_font_size_override("font_size", 22); res_l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12)); res_l.add_theme_font_override("font", F_SONG); rt.add_child(res_l)
-	_prep_bar(cl)
+	work = WorkBar.new(); work.name = "WorkBar"; cl.add_child(work)   # (set up below, once what it orders is up; on the screen now, under the plan's switch)
 	box = TalkBox.new()
 	order_talk = OrderTalk.new(); order_talk.name = "OrderTalk"; add_child(order_talk); order_talk.setup(box, S, treasury, notes)
 	order_talk.given.connect(func(): dirty_save = true)
 	groundworks = Groundworks.new(); groundworks.name = "Groundworks"; groundworks.crew = crew; add_child(groundworks)
 	groundworks.setup(ground, stores, treasury, notes, order_talk, view, box, S, told, _mat)
 	groundworks.changed.connect(func(): dirty_save = true)
-	groundworks.marks_changed.connect(_cost_text)
 	groundworks.ordered.connect(func(kind: String, n: int, burn: bool): orders.append({"kind": kind, "total": n, "done": 0, "burn": burn, "at_done": 0}))
 	groundworks.cell_done.connect(_order_done)
 	groundworks.work_ordered.connect(crew.wake)
-	plan = Planning.new(); plan.name = "Planning"; plan.notes = notes; plan.treasury = treasury; plan.stores = stores; plan.ground = ground; plan.view = view; plan.groundworks = groundworks; add_child(plan); plan.setup(cl, bar, S, box, told, _button, _sb, F_SONG)
+	plan = Planning.new(); plan.name = "Planning"; plan.notes = notes; plan.treasury = treasury; plan.stores = stores; plan.ground = ground; plan.view = view; plan.groundworks = groundworks; add_child(plan); plan.setup(cl, work, S, box, told, _button, _sb, F_SONG)
 	plan.changed.connect(func(): dirty_save = true)
 	construction = Construction.new(); construction.name = "Construction"; construction.notes = notes; construction.treasury = treasury; construction.stores = stores; construction.ground = ground; construction.crew = crew; add_child(construction); construction.setup(plan, S, box, func(k: String, c: Color) -> Material: return mats[k] if mats.has(k) else _mat(k, c), _blk)
 	plan.construction = construction
 	construction.changed.connect(func(): dirty_save = true)
-	construction.picks_changed.connect(_cost_text)
 	construction.ordered.connect(func(kind: String, n: int, burn: bool):
 		told.built_any = true; orders.append({"kind": kind, "total": n, "done": 0, "burn": burn, "at_done": 0}))
 	construction.unit_done.connect(_order_done)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
+	work.setup(_button, _sb, groundworks, construction, view, box)
 	cl.add_child(box); construction.order_talk = order_talk   # (the box goes on top of everything)
 	get_viewport().size_changed.connect(_layout); _layout()
 
@@ -198,11 +188,7 @@ func _layout() -> void:
 	fps_l.position = Vector2(r.x - 250, 22)
 	notes.layout(r)
 	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320)
-	bar.position = Vector2(0, r.y - 120); bar.size = Vector2(r.x, 120)
-	var x := maxf(124.0, (r.x - (TOOLS.size() * 124 - 4 + 14 + 150 + 16 + 220)) / 2.0)   # (right of the plan / work switch)
-	for k in TOOLS: tool_bs[k].position = Vector2(x, 12); x += 124
-	x += 10; cost_l.position = Vector2(x, 10); x += 150 + 16
-	order_b.position = Vector2(x, 12)
+	work.layout(r)
 	if plan != null: plan.layout(r)
 
 
@@ -211,25 +197,15 @@ func _on_map_toggled(on: bool) -> void:   # the map opened or closed: the bars, 
 	ground.show_all_plants(on)   # every tree shows on the map
 	sun.shadow_enabled = not on
 	groundworks.redraw_soon()
-	if not on: tool = ""; _tool_marks()
-	bar.visible = on and not plan.on
+	if not on: work.put_down()
+	work.visible = on and not plan.on
 	plan.show_bar(on); plan.redraw()
 	if on and not told.has("intro"): told.intro = true; box.say(S.intro, "", S.gloss, Callable())
 func _unhandled_input(e: InputEvent) -> void:   # a touch: the plan's tools first, then two-finger gestures (the view's), then the work tools; what's left moves the view
 	if view.map_view and plan.input(e): return
-	if view.gesture(e): painting = false; return   # (two fingers: zoom and slide, never paint)
-	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-		if box.visible: return
-		if view.map_view and tool == "build" and view.touches.size() < 2:   # building: tap stretches of the plan to pick them
-			if e.pressed: construction.toggle_pick(e.position)
-			return
-		if view.map_view and tool != "" and view.touches.size() < 2:   # painting: press, drag, let go
-			painting = e.pressed
-			if e.pressed and groundworks.paint_at(e.position, tool): painting = false
-			return
-	elif e is InputEventMouseMotion and painting and view.map_view and tool != "" and tool != "build" and view.touches.size() < 2:
-		if groundworks.paint_at(e.position, tool): painting = false
-		return
+	if view.gesture(e): work.stop_painting(); return   # (two fingers: zoom and slide, never paint)
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and box.visible: return   # (the talk box is up: taps are for it)
+	if work.input(e): return   # (a tool in hand: painting, or picking what to build)
 	view.pointer(e)
 func _process(dt: float) -> void:
 	view.tick(dt)
@@ -252,42 +228,7 @@ func _process(dt: float) -> void:
 	ground_l.text = "%s · %s" % [ground.GROUND[k][0], ground.GROUND[k][1]]
 
 
-# ---------------------------------------------------------------- site prep (the user's design): paint on the map, order in Korean, the crew clears and digs
-
-
-func _prep_bar(cl: Control) -> void:   # on the map: cut, dig, erase, what it costs, give the order
-	bar = Control.new(); bar.visible = false; bar.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(bar)
-	var bg := Panel.new(); var st := StyleBoxTexture.new(); st.texture = load("res://ui/dlg_frame.jpg")
-	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]: st.set_texture_margin(side, 40)
-	bg.add_theme_stylebox_override("panel", st); bg.set_anchors_preset(Control.PRESET_FULL_RECT); bar.add_child(bg)
-	for k in TOOLS:
-		var b := _button(bar, {"cut": "베기\ncut", "dig": "파기\ndig", "pack": "다지기\npack", "drain": "물 빼기\ndrain", "build": "쌓기\nbuild", "erase": "지우기\nerase"}[k], 21, Vector2(120, 96))
-		b.pressed.connect(func(): tool = "" if tool == k else k; _tool_marks()); tool_bs[k] = b
-	cost_l = Label.new(); cost_l.add_theme_font_size_override("font_size", 20); cost_l.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82))
-	cost_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); cost_l.add_theme_constant_override("outline_size", 4); bar.add_child(cost_l)
-	order_b = _button(bar, "명령하기\ngive the order", 22, Vector2(220, 96)); order_b.pressed.connect(_order)
-	_tool_marks()
-
-
-func _tool_marks() -> void:   # the chosen tool lit; the cost of what's marked
-	for k in tool_bs:
-		var name := "btn_120x96%s.png" % ("_sel" if k == tool else "")
-		var st: StyleBox
-		if ResourceLoader.exists("res://ui/" + name): var t := StyleBoxTexture.new(); t.texture = load("res://ui/" + name); st = t
-		else: st = _sb("btn_sel.png" if k == tool else "btn.png", 16)
-		for s in ["normal", "hover", "pressed", "focus"]: tool_bs[k].add_theme_stylebox_override(s, st)
-	_cost_text()
-
-
-func _cost_text() -> void:
-	var n: Dictionary = groundworks.marked() if groundworks != null else {}
-	var lines: Array = []
-	for k in n:
-		if n[k] > 0: lines.append("%s %d칸 · %s냥" % [String(Groundworks.NAMES[k]).split(" · ")[0], n[k], Treasury.fmt(groundworks.cost(k))])
-	if construction != null and construction.has_picks(): lines.append("쌓기 %s\n%s냥" % [construction.picks_text(), Treasury.fmt(construction.picked_cost())])
-	cost_l.text = "\n".join(lines) if not lines.is_empty() else "칠한 곳 없음\nnothing marked"
-	cost_l.add_theme_font_size_override("font_size", 17)
-
+# ---------------------------------------------------------------- the crew, the work list, what to do next
 
 func _find_work(w: Dictionary) -> void:   # a worker is free: ground jobs first, then hauling logs to the yard, then building; otherwise home
 	if groundworks.busy():
@@ -295,12 +236,6 @@ func _find_work(w: Dictionary) -> void:   # a worker is free: ground jobs first,
 		return
 	if crew.fetch_logs(w) or construction.assign(w): return
 	crew.go_home(w)
-
-
-func _order() -> void:   # what's marked, said to the foreman: the verb, then the ending
-	if box.double_tap(): return   # (a fast second tap on 다음 that landed here as the box closed)
-	if tool == "build" or (not groundworks.has_marks() and construction.has_picks()): construction.order(); return
-	groundworks.order(tool)
 
 
 func _order_done(kind: String) -> void:   # one cell of this kind finished: count it on its order
@@ -357,28 +292,25 @@ func _read_save() -> Dictionary:
 	return got if got is Dictionary else {}
 
 
+func _saved() -> Array:   # every system that keeps something between visits, in the order they load (each saves and loads its own part of the one file)
+	return [treasury, stores, ground, view, plan, construction, groundworks]
+
+
 func save_game() -> void:
 	dirty_save = false
-	var gs: Dictionary = ground.to_save(); var vs: Dictionary = view.to_save(); var ws: Dictionary = groundworks.to_save()
-	var carrying := 0   # (logs on someone's back go back on the first pile, or into the timber)
-	var st: Dictionary = stores.to_save(); var ps: Array = st.piles
-	if ps.is_empty(): carrying = crew.logs_carried()
-	else: ps[0].logs += crew.logs_carried()
-	var d := {"money": treasury.money(), "rice": treasury.rice(), "timber": int(st.timber) + carrying * int(S.timber_per_pine), "changed": gs.changed, "cut": gs.cut, "queued": ws.queued, "painted": ws.painted,
-		"piles": ps, "plan": plan.to_save(), "built": construction.to_save(), "floods": ws.floods, "earth": st.earth, "mounds": st.mounds, "told": told.keys().filter(func(k): return k != "burn_pending"), "player": vs.player, "horse": vs.horse, "riding": vs.riding}
+	var d := {"told": told.keys().filter(func(k): return k != "burn_pending")}
+	for s in _saved():
+		var part: Dictionary = stores.to_save(crew.logs_carried()) if s == stores else s.to_save()
+		for k in part: assert(not d.has(k), "two systems save %s" % k)   # (each key in the file has one owner)
+		d.merge(part)
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(d))
 
 
 func _restore(sv: Dictionary) -> void:   # after the land and plants are built: take away what was cut, put back the money, the jobs, where you were
 	if sv.is_empty(): return
-	treasury.from_save(sv); stores.from_save(sv)
-	ground.load_cut(sv.get("cut", []))
 	for k in sv.get("told", []): told[k] = true
-	view.from_save(sv)
-	plan.from_save(sv.get("plan", {}))
-	construction.from_save(sv)
-	groundworks.from_save(sv)
+	for s in _saved(): s.from_save(sv)
 	if groundworks.busy() or not stores.piles.is_empty(): crew.wake()
 
 

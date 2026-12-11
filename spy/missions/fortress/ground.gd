@@ -113,6 +113,10 @@ func show_all_plants(all: bool) -> void:   # on the map every tree shows, howeve
 	for p in plant_mis: p[0].visibility_range_end = 0.0 if all else p[1]
 
 
+func from_save(sv: Dictionary) -> void:   # (what each cell is now was read at setup, before the land was built: here, what was cut)
+	load_cut(sv.get("cut", []))
+
+
 func to_save() -> Dictionary:   # (the same fields the save has always had)
 	var ch := {}
 	for i in changed: ch[str(i)] = changed[i]
