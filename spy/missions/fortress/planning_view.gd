@@ -1,0 +1,147 @@
+extends Node3D
+## The plan, drawn: a see-through blueprint model of the walls and parts standing in place (what's already being built shows
+## as the real thing instead), the surveyors' stakes and string along each line, the points you can drag, the King's gates
+## named, and the line under your finger while you sketch. It reads the plan and changes nothing.
+
+const Planning = preload("res://missions/fortress/planning.gd")
+var plan: Planning
+var font: Font
+var ghost: MeshInstance3D
+var survey: MeshInstance3D
+var handles: MultiMesh
+var handles_mi: MultiMeshInstance3D
+var labels: Array = []
+var sketch_mi: MeshInstance3D
+
+
+func setup(planning: Planning, display_font: Font) -> void:
+	plan = planning; font = display_font
+	ghost = MeshInstance3D.new(); add_child(ghost)
+	survey = MeshInstance3D.new(); add_child(survey)
+	var sm := StandardMaterial3D.new(); sm.vertex_color_use_as_albedo = true; sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; survey.material_override = sm
+	var gm := StandardMaterial3D.new(); gm.vertex_color_use_as_albedo = true; gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.cull_mode = BaseMaterial3D.CULL_DISABLED; ghost.material_override = gm; ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cy := CylinderMesh.new(); cy.top_radius = 1.0; cy.bottom_radius = 1.0; cy.height = 0.2; cy.radial_segments = 12
+	handles = MultiMesh.new(); handles.transform_format = MultiMesh.TRANSFORM_3D; handles.use_colors = true; handles.mesh = cy
+	handles_mi = MultiMeshInstance3D.new(); handles_mi.multimesh = handles; var hm := StandardMaterial3D.new(); hm.vertex_color_use_as_albedo = true; hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hm.no_depth_test = true; handles_mi.material_override = hm; add_child(handles_mi)
+
+
+func show_handles(points: bool, names: bool) -> void:   # the points (plan mode, on the map); the King's gates' names (on the map)
+	handles_mi.visible = points
+	for l in labels: l.visible = names
+
+
+func _box(st: SurfaceTool, c: Vector3, along: Vector3, w: float, h: float, col: Color) -> void:   # a box from its bottom-centre, along a direction
+	var d := along.normalized(); var side := Vector3(-d.z, 0, d.x) * w / 2; var half := along / 2
+	var p := [c - half - side, c + half - side, c + half + side, c - half + side]
+	var up := Vector3(0, h, 0)
+	var faces := [[p[0], p[1], p[1] + up, p[0] + up], [p[1], p[2], p[2] + up, p[1] + up], [p[2], p[3], p[3] + up, p[2] + up], [p[3], p[0], p[0] + up, p[3] + up], [p[0] + up, p[1] + up, p[2] + up, p[3] + up]]
+	for f in faces:
+		for i in [0, 1, 2, 0, 2, 3]: st.set_color(col); st.add_vertex(f[i])
+
+
+func draw() -> void:   # the walls as a see-through model in place, the surveyors' stakes and string, the parts; the points and the names
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cols := {"stone": Color(0.5, 0.72, 1.0, 0.2), "brick": Color(1.0, 0.6, 0.5, 0.22), "both": Color(0.5, 0.72, 1.0, 0.2)}   # (blueprint blue, faint: a plan, not a wall)
+	var sv := SurfaceTool.new(); sv.begin(Mesh.PRIMITIVE_TRIANGLES)   # the surveyors' stakes and string along each wall's line
+	var hcount := 0
+	for wi in plan.walls.size():
+		var w: Dictionary = plan.walls[wi]
+		for k in plan.seg_count(w):
+			var s: Dictionary = w.segs[k]; var e := plan.seg_ends(w, k); var a: Vector2 = e[0]; var b: Vector2 = e[1]
+			var picked: bool = plan.sel.get("wall", -1) == wi and (plan.scope_all or plan.sel.get("seg", -1) == k)
+			var to_build: bool = plan.construction != null and plan.construction.is_picked(wi, k)
+			var f0 := 0.0   # (the part already built shows as wall, not plan)
+			var sb: Dictionary = plan._rec(s)
+			if sb.get("state", "") in ["building", "done", "cracked"]: f0 = 1.0 if sb.state != "building" else float(sb.done) / maxf(plan.construction.units_of(w, k), 1)
+			var ns := maxi(1, ceili(a.distance_to(b) / 5.0))
+			for j in ns + 1:   # a stake every 5 m, string between them at knee height
+				var q := a.lerp(b, float(j) / ns); var qy: float = plan.ground.height_at(q.x, q.y)
+				_box(sv, Vector3(q.x, qy - 0.1, q.y), Vector3(0.09, 0, 0), 0.09, 1.0, Color(0.55, 0.38, 0.22))
+				_box(sv, Vector3(q.x, qy + 0.9, q.y), Vector3(0.14, 0, 0), 0.14, 0.12, Color(0.85, 0.2, 0.15))   # (a red rag tied on top)
+				if j < ns:
+					var q2 := a.lerp(b, float(j + 1) / ns); var y2: float = plan.ground.height_at(q2.x, q2.y)
+					var mid3 := Vector3((q.x + q2.x) / 2, (qy + y2) / 2 + 0.7, (q.y + q2.y) / 2)
+					_box(sv, mid3, Vector3(q2.x - q.x, 0, q2.y - q.y), 0.035, 0.035, Color(0.93, 0.9, 0.8))
+			var n := maxi(1, ceili(a.distance_to(b) / 3.0))
+			for j in n:   # in short pieces that follow the ground
+				if (j + 0.5) / n < f0: continue
+				var p0 := a.lerp(b, float(j) / n); var p1 := a.lerp(b, float(j + 1) / n); var m := (p0 + p1) / 2
+				var y := minf(plan.ground.height_at(p0.x, p0.y), plan.ground.height_at(p1.x, p1.y)) - 0.2
+				var h := float(s.h) * 0.6; var t := float(s.t) * plan.Q   # (heights at human scale: see construction.HQ)
+				var col: Color = Color(1, 0.85, 0.3, 0.45) if picked else (Color(1, 0.55, 0.1, 0.5) if to_build else cols[s.mat])
+				var along := Vector3(p1.x - p0.x, 0, p1.y - p0.y)
+				if s.mat == "both" and not picked:
+					_box(st, Vector3(m.x, y, m.y), along, t, h * 0.55, cols.stone); _box(st, Vector3(m.x, y + h * 0.55, m.y), along, t, h * 0.45, cols.brick)
+				else: _box(st, Vector3(m.x, y, m.y), along, t, h, col)
+				if s.parapet != "none":   # merlons along the top, a gap (gun hole) every few metres
+					var gap := float(s.gap) * plan.Q; var L := p0.distance_to(p1); var cnt := maxi(1, floori(L / gap))
+					for q in cnt:
+						var mid := p0.lerp(p1, (q + 0.5) / cnt); var dd := (p1 - p0).normalized()
+						var sides := [1.0] if s.parapet == "out" else [1.0, -1.0]
+						for sg in sides:
+							var off: Vector2 = Vector2(-dd.y, dd.x) * (t / 2 - 0.1) * sg
+							_box(st, Vector3(mid.x + off.x, y + h, mid.y + off.y), Vector3(dd.x, 0, dd.y) * gap * 0.6, 0.18, 0.35, col.darkened(0.1))
+	for i in plan.parts.size():   # parts: a gate is a block with a passage, a tower a taller block, a floodgate a low block of arches
+		var p: Dictionary = plan.parts[i]; var c := Vector3(p.x, plan.ground.height_at(p.x, p.z) - 0.2, p.z)
+		if plan.locked(p): continue   # (being built, or built: the real thing stands there)
+		var col := Color(1, 0.85, 0.3, 0.5) if plan.sel.get("part", -1) == i else (Color(1, 0.55, 0.1, 0.5) if plan.construction != null and plan.construction.is_picked_part(p) else (Color(0.5, 0.72, 1.0, 0.3) if plan.on_wall(p) else Color(0.95, 0.2, 0.15, 0.5)))
+		var sz := float(p.size)
+		var dir := plan.wall_dir_near(Vector2(p.x, p.z))
+		match p.kind:
+			"gate":
+				for sgn in [-1, 1]: _box(st, c + Vector3(-dir.y, 0, dir.x) * 0.0 + Vector3(dir.x, 0, dir.y) * sgn * 1.6 * sz, Vector3(dir.x, 0, dir.y) * 1.6 * sz, 3.0 * sz, 2.2 * sz, col)
+				_box(st, c + Vector3(0, 2.2 * sz, 0), Vector3(dir.x, 0, dir.y) * 4.8 * sz, 3.2 * sz, 1.0 * sz, col.darkened(0.25))   # (the gatehouse roof)
+			"tower":   # jutting out from the wall's outer face, as tall as it's set
+				var tc := c
+				if plan.construction != null:
+					var rr: Array = plan.construction.part_rect(p); tc = Vector3(rr[0].x, c.y, rr[0].y)
+				_box(st, tc, Vector3(dir.x, 0, dir.y) * 3.0 * sz, 2.8 * sz, float(p.get("h", 8.0)) * 0.6, col)
+			"floodgate":   # its piers across the water, the deck over them
+				var n := int(p.get("arches", 5.0)); var span := plan.flood_span(p); var d3 := Vector3(dir.x, 0, dir.y)
+				for q in n + 1: _box(st, c + d3 * (-span / 2 + 0.275 * sz + q * 1.85 * sz), d3 * 0.55 * sz, 3.0 * sz, 1.8 * sz, col)
+				_box(st, c + Vector3(0, 1.8 * sz, 0), d3 * span, 3.0 * sz, 0.5 * sz, col)
+	ghost.mesh = st.commit()
+	survey.mesh = sv.commit()
+	draw_handles(); _draw_labels()
+
+
+func draw_handles() -> void:   # the points you can drag, sized to stay the same on the screen
+	var r: float = 9.0 * plan.view.m_per_px() if plan.view.map_view else 0.6
+	var pts: Array = []
+	for wi in plan.walls.size():
+		for pi in plan.walls[wi].pts.size(): pts.append([plan.walls[wi].pts[pi], Color(1, 0.85, 0.3) if plan.sel.get("wall", -1) == wi else Color(1, 1, 1), 1.0])
+	if plan.view.map_view:   # the parts, as markers you can find on the map: gold gates, orange towers, blue floodgates; red if off the walls
+		var kc := {"gate": Color(0.95, 0.75, 0.2), "tower": Color(0.95, 0.5, 0.15), "floodgate": Color(0.25, 0.65, 1.0)}
+		for i in plan.parts.size():
+			var p: Dictionary = plan.parts[i]
+			pts.append([Vector2(p.x, p.z), Color(1, 1, 0.6) if plan.sel.get("part", -1) == i else (kc[p.kind] if plan.on_wall(p) else Color(0.95, 0.2, 0.15)), 1.5])
+	handles.instance_count = pts.size()
+	for i in pts.size():
+		var p: Vector2 = pts[i][0]; var rr: float = r * float(pts[i][2])
+		handles.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(rr, 1, rr)), Vector3(p.x, plan.ground.height_at(p.x, p.y) + 2.5, p.y)))
+		handles.set_instance_color(i, pts[i][1])
+
+
+func _draw_labels() -> void:   # the King's gates, named
+	if not labels.is_empty(): return
+	for p in plan.parts:
+		if not p.king: continue
+		var l := Label3D.new(); l.text = "%s\n%s" % [p.ko, String(p.en).split(",")[0]]; l.font = font; l.font_size = 96; l.outline_size = 18
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.fixed_size = true; l.pixel_size = 0.00045; l.offset = Vector2(0, 150)   # (above its marker, not on it)
+		l.position = Vector3(p.x, plan.ground.height_at(p.x, p.z) + 6.0, p.z); add_child(l); labels.append(l)
+
+
+func draw_sketch() -> void:   # the line under your finger while you draw
+	if sketch_mi == null:
+		sketch_mi = MeshInstance3D.new(); var m := StandardMaterial3D.new(); m.albedo_color = Color(1, 0.9, 0.4); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.no_depth_test = true
+		sketch_mi.material_override = m; add_child(sketch_mi)
+	if plan.sketch.size() < 2: sketch_mi.mesh = null; return
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var w: float = 4.0 * plan.view.m_per_px()
+	for i in plan.sketch.size() - 1:
+		var a := plan.sketch[i]; var b := plan.sketch[i + 1]; var d := (b - a).normalized(); var s := Vector2(-d.y, d.x) * w
+		var y := 3.0
+		var q := [Vector3(a.x - s.x, plan.ground.height_at(a.x, a.y) + y, a.y - s.y), Vector3(b.x - s.x, plan.ground.height_at(b.x, b.y) + y, b.y - s.y), Vector3(b.x + s.x, plan.ground.height_at(b.x, b.y) + y, b.y + s.y), Vector3(a.x + s.x, plan.ground.height_at(a.x, a.y) + y, a.y + s.y)]
+		for k in [0, 1, 2, 0, 2, 3]: st.add_vertex(q[k])
+	sketch_mi.mesh = st.commit()

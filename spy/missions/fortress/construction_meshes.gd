@@ -69,7 +69,7 @@ func _gaps(w: Dictionary, k: int) -> Array:   # where a gate stands on this stre
 	for p in plan.parts:
 		if not p.kind in ["gate", "floodgate"]: continue   # (a floodgate too: the water goes through it, not the wall)
 		var q := Vector2(p.x, p.z)
-		if plan._dist_seg(q, e[0], e[1]) < 3.0: out.append([q, float(con.part_rect(p)[2]) / 2 - 0.15])
+		if plan.dist_seg(q, e[0], e[1]) < 3.0: out.append([q, float(con.part_rect(p)[2]) / 2 - 0.15])
 	return out
 
 
@@ -126,7 +126,7 @@ func draw() -> void:   # every built section and gate (Construction calls it whe
 
 
 func _draw_gate(st: SurfaceTool, p: Dictionary) -> void:   # the stone base rising course by course round its arched passage, then the pavilion: posts, beams, roof, doors
-	var b: Dictionary = con.built[p.id]; var g := con.gate_dims(p); var c2 := Vector2(p.x, p.z); var dir: Vector2 = plan._wall_dir_near(c2)
+	var b: Dictionary = con.built[p.id]; var g := con.gate_dims(p); var c2 := Vector2(p.x, p.z); var dir: Vector2 = plan.wall_dir_near(c2)
 	var L: float = g.L; var D: float = g.D; var bh: float = g.bh; var aw: float = g.aw; var ah: float = g.ah
 	var a3 := Vector3(dir.x, 0, dir.y); var inn := con.inner_at(c2, dir); var out3 := Vector3(-inn.x, 0, -inn.y)
 	var stone := Color(0.72, 0.7, 0.65); var gy: float = ground.height_at(p.x, p.z); var y0 := gy - 0.6

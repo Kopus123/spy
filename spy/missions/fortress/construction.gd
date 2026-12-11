@@ -64,6 +64,14 @@ func drop_picks() -> void:   # (the plan's walls and parts changed places: nothi
 	selected = []; psel = []; picks_changed.emit()
 
 
+func is_picked(wall: int, k: int) -> bool:   # (picked to build, not ordered yet)
+	return selected.has([wall, k])
+
+
+func is_picked_part(p: Dictionary) -> bool:
+	return psel.has(p)
+
+
 func has_picks() -> bool:
 	return not selected.is_empty() or not psel.is_empty()
 
@@ -99,14 +107,14 @@ func seg_of(pick: Array) -> Dictionary:
 
 
 func toggle_pick(at: Vector2) -> void:   # tap a gate or a stretch: picked / not picked
-	var pi: int = plan._hit_part(at)
+	var pi: int = plan.hit_part(at)
 	if pi >= 0:
 		var p: Dictionary = plan.parts[pi]
 		if built.has(p.id) and built[p.id].state in ["building", "done", "cracked"]: notes.announce("That %s is already %s." % [{"gate": "gate", "tower": "watchtower", "floodgate": "floodgate"}[p.kind], "being built" if built[p.id].state == "building" else "built"]); return
 		if psel.has(p): psel.erase(p)
 		else: psel.append(p)
 		plan.redraw(); picks_changed.emit(); return
-	var s: Dictionary = plan._hit_seg(at)
+	var s: Dictionary = plan.hit_seg(at)
 	if s.is_empty(): notes.announce("Tap a stretch of your planned wall (the blue line with stakes) or a gate. Draw the plan first in 설계."); return
 	var seg: Dictionary = plan.walls[s.wall].segs[s.seg]
 	if built.has(seg.id) and built[seg.id].state in ["building", "done", "cracked"]: notes.announce("That stretch is already %s." % ("being built" if built[seg.id].state == "building" else "built")); return
@@ -175,7 +183,7 @@ func _seg_cells(w: Dictionary, k: int) -> Array:   # the trench cells under one 
 	var r0 := int(minf(a.y, b.y) / ground.STEP) - 3; var r1 := int(maxf(a.y, b.y) / ground.STEP) + 3
 	for r in range(maxi(r0, 0), mini(r1, ground.H - 1) + 1):
 		for c in range(maxi(c0, 0), mini(c1, ground.W - 1) + 1):
-			if plan._dist_seg(Vector2(c * ground.STEP + ground.STEP / 2, r * ground.STEP + ground.STEP / 2), a, b) <= half: out.append(r * ground.W + c)
+			if plan.dist_seg(Vector2(c * ground.STEP + ground.STEP / 2, r * ground.STEP + ground.STEP / 2), a, b) <= half: out.append(r * ground.W + c)
 	return out
 
 
@@ -190,7 +198,7 @@ func wall_t(q: Vector2) -> float:   # how thick the wall is where a part sits (g
 
 
 func part_rect(p: Dictionary) -> Array:   # [centre, along the wall, length along, depth across] of its footprint (game metres)
-	var q := Vector2(p.x, p.z); var dir: Vector2 = plan._wall_dir_near(q); var sz := float(p.size)
+	var q := Vector2(p.x, p.z); var dir: Vector2 = plan.wall_dir_near(q); var sz := float(p.size)
 	if p.kind == "tower":   # a 치: it juts out from the wall's outer face, its back in line with the wall's inner face
 		var D := 2.8 * sz; var out := -inner_at(q, dir)
 		return [q + out * (D / 2 - wall_t(q) / 2), dir, 3.0 * sz, D]
@@ -256,7 +264,7 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 			if p.kind == "floodgate": dam_earth += int(B().dam_units) * int(B().dam_earth)
 			if weak < 0: no_trench += 1; continue
 			if weak > 0.05: weak_any = true
-			if not plan._on_wall(p): loose = true
+			if not plan.on_wall(p): loose = true
 			ok.append({"part": p, "weak": weak}); timber += part_timber(p); total += part_cost(p)
 		if no_trench > 0:
 			lines.append({"who": F, "ko": B().need_trench})
@@ -275,7 +283,7 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 			if weak_any: lines.append({"who": F, "ko": B().weak_warn})
 			if across: lines.append({"who": F, "ko": S.plan.review.stream}); notes.announce("⚠ That wall crosses the stream with no floodgate planned there: the water will back up and wash it out. Place a floodgate (설계 → 수문) where it crosses.", true)
 			if dam_earth > 0: lines.append({"who": F, "ko": B().flood_dam})
-			if loose: lines.append({"who": F, "ko": B().gate_loose if ok.any(func(o): return o.has("part") and o.part.kind == "gate" and not plan._on_wall(o.part)) else B().tower_loose})
+			if loose: lines.append({"who": F, "ko": B().gate_loose if ok.any(func(o): return o.has("part") and o.part.kind == "gate" and not plan.on_wall(o.part)) else B().tower_loose})
 			for o in ok:
 				if o.has("part"): _start_gate(o.part, o.weak)
 				else: _start(o.pick, o.weak)
@@ -309,7 +317,7 @@ func _start(p: Array, weak: float) -> void:   # a stretch under way: its pile sp
 
 func _start_gate(p: Dictionary, weak: float) -> void:   # the stone base first; the pavilion's timber is sent for once it's up
 	var s := gate_stone(p)
-	built[p.id] = {"state": "building", "stage": "stone", "done": 0, "wood": 0, "weak": weak, "stone": 0, "loose": not plan._on_wall(p)}
+	built[p.id] = {"state": "building", "stage": "stone", "done": 0, "wood": 0, "weak": weak, "stone": 0, "loose": not plan.on_wall(p)}
 	var job := {"part": p, "units": s, "reserved": 0, "next": 0, "due": s, "t": 0.0}
 	job.pos = _gate_pile(p)
 	job.pile = Node3D.new(); job.pile.position = job.pos; add_child(job.pile)
@@ -356,7 +364,7 @@ func _pile_pos(w: Dictionary, k: int) -> Vector3:
 
 
 func _gate_pile(p: Dictionary) -> Vector3:   # inside the wall, off to one side (so a gate's way through stays clear)
-	var c := Vector2(p.x, p.z); var dir: Vector2 = plan._wall_dir_near(c); var rr := part_rect(p)
+	var c := Vector2(p.x, p.z); var dir: Vector2 = plan.wall_dir_near(c); var rr := part_rect(p)
 	var back := wall_t(c) / 2 if p.kind == "tower" else float(rr[3]) / 2
 	var along := float(rr[2]) / 2 + (1.5 if p.kind == "floodgate" else 0.0)   # (a floodgate's: up on the bank, off the water)
 	var q: Vector2 = c + inner_at(c, dir) * (back + 3.5) + dir * along
@@ -446,7 +454,7 @@ func _unit_pos(job: Dictionary, u: int) -> Vector3:
 		var sa: Array = stream_at(Vector2(job.part.x, job.part.z)); var dc: Vector2 = (sa[0] as Vector2) - (sa[1] as Vector2) * dam_back(job.part)
 		p = dc + Vector2(-(sa[1] as Vector2).y, (sa[1] as Vector2).x) * (((u * 5) % 7) / 6.0 - 0.5) * 6.0
 	elif job.has("part"):   # along its inside (a tower is worked from the wall walk behind it)
-		var c := Vector2(job.part.x, job.part.z); var dir: Vector2 = plan._wall_dir_near(c); var rr := part_rect(job.part)
+		var c := Vector2(job.part.x, job.part.z); var dir: Vector2 = plan.wall_dir_near(c); var rr := part_rect(job.part)
 		var back := wall_t(c) / 2 if job.part.kind == "tower" else float(rr[3]) / 2
 		p = c + inner_at(c, dir) * (back + 0.8) + dir * (((u * 7) % 9) / 8.0 - 0.5) * float(rr[2])
 	else:

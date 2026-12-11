@@ -23,7 +23,8 @@ per step (below). Until it's done, this is where things are:
 | `order_talk.gd` | **Orders** (done): calling an order out to the foreman, one flow for every job: `ask(job, frame, heard)` runs the verb, then the ending, in the talk box. A too-polite ending is fined there and nothing happens; otherwise `heard(v, lines)` decides what the order does. `can_pay` and `wrong_word` give the foreman's answer and the note for running short of money and for a wrong verb |
 | `notes.gd` | **Notes** (done): the notes at the top, the 기록 log, the next-step line and the work list. Everyone calls `notes.announce(text, warn, key)`; the site hands it the next-step text and the work list's rows |
 | `hwaseong_test.gd` | extends hwaseong: the end-to-end test (`python tools/spy.py test hwaseong`) |
-| `site_plan.gd` | planning: walls, parts, settings, costs, the stonemason's review, marking the trench. What's being built or built is locked (its line, its settings, deleting it); undo changes the plan, never the building: walls and parts carry an in-memory `id` so undo keeps the live ones |
+| `planning.gd` | **Planning** (done): walls, parts and their settings, costs, the stonemason's review, marking the trench. Walls and parts are the plan's own: others read them and ask `seg_ends`, `on_wall`, `wall_dir_near`, `footprint`… but don't change them. Every wall, stretch and part has a saved `id` (Construction's records go by it). What's being built or built is locked; undo changes the plan, never the building. Handed what it needs at setup; announces `changed` |
+| `planning_view.gd` | the plan, drawn: the see-through model, stakes and string, the points, the King's gates' names, the sketch line |
 | `construction.gd` | **Construction** (done): picking stretches and parts to build, what a building order does once it's understood, ox carts and the piles at the work, cracking and collapse. It keeps the building records (`state_of(stretch or part)`), by the plan's ids, and saves them (`built`); a save from before 3.21 had them inside the plan, and they're taken over on load. Workers carry for it through the Crew (`carry`); it announces `ordered`, `unit_done`, `picks_changed`, `changed` |
 | `construction_meshes.gd` | what's built, drawn: walls, gates, towers, floodgates, in one mesh; reads Construction and the plan, changes nothing |
 | `../../gui/talk_box.gd` | the dialogue box (only the Fortress uses it) |
@@ -48,5 +49,5 @@ Each system owns its data; it only asks the layers below it and announces upward
 | owners of state | Ground | heights, cells, trees and brush, the stream |
 | owners of state | Map and player | camera, map view, input, you and the horse |
 
-Order of the steps (done: test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks, Crew, Construction): test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks,
+Order of the steps (done: test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks, Crew, Construction, Planning): test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks,
 Crew, Construction, Planning, Save; then this map is rewritten to match. Each step keeps old saves loading.

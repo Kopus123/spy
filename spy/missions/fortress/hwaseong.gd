@@ -7,7 +7,7 @@ extends Node3D
 const Lines = preload("res://core/lines.gd")
 var S: Dictionary = Lines.data("site")          # site prep: the foreman, orders, costs
 const TalkBox = preload("res://gui/talk_box.gd")
-const SitePlan = preload("res://missions/fortress/site_plan.gd")
+const Planning = preload("res://missions/fortress/planning.gd")
 const Construction = preload("res://missions/fortress/construction.gd")
 const Notes = preload("res://missions/fortress/notes.gd")
 const Treasury = preload("res://missions/fortress/treasury.gd")
@@ -18,7 +18,7 @@ const OrderTalk = preload("res://missions/fortress/order_talk.gd")
 const Groundworks = preload("res://missions/fortress/groundworks.gd")
 const Crew = preload("res://missions/fortress/crew.gd")
 var construction: Construction              # building: picking, ordering, the work, the records of what's built (construction.gd)
-var plan: Node3D                            # planning the fortress: walls, gates, towers, floodgates
+var plan: Planning                          # planning the fortress: walls, gates, towers, floodgates (planning.gd)
 var tool := ""                             # "", "cut", "dig", "erase"
 var tool_bs := {}
 var order_b: Button
@@ -80,7 +80,7 @@ func _ready() -> void:
 	view.setup(ground, ($Env as WorldEnvironment).environment, _mat, _blk, _ball)
 	crew = Crew.new(); crew.name = "Crew"; add_child(crew); crew.setup(ground, stores, _mat, _blk, _ball)
 	_hud()
-	view.map_toggled.connect(_on_map_toggled); view.zoomed.connect(func(): if view.map_view: plan._draw_handles())
+	view.map_toggled.connect(_on_map_toggled); view.zoomed.connect(func(): if view.map_view: plan.look.draw_handles())
 	view.ride_changed.connect(func(t: String): ride_b.text = t)
 	view.taps_walk = func() -> bool: return not (view.map_view and plan.on)   # (planning: a tap picks things, it doesn't take you anywhere)
 	if test: print("  load: data %d ms, land %d ms, plants %d ms, all %d ms" % [t1 - t0, t2 - t1, t3 - t2, Time.get_ticks_msec() - t0])
@@ -178,8 +178,10 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	groundworks.ordered.connect(func(kind: String, n: int, burn: bool): orders.append({"kind": kind, "total": n, "done": 0, "burn": burn, "at_done": 0}))
 	groundworks.cell_done.connect(_order_done)
 	groundworks.work_ordered.connect(crew.wake)
-	plan = SitePlan.new(); plan.notes = notes; plan.treasury = treasury; plan.stores = stores; plan.ground = ground; plan.view = view; plan.groundworks = groundworks; add_child(plan); plan.setup(self, cl, bar)
+	plan = Planning.new(); plan.name = "Planning"; plan.notes = notes; plan.treasury = treasury; plan.stores = stores; plan.ground = ground; plan.view = view; plan.groundworks = groundworks; add_child(plan); plan.setup(cl, bar, S, box, told, _button, _sb, F_SONG)
+	plan.changed.connect(func(): dirty_save = true)
 	construction = Construction.new(); construction.name = "Construction"; construction.notes = notes; construction.treasury = treasury; construction.stores = stores; construction.ground = ground; construction.crew = crew; add_child(construction); construction.setup(plan, S, box, func(k: String, c: Color) -> Material: return mats[k] if mats.has(k) else _mat(k, c), _blk)
+	plan.construction = construction
 	construction.changed.connect(func(): dirty_save = true)
 	construction.picks_changed.connect(_cost_text)
 	construction.ordered.connect(func(kind: String, n: int, burn: bool):
@@ -201,7 +203,7 @@ func _layout() -> void:
 	for k in TOOLS: tool_bs[k].position = Vector2(x, 12); x += 124
 	x += 10; cost_l.position = Vector2(x, 10); x += 150 + 16
 	order_b.position = Vector2(x, 12)
-	if plan != null: plan.layout(r, bar)
+	if plan != null: plan.layout(r)
 
 
 func _on_map_toggled(on: bool) -> void:   # the map opened or closed: the bars, the plants, the plan, the foreman's hello

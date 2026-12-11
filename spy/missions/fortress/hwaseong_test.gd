@@ -393,7 +393,7 @@ func _run_test() -> void:
 	# planning the fortress: the King's gates are marked; draw the walls through them, set them, place parts, the stonemason's review
 	view.toggle_map(); view.toggle_map(); await get_tree().process_frame
 	if box.visible: box.skip()
-	_check(plan.mode_b.visible and not plan.on and plan.parts.filter(func(p): return p.king).size() == 4 and plan.labels.size() == 4, "on the map: a plan / work switch; the King's four gates are marked and named")
+	_check(plan.mode_b.visible and not plan.on and plan.parts.filter(func(p): return p.king).size() == 4 and plan.look.labels.size() == 4, "on the map: a plan / work switch; the King's four gates are marked and named")
 	await _finger(plan.mode_b)
 	_check(plan.on and plan.bar.visible and not bar.visible and box.visible and box.who_l.text == "석수", "설계: the plan tools; the master stonemason explains (in Korean)")
 	while box.visible: await _finger(box.next_b)
@@ -404,7 +404,7 @@ func _run_test() -> void:
 	await _sketch([G.north, G.north.lerp(G.east, 0.5) + Vector2(0, -6), G.east, G.east.lerp(G.south, 0.5) + Vector2(18, 0), G.south, G.south.lerp(G.west, 0.5) + Vector2(-60, 10), G.west, G.north + Vector2(-3, 2)])
 	var w0: Dictionary = plan.walls[0] if not plan.walls.is_empty() else {}
 	_check(plan.walls.size() == 1 and w0.closed and w0.pts.size() >= 6, "sketch a loop with your finger: it becomes a closed wall of %d points" % (w0.pts.size() if not w0.is_empty() else 0))
-	_check(plan.parts.all(func(p): return not p.king or plan._on_wall(p)), "its corners snap onto the four gates")
+	_check(plan.parts.all(func(p): return not p.king or plan.on_wall(p)), "its corners snap onto the four gates")
 	await _shot("hwaseong_plan_loop")
 	var found: Array = plan.problems()
 	_check(found.has(S.plan.review.stream) and not found.has(S.plan.review.no_loop), "it loops, but it crosses the stream with no floodgate")
@@ -435,7 +435,7 @@ func _run_test() -> void:
 	await _finger(plan.tool_bs.tower); await _tap_world((G.north + G.south) / 2 + Vector2(25, 0))   # (the middle of the fortress, nowhere near a wall)
 	_check(plan.problems().has(S.plan.review.part_loose), "a watchtower placed away from the walls: it'll fall")
 	await _finger(plan.tool_bs.delete); await _tap_world(Vector2(plan.parts.back().x, plan.parts.back().z)); await _tap_world(G.north)
-	_check(not plan.parts.any(func(p): return p.kind == "tower") and plan.parts.filter(func(p): return p.king).size() == 4 and plan.parts.all(func(p): return not p.king or plan._on_wall(p)), "지우기: the tower goes; the King's gates stay (and the wall on them)")
+	_check(not plan.parts.any(func(p): return p.kind == "tower") and plan.parts.filter(func(p): return p.king).size() == 4 and plan.parts.all(func(p): return not p.king or plan.on_wall(p)), "지우기: the tower goes; the King's gates stay (and the wall on them)")
 	await _finger(plan.tool_bs.delete)
 	# review → keep planning: the box closes
 	plan.review()
