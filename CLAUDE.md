@@ -69,6 +69,16 @@ many tiny files.
   with it; say so.
 - When something replaces old code, remove the old code.
 
+## Runtime performance
+- Update on events (signals), not by checking every frame. Per-frame work is only what really
+  changes every frame (movement, animation).
+- Keep work proportional to what changed, never to the size of the whole world: don't rebuild
+  unchanged meshes, screens or resources.
+- Measure before optimizing (timings, draw calls, triangles, on the phone when it's the phone
+  that's slow). Never optimize by guessing.
+- A clear drop in speed gets investigated before more is built on top of it.
+- Speed never comes at the cost of how the game plays or looks.
+
 ## Bugs
 - Find the root cause before fixing. Don't add a special case to hide a symptom, and never
   silence an error or loosen a test just to make it pass.
