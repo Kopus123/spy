@@ -19,6 +19,7 @@ const Groundworks = preload("res://missions/fortress/groundworks.gd")
 const Crew = preload("res://missions/fortress/crew.gd")
 const WorkBar = preload("res://missions/fortress/work_bar.gd")
 const Effects = preload("res://missions/fortress/effects.gd")
+const Bench = preload("res://missions/fortress/bench.gd")
 var effects: Effects                       # fire, and stones falling when something collapses (effects.gd)
 var work: WorkBar                          # the work tools at the bottom of the map (work_bar.gd)
 var construction: Construction              # building: picking, ordering, the work, the records of what's built (construction.gd)
@@ -60,6 +61,10 @@ func _ready() -> void:
 	test = "--hwaseongtest" in OS.get_cmdline_user_args() and not reloaded
 	if test or reloaded: save_path = "user://hwaseong_test_save.json"
 	if test and FileAccess.file_exists(save_path): DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))   # (each test starts clean)
+	var benching: bool = FileAccess.file_exists("user://bench.json") and not test   # (measuring on the phone: bench.gd, on a copy of the save)
+	if benching:
+		if FileAccess.file_exists(save_path): DirAccess.copy_absolute(ProjectSettings.globalize_path(save_path), ProjectSettings.globalize_path("user://bench_save.json"))
+		save_path = "user://bench_save.json"; reloaded = true   # (reloaded: leaving doesn't save over anything)
 	var t0 := Time.get_ticks_usec()
 	var sv: Dictionary = _read_save()   # (what you'd done last time: the ground first, so the land is built with it)
 	var t1 := Time.get_ticks_usec(); _sky()
@@ -83,6 +88,7 @@ func _ready() -> void:
 	_restore(sv)
 	view.place_camera()
 	treasury.changed.connect(_money_line); stores.changed.connect(_money_line); _money_line()
+	if benching: var bench := Bench.new(); bench.name = "Bench"; bench.site = self; add_child(bench)
 	var ms := func(a: int, b: int) -> float: return (b - a) / 1000.0
 	print("load: save file %.0f ms, land %.0f, plants %.0f, sky/effects %.0f, systems and screen %.0f, restoring the save %.0f; all %.0f ms" % [ms.call(t0, t1), ground.build_ms.land, ground.build_ms.plants, ms.call(t1, t2) - ground.build_ms.land - ground.build_ms.plants, ms.call(t2, t3), ms.call(t3, Time.get_ticks_usec()), ms.call(t0, Time.get_ticks_usec())])   # (on the phone it's in the log: adb logcat)
 	if test: call("_run_test")   # (the tests live in hwaseong_test.gd)

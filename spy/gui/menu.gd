@@ -10,6 +10,9 @@ var test := false
 
 func _ready() -> void:
 	test = "--menutest" in OS.get_cmdline_user_args()
+	if FileAccess.file_exists("user://bench.json"):   # (tools/spy.py bench: straight to the scene it names, which measures itself)
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://bench.json"))
+		if d is Dictionary and d.has("scene"): get_tree().change_scene_to_file.call_deferred(String(d.scene)); return
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new(); bg.color = Color(0.03, 0.04, 0.08); bg.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(bg)
 	home = _page(); missions = _page(); endings = _page()

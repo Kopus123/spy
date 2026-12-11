@@ -132,6 +132,27 @@ def voices(args):
     return 0
 
 
+def bench(args):   # measure a scene on the phone (it measures itself: the Fortress site's bench.gd), print what it found. Ask before using the phone
+    scene = args[0] if args else "res://missions/fortress/hwaseong.tscn"
+    devs = [l for l in run([ADB, "devices"], quiet=True).stdout.splitlines()[1:] if l.strip().endswith("device")]
+    if not devs: print("no phone connected"); return 1
+    f = BUILD / "bench.json"; f.write_text(json.dumps({"scene": scene}), encoding="utf-8")
+    env = dict(os.environ, MSYS_NO_PATHCONV="1")
+    run([ADB, "push", f, "/data/local/tmp/bench.json"], quiet=True)
+    run([ADB, "shell", "am", "force-stop", PKG], quiet=True)
+    run([ADB, "shell", "run-as", PKG, "cp", "/data/local/tmp/bench.json", "files/bench.json"], quiet=True)
+    run([ADB, "logcat", "-c"], quiet=True)
+    run([ADB, "shell", "am", "start", "-n", PKG + "/com.godot.game.GodotAppLauncher"], quiet=True)
+    print("measuring on the phone (about a minute) …")
+    t0 = time.time(); log = ""
+    while time.time() - t0 < 150:
+        time.sleep(5); log = run([ADB, "logcat", "-d", "-s", "godot"], quiet=True).stdout
+        if "BENCH done" in log or "SCRIPT ERROR" in log: break
+    keep = [l.split("godot   :")[-1].strip() for l in log.splitlines() if "BENCH" in l or "load:" in l or "SCRIPT ERROR" in l]
+    print("\n".join(keep) if keep else "nothing came back (is the build a debug one? run-as needs it)")
+    return 0 if "BENCH done" in log else 1
+
+
 def ship(args):
     if len(args) < 2: print('usage: ship VERSION "commit message"'); return 1
     ver, msg = args[0], args[1]
@@ -177,6 +198,6 @@ def ship(args):
 
 
 if __name__ == "__main__":
-    cmds = {"join": join, "test": test, "voices": voices, "ship": ship}
+    cmds = {"join": join, "test": test, "voices": voices, "ship": ship, "bench": bench}
     if len(sys.argv) < 2 or sys.argv[1] not in cmds: print(__doc__); sys.exit(1)
     sys.exit(cmds[sys.argv[1]](sys.argv[2:]))

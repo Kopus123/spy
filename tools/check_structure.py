@@ -8,7 +8,7 @@ Rules (each break is printed as FAIL file:line, and the tests stop):
   2. A mission doesn't name another mission.
   3. Inside the Fortress, only the site (hwaseong.gd) and its tests touch the site: no system uses `site.`.
   4. Inside the Fortress, no system calls another system's private function (`x._name`) or writes its variables
-     (`x.name = ...`). The site may hand systems what they need when it sets them up; tests may look anywhere.
+     (`x.name = ...`). The site may hand systems what they need when it sets them up; tests (and bench.gd, which measures) may look anywhere.
 It also prints a NOTE for any script past 800 lines (CLAUDE.md: past ~800 a file needs a reason).
 """
 import re, sys
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SPY = ROOT / "spy"
 FORTRESS = SPY / "missions" / "fortress"
 SITE = {"hwaseong.gd"}                                   # the Fortress's site: it sets the systems up and wires them
-TESTS = {"hwaseong_test.gd"}
+TESTS = {"hwaseong_test.gd", "bench.gd"}   # (the tests, and the bench that measures the site on the phone: both may look anywhere)
 SYSTEMS = ["treasury", "stores", "ground", "view", "notes", "crew", "groundworks", "construction", "plan", "order_talk", "work", "con", "look", "box"]   # the names the Fortress's scripts use for each other
 KNOWN = {   # shared code naming a mission today: (file, what it names). Each is a later fix (README: "Later phases")
     ("core/lines.gd", "missions/gala"), ("core/lines.gd", "missions/fortress"), ("core/lines.gd", "minigames/"),
