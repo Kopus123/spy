@@ -19,6 +19,7 @@ var tool_bs := {}
 var order_b: Button
 var cost_l: Label
 var painting := false
+var tap_at := Vector2(-1, -1)              # (packing: a finger down that hasn't moved yet; let go there and it's a tap: the whole dug patch)
 
 
 func setup(button: Callable, style_fn: Callable, works: Groundworks, building: Construction, map_player: MapPlayer, talk_box: TalkBox) -> void:   # (the site adds it to the screen first, under the plan's switch)
@@ -29,7 +30,10 @@ func setup(button: Callable, style_fn: Callable, works: Groundworks, building: C
 	bg.add_theme_stylebox_override("panel", st); bg.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(bg)
 	for k in TOOLS:
 		var b: Button = button.call(self, {"cut": "베기\ncut", "dig": "파기\ndig", "pack": "다지기\npack", "drain": "물 빼기\ndrain", "build": "쌓기\nbuild", "erase": "지우기\nerase"}[k], 21, Vector2(120, 96))
-		b.pressed.connect(func(): tool = "" if tool == k else k; _tool_marks()); tool_bs[k] = b
+		b.pressed.connect(func():
+			tool = "" if tool == k else k; _tool_marks()
+			if tool == "pack": groundworks.notes.announce("다지기 · pack: tap a dug trench to mark all of it, or drag to paint part of it.", false, "pack_how"))
+		tool_bs[k] = b
 	cost_l = Label.new(); cost_l.add_theme_font_size_override("font_size", 20); cost_l.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82))
 	cost_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); cost_l.add_theme_constant_override("outline_size", 4); add_child(cost_l)
 	order_b = button.call(self, "명령하기\ngive the order", 22, Vector2(220, 96)); order_b.pressed.connect(_order)
@@ -55,9 +59,16 @@ func input(e: InputEvent) -> bool:   # a finger on the map with a tool: painting
 		if tool == "build":   # building: tap stretches of the plan to pick them
 			if e.pressed: construction.toggle_pick(e.position)
 			return true
+		if tool == "pack":   # packing: a tap marks the whole dug patch under it; a drag paints, like the other tools
+			if e.pressed: tap_at = e.position; painting = false
+			elif tap_at.x >= 0: groundworks.fill_at(tap_at, tool); tap_at = Vector2(-1, -1)
+			else: painting = false
+			return true
 		painting = e.pressed
 		if e.pressed and groundworks.paint_at(e.position, tool): painting = false
 		return true
+	if e is InputEventMouseMotion and tool == "pack" and tap_at.x >= 0 and e.position.distance_to(tap_at) > 12.0:   # (it moved: a drag after all)
+		painting = not groundworks.paint_at(tap_at, tool); tap_at = Vector2(-1, -1)
 	if e is InputEventMouseMotion and painting and tool != "build":
 		if groundworks.paint_at(e.position, tool): painting = false
 		return true
@@ -65,7 +76,7 @@ func input(e: InputEvent) -> bool:   # a finger on the map with a tool: painting
 
 
 func stop_painting() -> void:   # (two fingers came down: that's zoom and slide, never paint)
-	painting = false
+	painting = false; tap_at = Vector2(-1, -1)
 
 
 func _tool_marks() -> void:   # the chosen tool lit; the cost of what's marked

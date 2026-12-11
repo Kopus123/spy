@@ -151,6 +151,31 @@ func paint_at(at: Vector2, tool: String) -> bool:   # a round brush, the same si
 	return stop
 
 
+func fill_at(at: Vector2, tool: String) -> void:   # a tap with 다지기: every dug cell joined to the one under the finger (none missed at the edges)
+	var g: Variant = view.ground_hit(at)
+	if g == null: return
+	var start := int(g.z / STEP) * W + int(g.x / STEP)
+	if ground.kind_of(start) != "d":   # (just off it: the nearest dug cell within a finger's width)
+		var R := maxi(1, roundi(BRUSH_PX * view.m_per_px() / STEP)); var best := -1; var bd := INF
+		for dr in range(-R, R + 1):
+			for dc in range(-R, R + 1):
+				var i := start + dr * W + dc
+				if i >= 0 and i < W * H and absi((i % W) - (start % W)) <= R and ground.kind_of(i) == "d" and dr * dr + dc * dc < bd: bd = dr * dr + dc * dc; best = i
+		if best < 0:
+			notes.announce("Packing (다지기) only works on ground that's been dug: tap the trench.", true, "need_dig"); return
+		start = best
+	var seen := {start: true}; var todo: Array = [start]; var n := 0
+	while not todo.is_empty():
+		var i: int = todo.pop_back()
+		if not queued.has(i): painted[i] = tool; n += 1
+		for d in [1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1]:   # (corners too: a diagonal trench is one trench)
+			var j: int = i + d
+			if j < 0 or j >= W * H or absi((j % W) - (i % W)) > 1 or seen.has(j) or ground.kind_of(j) != "d": continue
+			seen[j] = true; todo.append(j)
+	notes.announce("Marked to pack: the whole dug patch, %d cells." % n, false, "pack_fill")
+	paint_dirty = true; marks_changed.emit()
+
+
 func mark_trench(cells: Array) -> Dictionary:   # the plan's footprint: cut where things grow, drain the mud, dig the rest (you still give each order)
 	var n := {"cut": 0, "drain": 0, "dig": 0}
 	for i in cells:
