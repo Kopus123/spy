@@ -60,12 +60,12 @@ func _ready() -> void:
 	test = "--hwaseongtest" in OS.get_cmdline_user_args() and not reloaded
 	if test or reloaded: save_path = "user://hwaseong_test_save.json"
 	if test and FileAccess.file_exists(save_path): DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))   # (each test starts clean)
-	var t0 := Time.get_ticks_msec()
+	var t0 := Time.get_ticks_usec()
 	var sv: Dictionary = _read_save()   # (what you'd done last time: the ground first, so the land is built with it)
-	var t1 := Time.get_ticks_msec(); _sky()
+	var t1 := Time.get_ticks_usec(); _sky()
 	ground = Ground.new(); ground.name = "Ground"; add_child(ground); ground.setup(_mat, sv.get("changed", {}))
 	effects = Effects.new(); effects.name = "Effects"; add_child(effects); effects.setup(ground.height_at)
-	var t2 := Time.get_ticks_msec(); var t3 := t2
+	var t2 := Time.get_ticks_usec()
 	stores = Stores.new(); stores.name = "Stores"; add_child(stores)
 	stores.setup(ground.height_at, func(k: String, c: Color) -> Material: return mats[k] if mats.has(k) else _mat(k, c), _blk, int(S.timber_per_pine))
 	view = MapPlayer.new(); view.name = "View"; add_child(view)
@@ -75,13 +75,15 @@ func _ready() -> void:
 	view.map_toggled.connect(_on_map_toggled); view.zoomed.connect(func(): if view.map_view: plan.look.draw_handles())
 	view.ride_changed.connect(func(t: String): ride_b.text = t)
 	view.taps_walk = func() -> bool: return not view.map_view   # (on the map a tap picks things; it never moves you there)
-	if test: print("  load: data %d ms, land %d ms, plants %d ms, all %d ms" % [t1 - t0, t2 - t1, t3 - t2, Time.get_ticks_msec() - t0])
 	treasury.set_amounts(int(S.money), int(S.rice))   # (the King's budget; a save replaces it below)
 	crew.notes = notes; crew.find_work = _find_work
 	crew.work_waiting = func() -> bool: return groundworks.wants_hands() or (not groundworks.busy() and construction.has_work())
 	crew.changed.connect(func(): dirty_save = true)
+	var t3 := Time.get_ticks_usec()
 	_restore(sv)
 	view.place_camera()
+	var ms := func(a: int, b: int) -> float: return (b - a) / 1000.0
+	print("load: save file %.0f ms, land %.0f, plants %.0f, sky/effects %.0f, systems and screen %.0f, restoring the save %.0f; all %.0f ms" % [ms.call(t0, t1), ground.build_ms.land, ground.build_ms.plants, ms.call(t1, t2) - ground.build_ms.land - ground.build_ms.plants, ms.call(t2, t3), ms.call(t3, Time.get_ticks_usec()), ms.call(t0, Time.get_ticks_usec())])   # (on the phone it's in the log: adb logcat)
 	if test: call("_run_test")   # (the tests live in hwaseong_test.gd)
 
 

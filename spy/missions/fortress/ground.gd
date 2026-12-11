@@ -19,6 +19,7 @@ var pine_at := {}                          # cell index → [patch, instance] in
 var mm := {}                               # "bush", "cone", "trunk" → MultiMesh
 var plant_mis: Array = []                  # [MultiMeshInstance3D, its usual far limit]
 var cut := {}                              # cells whose bush or pine is gone (saved)
+var build_ms := {}                         # how long building the land and the plants took (ms)
 var scorched := {}                         # cells burned clear: black until they're dug (saved)
 var dirty_tex := false
 const CH := 32                              # cells per side of a land piece
@@ -44,7 +45,9 @@ func setup(material: Callable, saved_changed: Dictionary) -> void:   # the land,
 	for k in saved_changed:
 		changed[int(k)] = saved_changed[k]
 		if saved_changed[k] in SUNK: _sink_corners(int(k))
-	_land(); _stream(); _plants()
+	var t0 := Time.get_ticks_usec(); _land(); _stream()
+	var t1 := Time.get_ticks_usec(); _plants()
+	build_ms = {"land": (t1 - t0) / 1000.0, "plants": (Time.get_ticks_usec() - t1) / 1000.0}   # (for the site's load timings)
 
 
 func _process(_dt: float) -> void:   # the colours and the pieces of land that changed, redrawn once a frame
