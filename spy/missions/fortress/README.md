@@ -52,4 +52,4 @@ missions (shared code doesn't name a mission; missions don't name each other).
 `python tools/spy.py test hwaseong` plays the whole site end to end (about 80 s): clearing, digging, packing, mud
 and floods, planning, building walls, gates, towers and floodgates, cracking and collapse, the plan's locks and
 undo, saving and the old-save check. The tests read and change state only through the `t_*` helpers at the top of
-`hwaseong_test.gd`. `test court` plays the council.
+`hwaseong_test.gd`. `test court` plays the council. `python tools/spy.py bench` measures the site on the phone (`bench.gd`, on a copy of the save).
