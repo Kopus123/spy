@@ -497,6 +497,25 @@ func _run_test() -> void:
 	await _finger(plan.tool_bs.delete); await _tap_world(Vector2(plan.parts.back().x, plan.parts.back().z)); await _tap_world(G.north)
 	_check(not plan.parts.any(func(p): return p.kind == "tower") and plan.parts.filter(func(p): return p.king).size() == 4 and plan.parts.all(func(p): return not p.king or plan.on_wall(p)), "지우기: the tower goes; the King's gates stay (and the wall on them)")
 	await _finger(plan.tool_bs.delete)
+	# a gate across a gap: two open walls; with the gate tool tap one's end, then the other's
+	var gq: Vector2 = (G.north + G.south) / 2 + Vector2(-40, 0)
+	var nw0: int = plan.walls.size(); var mh0: float = view.map_h; var ma0: Vector2 = view.map_at
+	view.zoom(0.2); view.map_at = gq; view.place_camera(); await get_tree().process_frame   # (zoomed in, as you would to draw it)
+	await _finger(plan.tool_bs.wall)
+	await _sketch([gq + Vector2(-30, 0), gq + Vector2(-4, 0)]); await _sketch([gq + Vector2(4, 0), gq + Vector2(30, 0)])
+	await _finger(plan.tool_bs.gate)
+	await _tap_world(gq + Vector2(-4, 0))
+	_check(plan.walls.size() == nw0 + 2 and not plan.gate_end.is_empty() and t_note_shown("문 · gate: now tap"), "문 on a wall's open end: it asks for the end across the gap")
+	await _tap_world(gq + Vector2(4, 0))
+	var gg: Dictionary = plan.parts.back(); var gw := roundi(float(gg.size) * Construction.GATE_L / Ground.Q)
+	_check(plan.walls.size() == nw0 + 1 and gg.kind == "gate" and plan.on_wall(gg) and Vector2(gg.x, gg.z).distance_to(gq) < 0.5 and gw == 32, "then the other end: a gate fills the gap (%d m) and the two walls join through it" % gw)
+	_check(plan.panel.visible and plan.panel_box.find_children("*", "Label", true, false).any(func(l): return l.text == "32 m"), "its panel gives its width in metres (32 m), not × a size")
+	await _tap_world(gq + Vector2(-30, 0)); await _tap_world(gq + Vector2(30, 0))
+	_check(plan.parts.back() == gg and plan.walls.size() == nw0 + 1, "a gap wider than a gate can span (60 m): no gate")
+	plan._undo(); plan._undo(); plan._undo()
+	_check(plan.walls.size() == nw0 and not plan.parts.has(gg), "되돌리기 ×3: the gate, then the two walls, gone again")
+	view.map_h = mh0; view.map_at = ma0; view.place_camera(); await get_tree().process_frame
+	await _finger(plan.tool_bs.gate)
 	# review → keep planning: the box closes
 	plan.review()
 	while box.next_b.is_visible_in_tree(): await _finger(box.next_b)

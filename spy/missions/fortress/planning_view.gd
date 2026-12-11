@@ -93,7 +93,7 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 		match p.kind:
 			"gate":
 				for sgn in [-1, 1]: _box(st, c + Vector3(dir.x, 0, dir.y) * sgn * 1.6 * sz, Vector3(dir.x, 0, dir.y) * 1.6 * sz, 3.0 * sz, 2.2 * sz * V, col)
-				_box(st, c + Vector3(0, 2.2 * sz * V, 0), Vector3(dir.x, 0, dir.y) * 4.8 * sz, 3.2 * sz, 1.0 * sz * V, col.darkened(0.25))   # (the gatehouse roof)
+				_box(st, c + Vector3(0, 2.2 * sz * V, 0), Vector3(dir.x, 0, dir.y) * plan.Construction.GATE_L * sz, 3.2 * sz, 1.0 * sz * V, col.darkened(0.25))   # (the gatehouse roof)
 			"tower":   # jutting out from the wall's outer face, as tall as it's set
 				var tc := c
 				if plan.construction != null:

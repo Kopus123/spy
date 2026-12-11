@@ -43,6 +43,7 @@ var legacy_built := {}         # (an old save had the building records inside th
 var sketch := PackedVector2Array()
 var drag := {}                 # {wall, pt}: a point being moved
 var pressing := false
+var gate_end := {}             # {wall, pt}: the gate tool tapped an open wall's end; tap the end across the gap and a gate fills it
 var press_at := Vector2.ZERO
 var moved := false
 var bar: Control
@@ -249,7 +250,9 @@ func _release(at: Vector2) -> void:
 	if not tap: return
 	# a tap
 	match tool:
-		"gate", "tower", "floodgate": _place(tool, at)
+		"gate":
+			if not _gate_end(at): _place(tool, at)
+		"tower", "floodgate": _place(tool, at)
 		"delete": _delete_at(at)
 		_:
 			if tool == "wall":   # tap on the line: a new point there
@@ -284,6 +287,43 @@ func _finish_sketch() -> void:   # the finger's path becomes a wall: simplified 
 	for k in (pts.size() if closed else pts.size() - 1): segs.append(_copy_seg(DEFAULT))
 	walls.append({"id": _new_id(), "pts": pts, "closed": closed, "segs": segs})
 	sel = {"wall": walls.size() - 1, "seg": 0}; redraw(); _changed(); _panel()
+
+
+func _gate_end(at: Vector2) -> bool:   # the gate tool on an open wall's end: the first end, then the one across the gap (true: it was a wall end)
+	var h := _hit_handle(at)
+	var end_of_wall: bool = not h.is_empty() and not walls[h.wall].closed and (h.pt == 0 or h.pt == walls[h.wall].pts.size() - 1)
+	if not end_of_wall: gate_end = {}; return false
+	if gate_end.is_empty():
+		gate_end = h; notes.announce("문 · gate: now tap the end of the wall across the gap. The gate fills it and joins the walls (up to %d m)." % roundi(Construction.GATE_L * Construction.SIZES.y / Q), false, "gate_gap"); return true
+	if gate_end == h: gate_end = {}; return true   # (the same end again: never mind)
+	var a := gate_end; gate_end = {}
+	_gap_gate(a, h); return true
+
+
+func _gap_gate(a: Dictionary, b: Dictionary) -> void:   # a gate across the gap between two wall ends, as wide as the gap; the walls join through it
+	var wa: Dictionary = walls[a.wall]; var wb: Dictionary = walls[b.wall]
+	var pa: Vector2 = wa.pts[a.pt]; var pb: Vector2 = wb.pts[b.pt]; var gap := pa.distance_to(pb)
+	var widest: float = Construction.GATE_L * Construction.SIZES.y
+	if gap > widest + 0.01:
+		notes.announce("That gap is %d m: too wide for one gate (at most %d m). Bring the walls closer, or wall some of it." % [roundi(gap / Q), roundi(widest / Q)], true, "gate_gap"); return
+	_save_undo()
+	var edge: Dictionary = wa.segs[0 if a.pt == 0 else wa.segs.size() - 1]
+	if wall_locked(wa) or wall_locked(wb):   # (a wall being built keeps its line: the gap gets a short wall of its own, the gate on it)
+		walls.append({"id": _new_id(), "pts": [pa, pb], "closed": false, "segs": [_copy_seg(edge)]})
+	elif is_same(wa, wb):   # both ends of one wall: the loop closes through the gate
+		wa.closed = true; wa.segs.append(_copy_seg(edge))
+	else:   # two walls become one: a's points ending at the gap, the gap, then b's from the gap on
+		var pts: Array = wa.pts.duplicate(); var segs: Array = wa.segs.duplicate()
+		if a.pt == 0: pts.reverse(); segs.reverse()
+		var pts2: Array = wb.pts.duplicate(); var segs2: Array = wb.segs.duplicate()
+		if b.pt != 0: pts2.reverse(); segs2.reverse()
+		wa.pts = pts + pts2; wa.segs = segs + [_copy_seg(edge)] + segs2
+		walls.erase(wb)
+	var mid := (pa + pb) / 2
+	parts.append({"id": _new_id(), "kind": "gate", "x": mid.x, "z": mid.y, "size": clampf(gap / Construction.GATE_L, Construction.SIZES.x, Construction.SIZES.y), "mat": "stone", "king": false})
+	if construction != null: construction.drop_picks()   # (walls changed places in the list)
+	notes.announce("A gate across the gap, %d m wide: the walls join through it." % roundi(gap / Q), false, "gate_gap")
+	sel = {"part": parts.size() - 1}; redraw(); _changed(); _panel()
 
 
 func _place(kind: String, at: Vector2) -> void:   # tapped on a wall: it sits in the middle of the wall, right there; anywhere else: where you tapped
@@ -436,7 +476,8 @@ func _part_panel(p: Dictionary) -> void:
 	_title(("%s · %s" % [p.ko, p.en]) if p.king else kinds[p.kind])
 	if p.king: _line("전하께서 정하신 자리 · placed by the King")
 	_line("성벽에 붙음 · on a wall" if on_wall(p) else "성벽에 안 붙음: 무너짐 · not on a wall: it will fall")
-	_stepper("크기 · size", p, "size", 0.6, 2.0, "×", 0.2)
+	var base: float = {"gate": Construction.GATE_L, "tower": Construction.TOWER_L, "floodgate": Construction.PASSAGE}[p.kind] / Q   # real metres at size 1
+	_stepper_m("너비 · width" if p.kind != "floodgate" else "물길 너비 · passage width", p, base)
 	_options("재료 · material", p, "mat", [["돌", "stone", "stone"], ["벽돌", "brick", "brick"]])
 	if p.kind == "tower":   # the watchtower's own settings (the user's list: height, material, windows, embrasures, a pavilion on top)
 		_stepper("높이 · height", p, "h", 5, 14, "m")
@@ -474,6 +515,19 @@ func _stepper(name: String, d: Dictionary, key: String, lo: float, hi: float, un
 		if sgn < 0:
 			var x := snappedf(float(d[key]), 0.1)
 			var v := Label.new(); v.text = ("%d %s" % [int(x), unit] if is_equal_approx(x, roundf(x)) else "%s %s" % [str(x), unit]).strip_edges(); v.custom_minimum_size.x = 70; v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			v.add_theme_font_size_override("font_size", 20); v.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); row.add_child(v)
+
+
+func _stepper_m(name: String, p: Dictionary, base: float) -> void:   # a part's size, in real metres (it's kept as × its usual size): 2 m a press
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); panel_box.add_child(row)
+	var l := Label.new(); l.text = name; l.custom_minimum_size.x = 210; l.add_theme_font_size_override("font_size", 17); l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); row.add_child(l)
+	var lo := ceilf(base * Construction.SIZES.x); var hi := floorf(base * Construction.SIZES.y)
+	for sgn in [-1, 1]:
+		var b := Button.new(); b.text = "−" if sgn < 0 else "+"; b.custom_minimum_size = Vector2(52, 44); b.add_theme_font_size_override("font_size", 24)
+		b.pressed.connect(func(): _apply_set(p, "size", clampf(roundf(float(p.size) * base) + sgn * 2.0, lo, hi) / base))
+		row.add_child(b)
+		if sgn < 0:
+			var v := Label.new(); v.text = "%d m" % roundi(float(p.size) * base); v.custom_minimum_size.x = 70; v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			v.add_theme_font_size_override("font_size", 20); v.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); row.add_child(v)
 
 
@@ -577,7 +631,7 @@ func _has_loop() -> bool:   # a closed wall, or open walls whose ends join up in
 
 func flood_span(p: Dictionary) -> float:   # how far along the wall a floodgate's passages reach (game metres)
 	var sz := float(p.size); var n := float(p.get("arches", 5.0))
-	return n * 1.3 * sz + (n + 1) * 0.55 * sz
+	return n * Construction.PASSAGE * sz + (n + 1) * 0.55 * sz
 
 
 func has_floodgate_at(h: Vector2) -> bool:   # a floodgate whose passages span this crossing

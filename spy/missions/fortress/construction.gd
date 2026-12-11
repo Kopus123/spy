@@ -216,9 +216,15 @@ func _seg_cells(w: Dictionary, k: int) -> Array:   # the trench cells under one 
 	return out
 
 
-func gate_dims(p: Dictionary) -> Dictionary:   # game metres; heights at human scale. L along the wall, D across it (the passage runs across)
+const GATE_L := 4.8             # a gate's length along the wall at size 1 (game metres: 19 m real); size runs SIZES
+const TOWER_L := 3.0            # a watchtower's, along the wall
+const PASSAGE := 1.3            # a floodgate passage's width
+const SIZES := Vector2(0.6, 2.0)   # the smallest and largest a part can be (× those)
+
+
+func gate_dims(p: Dictionary) -> Dictionary:   # game metres; heights as shaped (Construction's meshes bring them to scale). L along the wall, D across it (the passage runs across)
 	var sz := float(p.size)
-	return {"L": 4.8 * sz, "D": 3.4 * sz, "bh": 3.4 + 1.0 * sz, "aw": 1.5 + 0.3 * sz, "ah": 2.2 + 0.3 * sz}
+	return {"L": GATE_L * sz, "D": 3.4 * sz, "bh": 3.4 + 1.0 * sz, "aw": 1.5 + 0.3 * sz, "ah": 2.2 + 0.3 * sz}
 
 
 func wall_t(q: Vector2) -> float:   # how thick the wall is where a part sits (game metres)
@@ -230,7 +236,7 @@ func part_rect(p: Dictionary) -> Array:   # [centre, along the wall, length alon
 	var q := Vector2(p.x, p.z); var dir: Vector2 = plan.wall_dir_near(q); var sz := float(p.size)
 	if p.kind == "tower":   # a 치: it juts out from the wall's outer face, its back in line with the wall's inner face
 		var D := 2.8 * sz; var out := -inner_at(q, dir)
-		return [q + out * (D / 2 - wall_t(q) / 2), dir, 3.0 * sz, D]
+		return [q + out * (D / 2 - wall_t(q) / 2), dir, TOWER_L * sz, D]
 	if p.kind == "floodgate": return [q, dir, plan.flood_span(p), 3.0 * sz]
 	var g := gate_dims(p)
 	return [q, dir, float(g.L), float(g.D)]

@@ -258,7 +258,7 @@ func _draw_floodgate(st: SurfaceTool, p: Dictionary) -> void:   # the cofferdam 
 	if b.state == "fallen":
 		for k in 7: _lbox(st, Vector3(c2.x, bed, c2.y) + a3 * (k - 3) * L / 7.0, a3 * L / 6.0, D * 0.8, (0.5 + 0.3 * absf(sin(k * 1.9))) * V, stone.darkened(0.15))
 		return
-	var n := int(p.get("arches", 5.0)); var ow := 1.3 * sz; var pw := 0.55 * sz
+	var n := int(p.get("arches", 5.0)); var ow := con.PASSAGE * sz; var pw := 0.55 * sz
 	var H := (wy - bed) + (1.4 * sz + 0.4) * V; var arch_h := (wy - bed) + (0.9 * sz + 0.4) * V   # (the deck stands well above the water; the passages open from the bed)
 	var fs := clampf(float(b.done) / maxf(con.gate_stone(p), 1), 0.0, 1.0) if b.stage != "dam" else 0.0
 	if not con.unfinished(b): fs = 1.0
