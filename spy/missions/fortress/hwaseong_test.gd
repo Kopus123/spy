@@ -36,6 +36,7 @@ func t_next_text() -> String: return notes.next_text()
 # ---------------------------------------------------------------- tester (python tools/spy.py test hwaseong)
 
 var _fails := 0
+const TICK := 4.0 / 30.0                   # (the tester's fast-forward step: everything moves at a quarter-size pace, so each step covers 4 frames of play)
 var W := 0                                 # (the land's size, for the tests' sums: Ground's, read when they start)
 var H := 0
 var STEP := 2.0
@@ -162,14 +163,14 @@ func _run_test() -> void:
 	view.toggle_ride()
 	_check(view.calling and not view.riding and ride_b.text.begins_with("오는 중…"), "말 타기: he's called over")
 	for k in 600:
-		_process(1.0 / 30.0)
+		_process(TICK)
 		if view.riding: break
 	_check(view.riding and view.horse.position.distance_to(view.player.position) < 0.1 and view.rider.position.y > 1.0 * Ground.Q, "he trots over and you get on")
 	view.target = view.player.position + Vector3(-20, 0, 0); var p0 := view.player.position
 	_process(0.1)
 	var sp := Vector2(view.player.position.x - p0.x, view.player.position.z - p0.z).length() / 0.1
 	_check(sp > view.WALK * 2.5 * float(ground.GROUND[ground.kind_at(p0.x, p0.z)][2]), "riding: %.1f m/s (walking is %.0f)" % [sp, view.WALK])
-	for k in 60: _process(1.0 / 30.0)
+	for k in 60: _process(TICK)
 	view.yaw = 2.2; view.pitch = -0.25; view.dist = 4.0; view.place_camera()
 	await _shot("hwaseong_horse")
 	view.toggle_ride()
@@ -212,13 +213,13 @@ func _run_test() -> void:
 	_check(notes.list.visible, "tap the tab: the list opens")
 	while box.visible: await _finger(box.next_b)
 	view.toggle_map(); view.player.position = bc + Vector3(10, 0, 10); view.target = view.player.position; view.yaw = 0.7; view.pitch = -0.4; view.dist = 22.0; view.place_camera()
-	for k in 20: _process(1.0 / 30.0)
+	for k in 20: _process(TICK)
 	await get_tree().process_frame
 	_jobs(); await get_tree().process_frame
 	await _shot("hwaseong_crew")
 	for k in 3000:
 		if t_queued().is_empty(): break
-		_process(1.0 / 30.0)
+		_process(TICK)
 	_check(t_queued().is_empty() and not ground.has_plants(bi) and ground.kind_of(bi) == "f", "the crew cuts it: the brush is gone, firm ground")
 	_check(int(t_orders()[0].done) == n_cut and t_note_shown("✓ Done"), "✓ Done: the list fills up and a note says it's finished")
 	_check(box.visible and box.ko_text.contains("베었습니다"), "the foreman: 다 베었습니다")
@@ -245,7 +246,7 @@ func _run_test() -> void:
 	while box.visible: await _finger(box.next_b)
 	for k in 3000:
 		if t_queued().is_empty(): break
-		_process(1.0 / 30.0)
+		_process(TICK)
 	_check(t_queued().is_empty() and ground.kind_of(bi) == "d" and ground.GROUND["d"][0] == "파낸 땅", "파라: they dig the trench")
 	var cx := (bi % W) * STEP + STEP / 2; var cz := (bi / W) * STEP + STEP / 2
 	_check(t_earth() == n_dig * int(S.earth_per_dig) and not t_mounds().is_empty() and t_mounds().all(func(m): return not ground.kind_of(int(m.z / STEP) * W + int(m.x / STEP)) in ["d", "p"]),
@@ -281,7 +282,7 @@ func _run_test() -> void:
 	var saw_team := false; var shot_done := false
 	for k in 9000:
 		if t_queued().is_empty() and t_teams().is_empty(): break
-		_process(1.0 / 30.0)
+		_process(TICK)
 		if t_teams().any(func(t): return t.state == "ram" and t.members.size() == 4): saw_team = true
 		if saw_team and not shot_done:
 			shot_done = true; await get_tree().process_frame; await _shot("hwaseong_pack")
@@ -298,7 +299,7 @@ func _run_test() -> void:
 	var n_c := t_painted().size(); var m_c0 := t_money()
 	await _finger(work.order_b); await _finger(box.choice("베다")); await get_tree().process_frame; await _finger(box.choice("베어라"))
 	while box.visible: await _finger(box.next_b)
-	for k in 20: _process(1.0 / 30.0)
+	for k in 20: _process(TICK)
 	var taken := t_queued().values().filter(func(q): return q.get("taken", false)).size(); var m_c1 := t_money()
 	var x_row := -1
 	for k in t_work_rows().size(): if String(t_work_rows()[k]).begins_with("베기"): x_row = k
@@ -307,11 +308,11 @@ func _run_test() -> void:
 	_check(t_queued().size() == taken and t_money() == m_c1 + (m_c0 - m_c1) * (n_c - taken) / n_c and t_note_shown("Called off"), "✕ ✕: the %d not started are called off, their wages back (%s냥)" % [n_c - taken, Treasury.fmt(t_money() - m_c1)])
 	for k in 3000:
 		if t_queued().is_empty(): break
-		_process(1.0 / 30.0)
+		_process(TICK)
 	_check(t_queued().is_empty() and t_orders().all(func(o): return int(o.done) >= int(o.total)), "the patches in hand get finished: its row ticks done")
 	for k in 3000:
 		if t_piles().is_empty() and crew.logs_carried() == 0: break
-		_process(1.0 / 30.0)
+		_process(TICK)
 	if box.visible: box.skip()
 	# mud: dig it undrained and it floods; drain it and it's firm
 	var mi_ := -1; var md := INF
@@ -330,10 +331,10 @@ func _run_test() -> void:
 	while box.visible: await _finger(box.next_b)
 	for k in 6000:
 		if t_queued().is_empty(): break
-		_process(1.0 / 30.0)
+		_process(TICK)
 	if box.visible: box.skip()
 	_check(ground.kind_of(mi_) == "d" and t_floods().has(mi_), "they dig it; the water's on its way")
-	for k in int(float(S.flood_time) * 30) + 30: _process(1.0 / 30.0)
+	for k in int(float(S.flood_time) * 30) + 30: _process(TICK)
 	_check(ground.kind_of(mi_) == "x" and ground.GROUND["x"][0] == "물 찬 구덩이" and groundworks.flood_mm != null and groundworks.flood_mm.instance_count >= mud_cells.filter(func(i): return ground.D.ground[i / W][i % W] == "m").size(), "and it floods: 물 찬 구덩이 (%d cells)" % groundworks.flood_mm.instance_count)
 	_check(box.visible and box.ko_text.contains("무너졌습니다"), "the foreman: it's flooded, it's all caved in")
 	box.skip()
@@ -354,7 +355,7 @@ func _run_test() -> void:
 	while box.visible: await _finger(box.next_b)
 	for k in 6000:
 		if t_queued().is_empty(): break
-		_process(1.0 / 30.0)
+		_process(TICK)
 	if box.visible: box.skip()
 	_check(ground.kind_of(mi_) == "f" and absf(ground.hts[mi_] - float(ground.D.heights[mi_]) / 10.0) < 0.01 and groundworks.flood_mm.instance_count == 0 and t_earth() == e1 - n_dr * int(S.earth_per_drain),
 		"빼라: the water's out, the pit filled with earth from the mounds: firm ground (흙 %d → %d)" % [e1, t_earth()])
@@ -364,7 +365,7 @@ func _run_test() -> void:
 	while box.visible: await _finger(box.next_b)
 	for k in 6000:
 		if t_queued().is_empty(): break
-		_process(1.0 / 30.0)
+		_process(TICK)
 	if box.visible: box.skip()
 	_check(ground.kind_of(mi_) == "d" and not t_floods().has(mi_), "and it stays dry")
 	view.zoom(10.0); view.map_at = Vector2(W, H) * STEP / 2; view.place_camera()
@@ -392,7 +393,7 @@ func _run_test() -> void:
 		if t_queued().is_empty() and t_piles().is_empty() and t_workers().all(func(w): return w.get("logs", 0) == 0): break
 		if not t_piles().is_empty(): most = maxi(most, int(t_piles()[0].logs))
 		if not t_queued().is_empty() and t_workers().any(func(w): return w.state == "haul"): hauled_during = true
-		_process(1.0 / 30.0)
+		_process(TICK)
 		if t_workers().any(func(w): return w.node.get_node("jige").visible): saw_jige = true
 		if not t_piles().is_empty() and int(t_piles()[0].logs) >= 12 and not t_told().has("_shot"):
 			t_told()["_shot"] = true
@@ -423,7 +424,7 @@ func _run_test() -> void:
 	var burn_shot := false
 	for k in 6000:
 		if t_queued().is_empty(): break
-		_process(1.0 / 30.0)
+		_process(TICK)
 		if not burn_shot and effects.fires.size() >= 6:
 			burn_shot = true; view.toggle_map(); view.player.position = bp + Vector3(12, 0, 12); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position
 			view.yaw = 0.8; view.pitch = -0.3; view.dist = 16.0; view.place_camera()
@@ -580,7 +581,7 @@ func _run_test() -> void:
 	# calling one off part way: what's up stays, the rest is paid back; ordered again, it carries on for what's left
 	for k in 6000:
 		if int(t_b(wl.segs[0]).done) >= 2: break
-		_process(1.0 / 30.0)
+		_process(TICK)
 	var s0: Dictionary = wl.segs[0]; var u0 := construction.units_of(wl, 0); var d0 := int(t_b(s0).done)
 	var m_c := t_money(); var t_c := t_timber(); var rows_c := t_work_rows().size()
 	_check(t_orders().any(func(o): return int(o.ref) == int(t_b(s0).ref)) and rows_c >= 2, "each stretch under way has its row on the work list, with an ✕ to call it off")
@@ -588,7 +589,7 @@ func _run_test() -> void:
 	var back := roundi(construction.seg_cost(wl, 0) * (1.0 - d0 / float(u0)))
 	_check(t_b(s0).state == "stopped" and int(t_b(s0).done) == d0 and construction.jobs.size() == 1 and t_money() == m_c + back and not construction.carts.any(func(c): return is_same(c.job.get("wall"), wl) and int(c.job.get("seg", -1)) == 0),
 		"✕ ✕: called off at %d of %d sections; they stay, the carts turn back, %s냥 comes back" % [d0, u0, Treasury.fmt(back)])
-	for k in 300: _process(1.0 / 30.0)
+	for k in 300: _process(TICK)
 	_check(int(t_b(s0).done) == d0 and plan.locked(s0), "nothing more goes up there; what's up stays locked in the plan")
 	await _tap_world(qs[0]); var m_r := t_money()
 	_check(construction.selected.size() == 2 and construction.picked_cost() == construction.seg_cost(wl, 2) + back, "pick it again: it costs only what's left (%s냥; the undug stretch is still picked too)" % Treasury.fmt(back))
@@ -621,7 +622,7 @@ func _run_test() -> void:
 	view.player.position = Vector3(mp0.x + 12, 0, mp0.y + 12); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position; view.yaw = 0.7; view.pitch = -0.3; view.dist = 22.0; view.place_camera()
 	var shot_mid := false
 	for k in 40000:
-		_process(1.0 / 30.0)
+		_process(TICK)
 		if talk_box_open(): box.skip()
 		if not shot_mid and int(t_b(wl.segs[0]).done) > construction.units_of(wl, 0) / 2: shot_mid = true; await get_tree().process_frame; await _shot("hwaseong_build_rising")
 		if t_b(wl.segs[0]).state != "building" and t_b(wl.segs[1]).state != "building": break
@@ -633,14 +634,14 @@ func _run_test() -> void:
 	view.player.position = Vector3(mid1.x + out1.x * 8, 0, mid1.y + out1.y * 8); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position
 	view.yaw = atan2(out1.x, out1.y); view.pitch = -0.25; view.dist = 22.0; view.place_camera()
 	for k in 3000:
-		_process(1.0 / 30.0)
+		_process(TICK)
 		if talk_box_open(): box.skip()
 		if t_b(wl.segs[1]).state == "fallen": break
 	_check(t_b(wl.segs[0]).state == "done" and t_b(wl.segs[1]).state == "fallen", "the stretch on unpacked trench cracks, then falls; the packed one stands")
 	var n_stones := effects.stones.size()
 	for fr in 6: await get_tree().process_frame
 	await _shot("hwaseong_collapse")
-	for k in 90: _process(1.0 / 30.0)
+	for k in 90: _process(TICK)
 	_check(n_stones > 10 and construction.falling.is_empty(), "it comes down: %d stones break loose and tumble, then the heap lies where it stood" % n_stones)
 	# gates: the King's north gate (big: an urn wall, a two-storey pavilion) on packed ground; a gate off the walls falls once it's up
 	if not view.map_view: view.toggle_map()
@@ -670,7 +671,7 @@ func _run_test() -> void:
 	view.player.position = Vector3(G.north.x + 10, 0, G.north.y + 14); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position; view.yaw = 0.5; view.pitch = -0.28; view.dist = 20.0; view.place_camera()
 	var shot_arch := false; var saw_wood := false
 	for k in 60000:
-		_process(1.0 / 30.0)
+		_process(TICK)
 		if talk_box_open(): box.skip()
 		if t_b(gn).get("stage", "") == "wood": saw_wood = true
 		if not shot_arch and saw_wood: shot_arch = true; await get_tree().process_frame; await _shot("hwaseong_gate_base")
@@ -680,7 +681,7 @@ func _run_test() -> void:
 	for yy in [0.3, 0.3 + PI]:   # (from inside, then from outside: the urn wall)
 		view.yaw = yy; view.place_camera(); await get_tree().process_frame; await _shot("hwaseong_gate_built" if yy < 1 else "hwaseong_gate_outside")
 	for k in 1200:
-		_process(1.0 / 30.0)
+		_process(TICK)
 		if talk_box_open(): box.skip()
 		if t_b(gl).state == "fallen": break
 	_check(t_b(gl).state == "fallen" and t_b(gn).state == "done", "the gate standing on its own falls; the King's gate on the wall stands")
@@ -732,7 +733,7 @@ func _run_test() -> void:
 	view.yaw = atan2(tout.x, tout.y) + 0.5; view.pitch = -0.32; view.dist = 30.0; view.place_camera()   # (from outside the wall, looking along it at both towers)
 	var saw_t := false; var t2_wood := false
 	for k in 60000:
-		_process(1.0 / 30.0)
+		_process(TICK)
 		if talk_box_open(): box.skip()
 		if t_b(t2).get("stage", "") == "wood": t2_wood = true
 		if not saw_t and t_b(t1).get("stage", "") == "wood": saw_t = true; await get_tree().process_frame; await _shot("hwaseong_tower_body")
@@ -749,7 +750,7 @@ func _run_test() -> void:
 		await get_tree().process_frame; await _shot("hwaseong_tower_built" if vv[1] > 0 else "hwaseong_tower_flat")
 		if hud_c: hud_c.visible = true
 	for k in 1500:
-		_process(1.0 / 30.0)
+		_process(TICK)
 		if talk_box_open(): box.skip()
 		if t_b(t2).state == "cracked": break
 	_check(t_b(t2).state == "cracked" and t_b(t2).get("why", "") == "flat" and t_b(t1).state == "done", "the flat-topped windows crack over the top; the arched ones hold")
@@ -794,7 +795,7 @@ func _run_test() -> void:
 	view.yaw = atan2(fdn.x, fdn.y); view.pitch = -0.3; view.dist = 16.0; view.place_camera()
 	var shot_dam := false; var f2_wood := false
 	for k in 80000:
-		_process(1.0 / 30.0)
+		_process(TICK)
 		if talk_box_open(): box.skip()
 		if t_b(f2).get("stage", "") == "wood": f2_wood = true
 		if not shot_dam and t_b(f1).get("stage", "") == "stone" and int(t_b(f1).done) > construction.gate_stone(f1) / 2: shot_dam = true; await get_tree().process_frame; await _shot("hwaseong_flood_building")
@@ -807,7 +808,7 @@ func _run_test() -> void:
 	view.yaw = atan2(fdn.x, fdn.y) + 0.4; view.pitch = -0.18; view.dist = 14.0; view.place_camera()
 	hud_f.visible = false; await get_tree().process_frame; await _shot("hwaseong_flood_built"); hud_f.visible = true
 	for k in 1500:
-		_process(1.0 / 30.0)
+		_process(TICK)
 		if talk_box_open(): box.skip()
 		if t_b(f2).state == "cracked": break
 	_check(t_b(f2).state == "cracked" and t_b(f2).get("why", "") == "flat", "the flat-topped floodgate cracks over its passages")
@@ -827,7 +828,7 @@ func _run_test() -> void:
 	_check(heard_w.contains("수문이 없습니다") and t_built(wx.segs[0]), "a wall across the stream with no floodgate: the foreman warns, it goes up anyway")
 	view.toggle_map()
 	for k in 40000:
-		_process(1.0 / 30.0)
+		_process(TICK)
 		if talk_box_open(): box.skip()
 		if t_built(wx.segs[0]) and t_b(wx.segs[0]).state == "fallen": break
 	_check(t_b(wx.segs[0]).state == "fallen" and t_b(wx.segs[0]).get("why", "") == "stream", "the water backs up behind it and washes it out")

@@ -37,8 +37,8 @@ var horse: Node3D                         # 말: stays where you got off; called
 var riding := false
 var calling := false
 var gait := 0.0
-const WALK := 6.0
-const GALLOP := 24.0                      # four times walking: the far side in about 20 s
+const WALK := 1.5                         # (a quarter-size person at a brisk walk: 6 m/s real; the land's a quarter too)
+const GALLOP := 6.0                       # four times walking: the far side in about 80 s
 
 
 func setup(land: Ground, environment: Environment, material: Callable, box: Callable, sphere: Callable) -> void:
