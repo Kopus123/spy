@@ -16,6 +16,7 @@ const Ground = preload("res://missions/fortress/ground.gd")
 const GRAVITY := 9.8 * Ground.Q              # (the land's at a quarter: falling at a quarter of g takes as long as a real fall, so it looks full size)
 const MAX_PUFFS := 600
 const MAX_STONES := 900
+const MAX_FIRES := 300                     # (flames: 3 each; the buffers are made this big once, and only the visible count changes)
 
 
 func setup(ground_height: Callable) -> void:
@@ -26,6 +27,8 @@ func setup(ground_height: Callable) -> void:
 	smoke = _mm(ball, true, false)
 	var box := BoxMesh.new()
 	blocks = _mm(box, false, false)
+	flames.instance_count = MAX_FIRES * 3; smoke.instance_count = MAX_PUFFS + 60; blocks.instance_count = MAX_STONES   # (made once: resizing them every frame would reallocate)
+	for m in [flames, smoke, blocks]: m.visible_instance_count = 0
 
 
 func _mm(mesh: Mesh, see_through: bool, glow: bool) -> MultiMesh:
@@ -41,6 +44,7 @@ func _mm(mesh: Mesh, see_through: bool, glow: bool) -> MultiMesh:
 # ---------------------------------------------------------------- fire
 
 func ignite(at: Vector3, size: float, life := 6.0) -> void:   # a fire on this spot: grows, burns, dies down (size: about the plant's height)
+	if fires.size() >= MAX_FIRES: return   # (a huge burn: the rest burn without their own flames)
 	fires.append({"pos": at, "size": size, "t": 0.0, "life": life * randf_range(0.85, 1.15), "puff": 0.0, "seed": randf() * 100.0})
 
 
@@ -119,8 +123,9 @@ func _puffs(dt: float) -> void:
 
 
 func _fill(m: MultiMesh, xf: Array) -> void:
-	if m.instance_count != xf.size(): m.instance_count = xf.size()
-	for i in xf.size(): m.set_instance_transform(i, xf[i][0]); m.set_instance_color(i, xf[i][1])
+	var n := mini(xf.size(), m.instance_count)
+	for i in n: m.set_instance_transform(i, xf[i][0]); m.set_instance_color(i, xf[i][1])
+	m.visible_instance_count = n
 
 
 func busy() -> bool:   # something's still burning, falling or settling
@@ -128,5 +133,5 @@ func busy() -> bool:   # something's still burning, falling or settling
 
 
 func _process(dt: float) -> void:
-	if not busy() and flames.instance_count + smoke.instance_count + blocks.instance_count == 0: return
+	if not busy() and flames.visible_instance_count + smoke.visible_instance_count + blocks.visible_instance_count == 0: return
 	_fires(dt); _stones(dt); _puffs(dt)

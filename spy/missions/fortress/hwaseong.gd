@@ -82,6 +82,7 @@ func _ready() -> void:
 	var t3 := Time.get_ticks_usec()
 	_restore(sv)
 	view.place_camera()
+	treasury.changed.connect(_money_line); stores.changed.connect(_money_line); _money_line()
 	var ms := func(a: int, b: int) -> float: return (b - a) / 1000.0
 	print("load: save file %.0f ms, land %.0f, plants %.0f, sky/effects %.0f, systems and screen %.0f, restoring the save %.0f; all %.0f ms" % [ms.call(t0, t1), ground.build_ms.land, ground.build_ms.plants, ms.call(t1, t2) - ground.build_ms.land - ground.build_ms.plants, ms.call(t2, t3), ms.call(t3, Time.get_ticks_usec()), ms.call(t0, Time.get_ticks_usec())])   # (on the phone it's in the log: adb logcat)
 	if test: call("_run_test")   # (the tests live in hwaseong_test.gd)
@@ -207,10 +208,9 @@ func _process(dt: float) -> void:
 	crew.tick(dt)
 	groundworks.tick(dt)
 	construction.tick(dt)
-	fps_l.text = "FPS %d" % Engine.get_frames_per_second()
 	notes.tick(dt)
 	jobs_t -= dt
-	if jobs_t <= 0.0: jobs_t = 0.25; _jobs()
+	if jobs_t <= 0.0: jobs_t = 0.25; _jobs(); _money_line(); fps_l.text = "FPS %d" % Engine.get_frames_per_second()   # (four times a second is plenty: not every frame)
 	next_t -= dt
 	if next_t <= 0.0: next_t = 0.5; notes.set_next("다음 · next:  " + _next_step())
 	idle_t = idle_t + dt / maxf(Engine.time_scale, 1.0) if _waiting_on_you() else 0.0
@@ -219,8 +219,6 @@ func _process(dt: float) -> void:
 	if save_t > 5.0:   # every few seconds, if anything changed
 		save_t = 0.0
 		if dirty_save: save_game()
-	var waiting := stores.logs_on_piles() + crew.logs_carried()
-	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d · 흙 %d" % [Treasury.fmt(treasury.money()), Treasury.fmt(treasury.rice()), stores.timber(), stores.earth()] + ("  (+%d to haul)" % (waiting * int(S.timber_per_pine)) if waiting > 0 else "")
 
 
 # ---------------------------------------------------------------- the crew, the work list, what to do next
@@ -238,6 +236,11 @@ func _jobs() -> void:   # the work list's rows, from the jobs under way (Notes s
 	var waiting := stores.logs_on_piles() + crew.logs_carried()
 	if waiting > 0: rows.append(["목재 운반 · logs waiting to be hauled to the yard: %d" % (waiting * int(S.timber_per_pine)), -1.0, false])
 	notes.set_rows(rows)
+
+
+func _money_line() -> void:   # the tag: money, rice, timber, earth (and logs still to haul); on a change, and four times a second for the hauling
+	var waiting := stores.logs_on_piles() + crew.logs_carried()
+	res_l.text = "돈 %s냥 · 쌀 %s섬 · 목재 %d · 흙 %d" % [Treasury.fmt(treasury.money()), Treasury.fmt(treasury.rice()), stores.timber(), stores.earth()] + ("  (+%d to haul)" % (waiting * int(S.timber_per_pine)) if waiting > 0 else "")
 
 
 func _waiting_on_you() -> bool:   # nobody's working: nothing ordered left, no stone or logs moving
