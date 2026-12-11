@@ -2,8 +2,8 @@ extends Node3D
 ## Crew: the eight workers and their foreman at the camp east of the stream (faceless: a rag over the face, a wooden mask).
 ## It owns the workers: their figures and tools, walking, carrying logs from the piles to the yard, going home. What a free
 ## worker does next is the site's call (find_work); the jobs hand work out through these functions: a patch to clear or dig
-## (send_to_patch), a place in a packing team (send_to_team, lift, in_place, release), or a building job, which drives the
-## worker itself until it hands them back (hand_over, walk, release).
+## (send_to_patch), a place in a packing team (send_to_team, lift, in_place, release), or a load to carry from a pile to
+## the work (carry).
 
 signal changed                             # logs stacked or delivered: something to save
 
@@ -19,7 +19,7 @@ var blk: Callable                          # (parent, size, at, material) → a 
 var ball: Callable                         # (parent, radius, at, material) → a sphere
 var find_work: Callable                    # (worker): the site gives a free worker something to do, or sends them home
 var work_waiting: Callable                 # () → true if a job wants hands (the ones at home come back)
-var workers: Array = []                    # {node, state, t, home; on a patch: cells, job, on_done; in a team: team; hauling: logs, fetch, pile; building: drive}
+var workers: Array = []                    # {node, state, t, home; on a patch: cells, job, on_done; in a team: team; hauling: logs, fetch, pile; carrying: from, to, picked, placed}
 var foreman: Node3D
 
 
@@ -101,12 +101,12 @@ func lift(w: Dictionary, up: float) -> void:   # (on their toes with the 달구)
 	var n: Node3D = w.node; n.position.y = ground.height_at(n.position.x, n.position.z) + up
 
 
-func hand_over(w: Dictionary, drive: Callable) -> void:   # a job that moves the worker itself: drive(w, dt) each frame until release
-	w.drive = drive; (w.node as Node3D).get_node("tool").visible = false
+func carry(w: Dictionary, from: Vector3, to: Vector3, picked: Callable, placed: Callable) -> void:   # a load on the 지게 from the pile at from to the work at to: picked() at the pile, placed() once it's set in
+	w.from = from; w.to = to; w.picked = picked; w.placed = placed; w.state = "c_fetch"; _hands(w, false)
 
 
 func release(w: Dictionary) -> void:   # done with them: back to looking for work, tool in hand
-	w.erase("team"); w.erase("drive"); _hands(w, true); w.state = "pick"
+	w.erase("team"); _hands(w, true); w.state = "pick"
 
 
 func walk(w: Dictionary, goal: Vector3, dt: float) -> bool:   # a step towards goal; true once there
@@ -143,7 +143,6 @@ func tick(dt: float) -> void:   # (the site calls it each frame, so the tester's
 
 func _work(w: Dictionary, dt: float) -> void:   # the job at hand; logs go on the pile at the foot of the work, and to the yard once the cutting's done
 	var n: Node3D = w.node
-	if w.has("drive"): w.drive.call(w, dt); return   # (a building job: carrying stone)
 	match w.state:
 		"pick": find_work.call(w)
 		"go":
@@ -180,6 +179,16 @@ func _work(w: Dictionary, dt: float) -> void:   # the job at hand; logs go on th
 			var spot: Vector3 = t.center + Vector3(cos(k * TAU / 4) * 1.0, 0, sin(k * TAU / 4) * 1.0)
 			if walk(w, spot, dt): w.state = "team"; n.look_at(Vector3(t.center.x, n.position.y, t.center.z), Vector3.UP); n.rotate_y(PI)
 		"team": pass   # (the team does the work together: Groundworks runs it)
+		"c_fetch":   # to the pile, load up
+			if walk(w, w.from + Vector3(randf_range(-1, 1), 0, 1.4), dt):
+				w.picked.call(); n.get_node("jige").visible = true; w.state = "c_carry"
+		"c_carry":
+			if walk(w, w.to, dt): w.state = "c_place"; w.t = 1.2
+		"c_place":   # setting it in
+			w.t -= dt; n.position.y = ground.height_at(n.position.x, n.position.z) + absf(sin(w.t * 9.0)) * 0.1
+			if w.t <= 0:
+				n.get_node("jige").visible = false
+				w.placed.call(); release(w)
 		"home":
 			if work_waiting.call() or not stores.pile_to_fetch(n.position).is_empty():
 				w.state = "pick"; return

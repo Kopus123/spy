@@ -73,7 +73,7 @@ def test(args):
         try: json.loads(f.read_text(encoding="utf-8"))
         except ValueError as e: print("%s is broken: %s" % (f.relative_to(SPY), e)); return 1
     G, F, M = "missions/gala/", "missions/fortress/", "minigames/"
-    mine = {"car": [G + "cover.gd"], "menu": ["gui/menu.gd", "gui/pause_menu.gd"], "slip": [M + "slip/slip.gd", M + "progress.gd"], "say": [M + "say/say.gd"], "night": [M + "night/night.gd", M + "progress.gd"], "parts": [M + "parts/parts.gd", M + "progress.gd"], "intercept": [M + "intercept/intercept.gd", M + "progress.gd"], "hwaseong": [F + "ground.gd", F + "map_player.gd", F + "notes.gd", F + "treasury.gd", F + "stores.gd", F + "hwaseong.gd", F + "hwaseong_test.gd", F + "site_plan.gd", F + "site_build.gd", "gui/talk_box.gd"], "court": [F + "court.gd", "gui/talk_box.gd"]}.get(which, [G + "gala.gd", G + "gala_test.gd"])
+    mine = {"car": [G + "cover.gd"], "menu": ["gui/menu.gd", "gui/pause_menu.gd"], "slip": [M + "slip/slip.gd", M + "progress.gd"], "say": [M + "say/say.gd"], "night": [M + "night/night.gd", M + "progress.gd"], "parts": [M + "parts/parts.gd", M + "progress.gd"], "intercept": [M + "intercept/intercept.gd", M + "progress.gd"], "hwaseong": sorted(F + g.name for g in (SPY / F).glob("*.gd")) + ["gui/talk_box.gd"], "court": [F + "court.gd", "gui/talk_box.gd"]}.get(which, [G + "gala.gd", G + "gala_test.gd"])
     for gd in [g for g in mine if (SPY / g).exists()] + ["core/lines.gd"]:   # only the part being tested: a script that doesn't parse never runs its tests (the window would just sit there)
         r = run([GODOT, "--headless", "--path", SPY, "--check-only", "--script", "res://" + gd], timeout=120, quiet=True)
         bad = [l for l in (r.stdout + r.stderr).splitlines() if "Parse Error" in l or "SCRIPT ERROR" in l]
@@ -86,8 +86,8 @@ def test(args):
     t0 = time.time()
     try: r = run(cmd, timeout=400, quiet=True); out = r.stdout + r.stderr
     except subprocess.TimeoutExpired as e:
-        o = e.stdout or ""
-        out = (o.decode("utf-8", "replace") if isinstance(o, bytes) else o) + "\nTIMED OUT"
+        text = lambda o: (o.decode("utf-8", "replace") if isinstance(o, bytes) else (o or ""))
+        out = text(e.stdout) + text(e.stderr) + "\nTIMED OUT"   # (stderr too: a script error that stopped the test is why it ran out of time)
     (BUILD / "test_last.log").write_text(out, encoding="utf-8")
     keep = [l for l in out.splitlines() if l.startswith(("FAIL", "DONE", "== ", "TIMED", "NOTE")) or "SCRIPT ERROR" in l or "Parse Error" in l]
     print("\n".join(keep)); print("(%.0f s; full log: build/test_last.log)" % (time.time() - t0))

@@ -9,7 +9,16 @@ extends Node3D
 ## wall (옹성) round the front. A gate that isn't on a wall falls once it's up. Brick stretches burn timber in the kilns.
 ## Each piece is paid for when you order it.
 
-var site: Node3D
+signal changed                             # something to save
+signal picks_changed                       # what's picked to build changed: the cost line
+signal ordered(kind: String, total: int, burn: bool)   # a piece was ordered: for the work list (total: its loads or sections)
+signal unit_done(kind: String)             # one section or load set in: for the work list
+
+const TalkBox = preload("res://gui/talk_box.gd")
+var S: Dictionary                          # the site's lines and numbers (site.json)
+var box: TalkBox
+var mat: Callable                          # (key, colour) → a material
+var blk: Callable                          # (parent, size, at, material) → a box
 var notes: Node                 # the site's notes (set before setup)
 const Treasury = preload("res://missions/fortress/treasury.gd")
 var treasury: Treasury          # money (set before setup)
@@ -19,7 +28,7 @@ var stores: Node3D              # timber, earth, the yard (set before setup)
 var plan: Node3D
 const OrderTalk = preload("res://missions/fortress/order_talk.gd")
 const Crew = preload("res://missions/fortress/crew.gd")
-var crew: Crew                  # the workers: building jobs drive them while they carry stone (set before setup)
+var crew: Crew                  # the workers: they carry the stone and timber from the piles (set before setup)
 var order_talk: OrderTalk         # calling the order out in Korean (set before setup)
 var selected: Array = []        # [wall index, stretch] picked to build
 var psel: Array = []            # gates picked to build (the plan's part dictionaries)
@@ -34,13 +43,13 @@ const Q := 0.25
 const QUARRY := Vector2(2.0, 0.72)   # the quarry road comes in at the west edge (x in metres, z as a fraction of the site)
 
 
-func setup(s: Node3D, p: Node3D) -> void:
-	site = s; plan = p
+func setup(p: Node3D, lines: Dictionary, talk_box: TalkBox, material: Callable, box_fn: Callable) -> void:
+	plan = p; S = lines; box = talk_box; mat = material; blk = box_fn
 	meshes = ConstructionMeshes.new(); meshes.name = "Meshes"; add_child(meshes); meshes.setup(self)
 
 
 func B() -> Dictionary:
-	return site.S.build
+	return S.build
 
 
 func _b(job: Dictionary) -> Dictionary:   # the build state of whatever this job is building
@@ -52,7 +61,7 @@ func state_of(d: Dictionary) -> Dictionary:   # a stretch's or a part's building
 
 
 func drop_picks() -> void:   # (the plan's walls and parts changed places: nothing stays picked)
-	selected = []; psel = []; site._cost_text()
+	selected = []; psel = []; picks_changed.emit()
 
 
 func has_picks() -> bool:
@@ -96,7 +105,7 @@ func toggle_pick(at: Vector2) -> void:   # tap a gate or a stretch: picked / not
 		if built.has(p.id) and built[p.id].state in ["building", "done", "cracked"]: notes.announce("That %s is already %s." % [{"gate": "gate", "tower": "watchtower", "floodgate": "floodgate"}[p.kind], "being built" if built[p.id].state == "building" else "built"]); return
 		if psel.has(p): psel.erase(p)
 		else: psel.append(p)
-		plan.redraw(); site._cost_text(); return
+		plan.redraw(); picks_changed.emit(); return
 	var s: Dictionary = plan._hit_seg(at)
 	if s.is_empty(): notes.announce("Tap a stretch of your planned wall (the blue line with stakes) or a gate. Draw the plan first in 설계."); return
 	var seg: Dictionary = plan.walls[s.wall].segs[s.seg]
@@ -104,7 +113,7 @@ func toggle_pick(at: Vector2) -> void:   # tap a gate or a stretch: picked / not
 	var key := [s.wall, s.seg]
 	if selected.has(key): selected.erase(key)
 	else: selected.append(key)
-	plan.redraw(); site._cost_text()
+	plan.redraw(); picks_changed.emit()
 
 
 func units_of(w: Dictionary, k: int) -> int:
@@ -112,7 +121,7 @@ func units_of(w: Dictionary, k: int) -> int:
 
 
 func seg_cost(w: Dictionary, k: int) -> int:
-	var s: Dictionary = w.segs[k]; var c: Dictionary = site.S.plan.cost
+	var s: Dictionary = w.segs[k]; var c: Dictionary = S.plan.cost
 	return roundi(plan.seg_len(w, k) / Q * float(s.h) * float(s.t) * float(c[s.mat]))
 
 
@@ -203,7 +212,7 @@ func part_cells(p: Dictionary) -> Array:   # the ground under a gate's base or a
 
 func order() -> void:   # the order in Korean: the verb, then the ending
 	if not has_picks(): notes.announce(B().pick_hint, true); return
-	order_talk.ask(site.S.jobs.build, _frame(), _give)
+	order_talk.ask(S.jobs.build, _frame(), _give)
 
 
 func _frame() -> String:   # "성벽을 ___", "망루를 ___", "성벽과 성문을 ___", "성벽, 성문과 망루를 ___": whatever's picked
@@ -262,9 +271,9 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 		elif not order_talk.can_pay(total, lines): pass
 		else:
 			treasury.pay(total); stores.take_timber(timber)
-			lines.append({"who": F, "ko": site.S.yes}); lines.append({"who": F, "ko": B().gate_carts if ok.any(func(o): return o.has("part") and gate_timber(o.part) > 0) else B().carts})
+			lines.append({"who": F, "ko": S.yes}); lines.append({"who": F, "ko": B().gate_carts if ok.any(func(o): return o.has("part") and gate_timber(o.part) > 0) else B().carts})
 			if weak_any: lines.append({"who": F, "ko": B().weak_warn})
-			if across: lines.append({"who": F, "ko": site.S.plan.review.stream}); notes.announce("⚠ That wall crosses the stream with no floodgate planned there: the water will back up and wash it out. Place a floodgate (설계 → 수문) where it crosses.", true)
+			if across: lines.append({"who": F, "ko": S.plan.review.stream}); notes.announce("⚠ That wall crosses the stream with no floodgate planned there: the water will back up and wash it out. Place a floodgate (설계 → 수문) where it crosses.", true)
 			if dam_earth > 0: lines.append({"who": F, "ko": B().flood_dam})
 			if loose: lines.append({"who": F, "ko": B().gate_loose if ok.any(func(o): return o.has("part") and o.part.kind == "gate" and not plan._on_wall(o.part)) else B().tower_loose})
 			for o in ok:
@@ -282,25 +291,23 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 			if loose: notes.announce("⚠ Something that isn't on a wall stands on its own: once it's up, it falls.", true)
 			selected = selected.filter(func(p): return not ok.any(func(o): return o.get("pick", []) == p))
 			psel = psel.filter(func(p): return not ok.any(func(o): return o.has("part") and is_same(o.part, p)))
-	plan.redraw(); site._cost_text()
+	plan.redraw(); picks_changed.emit()
 
 
 func _start(p: Array, weak: float) -> void:   # a stretch under way: its pile spot, its carts
 	var w: Dictionary = plan.walls[p[0]]; var k: int = p[1]
 	var units := units_of(w, k)
-	site.told.built_any = true
 	built[w.segs[k].id] = {"state": "building", "done": 0, "weak": weak, "stone": 0}
 	var job := {"wall": w, "seg": k, "units": units, "reserved": 0, "next": 0, "due": units, "t": 0.0}
 	job.pos = _pile_pos(w, k)
 	job.pile = Node3D.new(); job.pile.position = job.pos; add_child(job.pile)
 	jobs.append(job)
 	_send(job, units, _quarry(), false)
-	site.orders.append({"kind": "build", "total": units, "done": 0, "burn": false, "at_done": 0})
+	ordered.emit("build", units, false)
 	dirty = true
 
 
 func _start_gate(p: Dictionary, weak: float) -> void:   # the stone base first; the pavilion's timber is sent for once it's up
-	site.told.built_any = true
 	var s := gate_stone(p)
 	built[p.id] = {"state": "building", "stage": "stone", "done": 0, "wood": 0, "weak": weak, "stone": 0, "loose": not plan._on_wall(p)}
 	var job := {"part": p, "units": s, "reserved": 0, "next": 0, "due": s, "t": 0.0}
@@ -311,7 +318,7 @@ func _start_gate(p: Dictionary, weak: float) -> void:   # the stone base first; 
 		built[p.id].stage = "dam"; built[p.id].dam = 0; built[p.id].stone = int(B().dam_units); job.units = int(B().dam_units); job.due = 0; _show_pile(job)
 		crew.wake()
 	else: _send(job, s, _quarry(), false)
-	site.orders.append({"kind": p.kind, "total": s + gate_timber(p) + (int(B().dam_units) if p.kind == "floodgate" else 0), "done": 0, "burn": false, "at_done": 0})
+	ordered.emit(p.kind, s + gate_timber(p) + (int(B().dam_units) if p.kind == "floodgate" else 0), false)
 	dirty = true
 
 
@@ -360,17 +367,17 @@ func _gate_pile(p: Dictionary) -> Vector3:   # inside the wall, off to one side 
 
 func _cart(job: Dictionary, n: int, wait: float, from: Vector3, wood := false) -> void:
 	var c := Node3D.new(); c.position = from; c.visible = false; add_child(c)
-	var wd: Material = site._mat("cart_wood", Color(0.45, 0.3, 0.18)); var ox: Material = site._mat("ox", Color(0.42, 0.28, 0.17)); var stone: Material = site._mat("cart_stone", Color(0.72, 0.7, 0.66))
-	site._blk(c, Vector3(1.4, 0.3, 2.4), Vector3(0, 0.9, 0), wd)
+	var wd: Material = mat.call("cart_wood", Color(0.45, 0.3, 0.18)); var ox: Material = mat.call("ox", Color(0.42, 0.28, 0.17)); var stone: Material = mat.call("cart_stone", Color(0.72, 0.7, 0.66))
+	blk.call(c, Vector3(1.4, 0.3, 2.4), Vector3(0, 0.9, 0), wd)
 	for s in [-1, 1]:
 		var wh := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.55; cy.bottom_radius = 0.55; cy.height = 0.12; cy.radial_segments = 10; wh.mesh = cy; wh.material_override = wd
 		wh.rotation.z = PI / 2; wh.position = Vector3(s * 0.8, 0.55, -0.3); c.add_child(wh)
-	site._blk(c, Vector3(0.9, 0.85, 1.8), Vector3(0, 1.2, 3.2), ox); site._blk(c, Vector3(0.45, 0.45, 0.55), Vector3(0, 1.45, 4.3), ox)   # (the ox: no face)
+	blk.call(c, Vector3(0.9, 0.85, 1.8), Vector3(0, 1.2, 3.2), ox); blk.call(c, Vector3(0.45, 0.45, 0.55), Vector3(0, 1.45, 4.3), ox)   # (the ox: no face)
 	if wood:
-		var lg: Material = site._mat("cart_log", Color(0.5, 0.36, 0.22))
-		for q in 5: site._blk(c, Vector3(0.22, 0.22, 2.6), Vector3(-0.5 + (q % 3) * 0.5, 1.2 + (q / 3) * 0.22, -0.2), lg)
+		var lg: Material = mat.call("cart_log", Color(0.5, 0.36, 0.22))
+		for q in 5: blk.call(c, Vector3(0.22, 0.22, 2.6), Vector3(-0.5 + (q % 3) * 0.5, 1.2 + (q / 3) * 0.22, -0.2), lg)
 	else:
-		for q in 4: site._blk(c, Vector3(0.55, 0.4, 0.5), Vector3(-0.3 + (q % 2) * 0.6, 1.25, -0.6 + (q / 2) * 0.8), stone)
+		for q in 4: blk.call(c, Vector3(0.55, 0.4, 0.5), Vector3(-0.3 + (q % 2) * 0.6, 1.25, -0.6 + (q / 2) * 0.8), stone)
 	carts.append({"node": c, "job": job, "n": n, "goal": job.pos + Vector3(0, 0, -3), "back": false, "wait": wait, "home": from, "wood": wood})
 
 
@@ -395,15 +402,15 @@ func _show_pile(job: Dictionary) -> void:   # cut stone (or timber) stacked by t
 	for c in p.get_children(): c.queue_free()
 	var n := mini(int(_b(job).stone), 30)
 	if job.has("part") and built[job.part.id].stage == "dam":   # earth in baskets, ready for the dam
-		var em: Material = site._mat("earth_pile", Color(0.45, 0.34, 0.22))
-		for k in n: site._blk(p, Vector3(0.5, 0.35, 0.5), Vector3((k % 3) * 0.55 - 0.55, 0.17 + (k / 3) * 0.35, 0), em)
+		var em: Material = mat.call("earth_pile", Color(0.45, 0.34, 0.22))
+		for k in n: blk.call(p, Vector3(0.5, 0.35, 0.5), Vector3((k % 3) * 0.55 - 0.55, 0.17 + (k / 3) * 0.35, 0), em)
 		return
 	if job.has("part") and built[job.part.id].stage == "wood":
-		var lg: Material = site._mat("cart_log", Color(0.5, 0.36, 0.22))
-		for k in n: site._blk(p, Vector3(0.2, 0.2, 2.4), Vector3((k % 6) * 0.24 - 0.6, 0.1 + (k / 6) * 0.2, 0), lg)
+		var lg: Material = mat.call("cart_log", Color(0.5, 0.36, 0.22))
+		for k in n: blk.call(p, Vector3(0.2, 0.2, 2.4), Vector3((k % 6) * 0.24 - 0.6, 0.1 + (k / 6) * 0.2, 0), lg)
 		return
-	var stone: Material = site._mat("cart_stone", Color(0.72, 0.7, 0.66))
-	for k in n: site._blk(p, Vector3(0.55, 0.4, 0.5), Vector3((k % 5) * 0.6 - 1.2, 0.2 + (k / 10) * 0.42, ((k / 5) % 2) * 0.6), stone)
+	var stone: Material = mat.call("cart_stone", Color(0.72, 0.7, 0.66))
+	for k in n: blk.call(p, Vector3(0.55, 0.4, 0.5), Vector3((k % 5) * 0.6 - 1.2, 0.2 + (k / 10) * 0.42, ((k / 5) % 2) * 0.6), stone)
 
 
 # ---------------------------------------------------------------- the crew: from the pile to the work
@@ -424,8 +431,12 @@ func assign(w: Dictionary) -> bool:   # the nearest work with material waiting a
 		var d: float = n.position.distance_to(j.pos)
 		if d < bd: bd = d; best = j
 	if best.is_empty(): return false
-	best.reserved += 1; w.bjob = best; w.bunit = best.next; best.next += 1; w.state = "b_fetch"
-	crew.hand_over(w, work)
+	best.reserved += 1; var u: int = best.next; best.next += 1
+	crew.carry(w, best.pos, _unit_pos(best, u), func():   # a load off the pile…
+		_b(best).stone -= 1; best.reserved -= 1; _show_pile(best),
+		func():   # …and into the work
+			if best.has("part"): _placed_gate(best)
+			else: _placed(best))
 	return true
 
 
@@ -444,32 +455,14 @@ func _unit_pos(job: Dictionary, u: int) -> Vector3:
 	return Vector3(p.x, ground.height_at(p.x, p.y), p.y)
 
 
-func work(w: Dictionary, dt: float) -> void:
-	var job: Dictionary = w.bjob; var n: Node3D = w.node
-	match w.state:
-		"b_fetch":
-			if crew.walk(w, job.pos + Vector3(randf_range(-1, 1), 0, 1.4), dt):
-				var b := _b(job); b.stone -= 1; job.reserved -= 1; _show_pile(job)
-				n.get_node("jige").visible = true; w.state = "b_carry"
-		"b_carry":
-			if crew.walk(w, _unit_pos(job, w.bunit), dt): w.state = "b_place"; w.t = 1.2
-		"b_place":
-			w.t -= dt; n.position.y = ground.height_at(n.position.x, n.position.z) + absf(sin(w.t * 9.0)) * 0.1
-			if w.t <= 0:
-				n.get_node("jige").visible = false
-				if job.has("part"): _placed_gate(job)
-				else: _placed(job)
-				crew.release(w)
-
-
 func _foreman(key: String) -> void:
-	if not site.box.visible: site.box.say([{"who": "십장 · the foreman", "ko": B()[key]}], "", site.S.gloss, Callable())
+	if not box.visible: box.say([{"who": "십장 · the foreman", "ko": B()[key]}], "", S.gloss, Callable())
 
 
 func _placed(job: Dictionary) -> void:   # one more section of wall, its bank behind it
 	var b: Dictionary = built[job.wall.segs[job.seg].id]
-	b.done += 1; dirty = true; site.dirty_save = true
-	site._order_done("build")
+	b.done += 1; dirty = true; changed.emit()
+	unit_done.emit("build")
 	if stores.earth() >= int(B().earth_per_unit): stores.take_earth(job.pos, int(B().earth_per_unit))
 	elif not told.has("bank"):
 		told.bank = true; notes.announce("⚠ Not enough earth for the bank behind the wall (내탁): it goes up without it. Dig more to get earth.", true)
@@ -486,8 +479,8 @@ func _placed(job: Dictionary) -> void:   # one more section of wall, its bank be
 
 func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into the base or body, or timber into the pavilion
 	var p: Dictionary = job.part; var b: Dictionary = built[p.id]; var tower: bool = p.kind == "tower"
-	dirty = true; site.dirty_save = true
-	site._order_done(p.kind)
+	dirty = true; changed.emit()
+	unit_done.emit(p.kind)
 	if b.stage == "dam":   # one more basket of earth on the cofferdam
 		b.dam += 1; stores.take_earth(job.pos, int(B().dam_earth))
 		if int(b.dam) < int(job.units): return
@@ -540,7 +533,7 @@ func _settle(b: Dictionary, dt: float, kind: String) -> void:   # kind: "wall", 
 	if b.has("crack_in"):
 		b.crack_in -= dt
 		if b.crack_in <= 0:
-			b.erase("crack_in"); b.state = "cracked"; dirty = true; site.dirty_save = true
+			b.erase("crack_in"); b.state = "cracked"; dirty = true; changed.emit()
 			if b.get("why", "") == "flat":
 				notes.announce("⚠ The %s cracked above its openings: flat tops with no arch can't hold the stone over them. Use arches (아치, 홍예)." % ("watchtower's windows" if kind == "tower" else "floodgate"), true)
 				_foreman(pre + "flat")
@@ -550,16 +543,16 @@ func _settle(b: Dictionary, dt: float, kind: String) -> void:   # kind: "wall", 
 	if b.has("fall_in"):
 		b.fall_in -= dt
 		if b.fall_in <= 0:
-			b.erase("fall_in"); b.state = "fallen"; dirty = true; site.dirty_save = true
+			b.erase("fall_in"); b.state = "fallen"; dirty = true; changed.emit()
 			if b.get("why", "") == "stream":
 				notes.announce("⚠ The stream washed the wall out: it dammed the water with no way through, the water rose behind it and broke it. A wall across the stream needs a floodgate there.", true)
-				site.box.say([{"who": "십장 · the foreman", "ko": B().wash}], "", site.S.gloss, Callable())
+				box.say([{"who": "십장 · the foreman", "ko": B().wash}], "", S.gloss, Callable())
 			elif kind != "wall" and b.get("loose", false):
 				notes.announce("⚠ The %s collapsed: it wasn't joined to a wall, so nothing held it up. The money's gone." % name, true)
-				site.box.say([{"who": "십장 · the foreman", "ko": B()[pre + "fell_loose"]}], "", site.S.gloss, Callable())
+				box.say([{"who": "십장 · the foreman", "ko": B()[pre + "fell_loose"]}], "", S.gloss, Callable())
 			else:
 				notes.announce("⚠ A %s collapsed: most of the ground under it was never packed. The money's gone; pack the trench and build it again." % name, true)
-				site.box.say([{"who": "십장 · the foreman", "ko": B()[pre + "fallen"]}], "", site.S.gloss, Callable())
+				box.say([{"who": "십장 · the foreman", "ko": B()[pre + "fallen"]}], "", S.gloss, Callable())
 			plan.redraw()
 
 

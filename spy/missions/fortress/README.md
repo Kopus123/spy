@@ -16,7 +16,7 @@ per step (below). Until it's done, this is where things are:
 | `map_player.gd` | **Map and player** (done): the camera (walking view and map, zoom, slide), the gestures (pinch, two-finger slide, drag to turn, tap to walk), you and the horse, and the land under a point on the screen. The site's tools get touches first and pass the rest on (`gesture`, `pointer`); it announces `map_toggled`, `zoomed`, `ride_changed` |
 | `ground.gd` | **Ground** (done): the terrain (heights, what each cell is now), the land's mesh and colours, trees, bushes, rocks, the stream. Others ask `kind_of`, `height_at`, `has_plants`; change a cell with `set_cell(i, kind)` and cut with `remove_plant(i)` |
 | `hwaseong.gd` | sets up the systems and reacts to them; still runs the HUD and work bar, what a free worker does next (`_find_work`), the work list's orders and the next-step line, saving |
-| `crew.gd` | **Crew** (done): the eight workers and the foreman, their figures and tools, walking, hauling logs to the yard, going home. Jobs hand work out through it: `send_to_patch`, `send_to_team` (`in_place`, `lift`, `release`), and for building `hand_over(w, drive)`, `walk`, `release`; `wake` when there's new work. The building job still runs its own carrying steps on the worker it's handed (step 9 tidies that) |
+| `crew.gd` | **Crew** (done): the eight workers and the foreman, their figures and tools, walking, hauling logs to the yard, going home. Jobs hand work out through it: `send_to_patch`, `send_to_team` (`in_place`, `lift`, `release`), `carry` (a load from a pile to the work); `wake` when there's new work |
 | `groundworks.gd` | **Groundworks** (done): marking cells on the map (`paint_at`, `mark_trench`), ordering them (`order`), the ordered cells, packing teams with their 달구, earth thrown up beside the trench, mud that floods. It hands the crew work (`take_task`, `finish`, `wants_hands`, `busy`) and announces `ordered`, `cell_done`, `work_ordered`, `marks_changed`, `changed`. Workers go through the Crew |
 | `stores.gd` | **Stores** (done): timber and the yard, the log piles at the cuttings, earth and its mounds. Others ask it to add, take, reserve and find; where things go is decided by whoever asks. Known bug, left for a separate fix: the yard's logs never go down when timber is spent |
 | `treasury.gd` | **Treasury** (done): money and rice. The only thing that changes them: others ask `can_afford(cost)` and `pay(cost)`; `Treasury.fmt(n)` writes an amount (870,000) |
@@ -24,7 +24,8 @@ per step (below). Until it's done, this is where things are:
 | `notes.gd` | **Notes** (done): the notes at the top, the 기록 log, the next-step line and the work list. Everyone calls `notes.announce(text, warn, key)`; the site hands it the next-step text and the work list's rows |
 | `hwaseong_test.gd` | extends hwaseong: the end-to-end test (`python tools/spy.py test hwaseong`) |
 | `site_plan.gd` | planning: walls, parts, settings, costs, the stonemason's review, marking the trench. What's being built or built is locked (its line, its settings, deleting it); undo changes the plan, never the building: walls and parts carry an in-memory `id` so undo keeps the live ones |
-| `site_build.gd` | building: picking, what a building order does once it's understood, ox carts, the crew's building jobs, cracking and collapse, the meshes for walls, gates, towers, floodgates |
+| `construction.gd` | **Construction** (done): picking stretches and parts to build, what a building order does once it's understood, ox carts and the piles at the work, cracking and collapse. It keeps the building records (`state_of(stretch or part)`), by the plan's ids, and saves them (`built`); a save from before 3.21 had them inside the plan, and they're taken over on load. Workers carry for it through the Crew (`carry`); it announces `ordered`, `unit_done`, `picks_changed`, `changed` |
+| `construction_meshes.gd` | what's built, drawn: walls, gates, towers, floodgates, in one mesh; reads Construction and the plan, changes nothing |
 | `../../gui/talk_box.gd` | the dialogue box (only the Fortress uses it) |
 
 Data: `site.json` (lines, glosses, costs, amounts), `court.json`, `hwaseong.json` (terrain, made by
@@ -47,5 +48,5 @@ Each system owns its data; it only asks the layers below it and announces upward
 | owners of state | Ground | heights, cells, trees and brush, the stream |
 | owners of state | Map and player | camera, map view, input, you and the horse |
 
-Order of the steps (done: test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks, Crew): test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks,
+Order of the steps (done: test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks, Crew, Construction): test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks,
 Crew, Construction, Planning, Save; then this map is rewritten to match. Each step keeps old saves loading.
