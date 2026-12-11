@@ -40,6 +40,7 @@ var STEP := 2.0
 var painted := {}                          # cell → "cut" / "dig" / "pack" / "drain": marked on the map, not yet ordered
 var queued := {}                           # cell → {kind, burn, ref, pay, taken}: ordered (ref: its order in the book; pay: its wages), waiting for (or being worked by) the crew
 var book := OrderBook.new()                # the orders under way, for the work list
+var effects: Node3D                        # the site's effects: fire where the crew burns (set before setup)
 var teams: Array = []                      # packing teams: {cells, members, center, state: forming / ram, t, need, ram}
 var floods := {}                           # dug-in-mud cell → seconds until the water's in
 var mud_warned := false
@@ -322,7 +323,11 @@ func _apply(i: int) -> void:   # one cell done
 		ground.set_cell(i, "p"); changed.emit()
 		if queued.is_empty() and not box.visible: _say("done_pack")
 		return
-	if j.kind == "cut":
+	if j.kind == "cut" and j.burn:   # burned where it stands: flames, smoke, black ground
+		var h := ground.burn_plant(i)
+		if effects != null: effects.ignite(Vector3((i % W) * STEP + STEP / 2, ground.height_at((i % W) * STEP + STEP / 2, (i / W) * STEP + STEP / 2), (i / W) * STEP + STEP / 2), maxf(h, 0.6), 4.0 + h)
+		changed.emit()
+	elif j.kind == "cut":
 		if ground.remove_plant(i): changed.emit()
 	else:
 		if ground.kind_of(i) == "m": floods[i] = float(S.flood_time)   # dug in undrained mud: the water's coming in

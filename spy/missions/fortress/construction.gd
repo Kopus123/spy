@@ -40,6 +40,8 @@ var carts: Array = []           # {node, job, n, goal, back, wait, home}
 const ConstructionMeshes = preload("res://missions/fortress/construction_meshes.gd")
 var meshes: ConstructionMeshes  # what's built, drawn (construction_meshes.gd)
 var dirty := true
+var falling := {}               # id → seconds: just fell, its stones still tumbling (Effects); its heap waits for them
+var effects: Node3D             # the site's effects: a collapse's falling stones and dust (set before setup)
 var told := {}
 const Q := 0.25
 const QUARRY := Vector2(2.0, 0.72)   # the quarry road comes in at the west edge (x in metres, z as a fraction of the site)
@@ -606,14 +608,24 @@ func tick(dt: float) -> void:
 	book.tick()
 	for c in carts.duplicate(): _drive(c, dt)
 	for w in plan.walls:   # weak foundations: a crack, then maybe it comes down
-		for s in w.segs:
-			if built.has(s.id): _settle(built[s.id], dt, "wall")
+		for k in w.segs.size():
+			if built.has(w.segs[k].id): _settle(built[w.segs[k].id], dt, "wall", w.segs[k], w, k)
 	for p in plan.parts:
-		if built.has(p.id): _settle(built[p.id], dt, p.kind)
+		if built.has(p.id): _settle(built[p.id], dt, p.kind, p)
+	for id in falling.keys():   # (its stones are still coming down: the heap is drawn once they're down)
+		falling[id] -= dt
+		if falling[id] <= 0: falling.erase(id); dirty = true
 	if dirty: dirty = false; meshes.draw()
 
 
-func _settle(b: Dictionary, dt: float, kind: String) -> void:   # kind: "wall", "gate" or "tower"
+func _bring_down(d: Dictionary, w: Dictionary, k: int) -> void:   # it falls: its stones break loose and tumble (Effects), then the heap is drawn where it stood
+	if effects == null: return
+	var out2: Vector2 = -inner_of(w, k) if not w.is_empty() else -inner_at(Vector2(d.x, d.z), plan.wall_dir_near(Vector2(d.x, d.z)))
+	effects.collapse(meshes.wall_pieces(w, k) if not w.is_empty() else meshes.part_pieces(d), Vector3(out2.x, 0, out2.y))
+	falling[d.id] = 2.2
+
+
+func _settle(b: Dictionary, dt: float, kind: String, d: Dictionary, w := {}, k := -1) -> void:   # kind: "wall", "gate", "tower" or "floodgate"
 	var name: String = {"wall": "stretch", "gate": "gate", "tower": "watchtower", "floodgate": "floodgate"}.get(kind, "stretch"); var pre := "" if kind == "wall" else kind + "_"
 	if b.has("crack_in"):
 		b.crack_in -= dt
@@ -628,6 +640,7 @@ func _settle(b: Dictionary, dt: float, kind: String) -> void:   # kind: "wall", 
 	if b.has("fall_in"):
 		b.fall_in -= dt
 		if b.fall_in <= 0:
+			_bring_down(d, w, k)
 			b.erase("fall_in"); b.state = "fallen"; dirty = true; changed.emit()
 			if b.get("why", "") == "stream":
 				notes.announce("⚠ The stream washed the wall out: it dammed the water with no way through, the water rose behind it and broke it. A wall across the stream needs a floodgate there.", true)

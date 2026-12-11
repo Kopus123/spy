@@ -19,6 +19,7 @@ var pine_at := {}                          # cell index → [patch, instance] in
 var mm := {}                               # "bush", "cone", "trunk" → MultiMesh
 var plant_mis: Array = []                  # [MultiMeshInstance3D, its usual far limit]
 var cut := {}                              # cells whose bush or pine is gone (saved)
+var scorched := {}                         # cells burned clear: black until they're dug (saved)
 var dirty_tex := false
 const CH := 32                              # cells per side of a land piece
 const VC := 32                              # cells per side of a patch of plants
@@ -100,6 +101,24 @@ func remove_plant(i: int) -> bool:   # cut: the bush shrinks away, the pine tips
 	return had
 
 
+func burn_plant(i: int) -> float:   # burned: the bush or pine burns down where it stands (slowly, under the flames), the ground left black. The plant's height (0: nothing there)
+	var size := 1.2 if bush_at.has(i) else (4.5 if pine_at.has(i) else 0.0)
+	var gone := Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0))
+	if size > 0: cut[i] = true
+	var parts: Array = []   # [multimesh, index, its transform]
+	if bush_at.has(i): var b: Array = bush_at[i]; parts.append([mm["bush%s" % b[0]], b[1], b[2]]); bush_at.erase(i)
+	if pine_at.has(i): var p: Array = pine_at[i]; parts.append([mm["cone%s" % p[0]], p[1], p[2]]); parts.append([mm["trunk%s" % p[0]], p[1], p[2]]); pine_at.erase(i)
+	if not parts.is_empty():
+		create_tween().tween_method(func(f: float):
+			for q in parts:
+				var t0: Transform3D = q[2]
+				(q[0] as MultiMesh).set_instance_transform(q[1], gone if f >= 1.0 else Transform3D(t0.basis.scaled(Vector3(1.0 - f * 0.6, 1.0 - f, 1.0 - f * 0.6)), t0.origin)), 0.0, 1.0, 3.5)
+	scorched[i] = true
+	if kind_of(i) == "b": set_cell(i, "f")
+	else: _recolor(i); dirty_tex = true
+	return size
+
+
 func load_cut(cells: Array) -> void:   # a loaded game: the plants that were cut are gone
 	var gone := Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0))
 	for k in cells:
@@ -113,14 +132,18 @@ func show_all_plants(all: bool) -> void:   # on the map every tree shows, howeve
 	for p in plant_mis: p[0].visibility_range_end = 0.0 if all else p[1]
 
 
-func from_save(sv: Dictionary) -> void:   # (what each cell is now was read at setup, before the land was built: here, what was cut)
+func from_save(sv: Dictionary) -> void:   # (what each cell is now was read at setup, before the land was built: here, what was cut and burned)
 	load_cut(sv.get("cut", []))
+	for k in sv.get("scorched", []): scorched[int(k)] = true; _recolor(int(k))
+	dirty_tex = true
 
 
 func to_save() -> Dictionary:   # (the same fields the save has always had)
 	var ch := {}
 	for i in changed: ch[str(i)] = changed[i]
-	return {"changed": ch, "cut": cut.keys()}
+	var out := {"changed": ch, "cut": cut.keys()}
+	if not scorched.is_empty(): out.scorched = scorched.keys()   # (only when there is some: older saves round-trip unchanged)
+	return out
 
 
 # ---------------------------------------------------------------- the land, its plants, the stream
@@ -139,6 +162,7 @@ func _cell_color(i: int) -> Color:
 	if kind_of(i) == "d": return Color(0.2, 0.14, 0.09).lerp(Color(0.26, 0.18, 0.11), n)
 	if kind_of(i) == "p": return Color(0.36, 0.27, 0.18).lerp(Color(0.4, 0.31, 0.2), n * 0.4)   # (packed: smooth, lighter)
 	if kind_of(i) == "x": return Color(0.17, 0.15, 0.12)
+	if scorched.has(i) and not kind_of(i) in ["d", "p", "x"]: return Color(0.12, 0.1, 0.09).lerp(Color(0.2, 0.17, 0.14), n)   # (burned: black ash)
 	if D.ground[i / W][i % W] == "m" and kind_of(i) == "f": return Color(0.46, 0.38, 0.25).lerp(Color(0.42, 0.35, 0.23), n)   # (drained and filled: firm, still a little dark)
 	if D.ground[i / W][i % W] == "b" and kind_of(i) == "f": return Color(0.5, 0.44, 0.28).lerp(Color(0.44, 0.4, 0.26), n)   # (cleared: bare, a little darker)
 	return ground_color(kind_of(i), n)

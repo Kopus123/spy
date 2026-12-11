@@ -404,6 +404,31 @@ func _run_test() -> void:
 	_check(Engine.time_scale == 10.0 and speed_b.text == "10×", "the speed button: 10×")
 	await _finger(speed_b); await _finger(speed_b)
 	_check(Engine.time_scale == 1.0 and speed_b.text == "1×", "then 20×, then back to 1×")
+	# burning: 태워라 clears it with fire (no timber), the ground left black
+	if not view.map_view: view.toggle_map(); await get_tree().process_frame
+	if box.visible: box.skip()
+	var bz := -1; var bzd := INF
+	for i in ground.bush_at:
+		var d := Vector2((i % W) * STEP - camp.x + 70, (i / W) * STEP - camp.z - 30).length()
+		if d < bzd and not t_queued().has(i): bzd = d; bz = i
+	var bp := Vector3((bz % W) * STEP + 1, 0, (bz / W) * STEP + 1); bp.y = ground.height_at(bp.x, bp.z)
+	view.zoom(0.35); view.map_at = Vector2(bp.x, bp.z); view.place_camera(); await get_tree().process_frame
+	t_painted().clear(); await _finger(work.tool_bs.cut); groundworks.paint_at(view.cam.unproject_position(bp), work.tool)
+	if box.visible: box.skip()
+	var burn_cells: Array = t_painted().keys(); var tb_b := t_timber()
+	await _finger(work.order_b); await _finger(box.choice("태우다")); await get_tree().process_frame; await _finger(box.choice("태워라"))
+	while box.visible: await _finger(box.next_b)
+	var burn_shot := false
+	for k in 6000:
+		if t_queued().is_empty(): break
+		_process(1.0 / 30.0)
+		if not burn_shot and effects.fires.size() >= 6:
+			burn_shot = true; view.toggle_map(); view.player.position = bp + Vector3(12, 0, 12); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position
+			view.yaw = 0.8; view.pitch = -0.3; view.dist = 16.0; view.place_camera()
+			for fr in 40: await get_tree().process_frame
+			await _shot("hwaseong_burn"); view.toggle_map()
+	_check(burn_shot and t_timber() == tb_b and burn_cells.all(func(i): return not ground.has_plants(i) and ground.scorched.has(i)), "태워라: they burn it (flames and smoke); it's cleared, the ground's black, and no timber (%d cells)" % burn_cells.size())
+	if box.visible: box.skip()
 	# saving: leave and come back, it's all still there
 	save_game()
 	var copy: Node3D = load("res://missions/fortress/hwaseong.tscn").instantiate(); copy.reloaded = true; get_tree().root.add_child(copy)
@@ -581,11 +606,20 @@ func _run_test() -> void:
 	_check(t_b(wl.segs[0]).state == "done" and int(t_b(wl.segs[0]).done) == construction.units_of(wl, 0), "the crew carries the stone up and the wall rises section by section: built (%d sections)" % int(t_b(wl.segs[0]).done))
 	_check(construction.meshes.wall_mi.mesh != null and construction.meshes.wall_mi.mesh.get_surface_count() > 0, "a real wall stands there now, earth bank behind it")
 	await get_tree().process_frame; await _shot("hwaseong_built")
+	var ef1: Array = plan.seg_ends(wl, 1); var mid1: Vector2 = ((ef1[0] as Vector2) + (ef1[1] as Vector2)) / 2; var out1: Vector2 = -construction.inner_of(wl, 1)   # (looking at the unpacked stretch from outside, to see it go)
+	if view.map_view: view.toggle_map()
+	view.player.position = Vector3(mid1.x + out1.x * 8, 0, mid1.y + out1.y * 8); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position
+	view.yaw = atan2(out1.x, out1.y); view.pitch = -0.25; view.dist = 22.0; view.place_camera()
 	for k in 3000:
 		_process(1.0 / 30.0)
 		if talk_box_open(): box.skip()
 		if t_b(wl.segs[1]).state == "fallen": break
 	_check(t_b(wl.segs[0]).state == "done" and t_b(wl.segs[1]).state == "fallen", "the stretch on unpacked trench cracks, then falls; the packed one stands")
+	var n_stones := effects.stones.size()
+	for fr in 6: await get_tree().process_frame
+	await _shot("hwaseong_collapse")
+	for k in 90: _process(1.0 / 30.0)
+	_check(n_stones > 10 and construction.falling.is_empty(), "it comes down: %d stones break loose and tumble, then the heap lies where it stood" % n_stones)
 	# gates: the King's north gate (big: an urn wall, a two-storey pavilion) on packed ground; a gate off the walls falls once it's up
 	if not view.map_view: view.toggle_map()
 	await get_tree().process_frame
