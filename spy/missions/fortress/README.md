@@ -22,10 +22,11 @@ creates them in order, hands each what it needs, and connects the signals.
 | services | Orders | `order_talk.gd` | calling an order out in Korean (verb, then ending), one flow for every job; the too-polite fine | `ask(job, frame, heard)`, `can_pay`, `wrong_word`; signal `given` |
 | services | Crew | `crew.gd` | the workers and the foreman: figures, walking, hauling logs, going home | `send_to_patch`, `send_to_team` (`in_place`, `lift`, `release`), `carry`, `wake`, `fetch_logs` |
 | services | Order book | `order_book.gd` | one system's orders under way: what, how many, how far; ticked done; saved by its owner (Groundworks and Construction each keep one) | `add`, `progress`, `shrink`, `drop`, `rows(cancel)` |
+| services | Effects | `effects.gd` | what's seen only while it happens: fire and smoke where the crew burns, stones tumbling and dust when something falls (not saved) | `ignite`, `collapse` |
 | services | Notes | `notes.gd` | the notes at the top, the 기록 log, the next-step line, the work list (rows kept and updated in place; a row's ✕, tapped twice, calls its order off) | `announce(text, warn, key)`, `set_next`, `set_rows` |
 | owners of state | Treasury | `treasury.gd` | money and rice | `can_afford`, `pay`; `Treasury.fmt(n)` |
 | owners of state | Stores | `stores.gd` | timber and the yard, log piles, earth and its mounds | add, take, reserve, find |
-| owners of state | Ground | `ground.gd` | heights, what each cell is now, trees and brush, the stream, the land's mesh | `kind_of`, `height_at`, `has_plants`, `set_cell`, `remove_plant` |
+| owners of state | Ground | `ground.gd` | the scale (`Ground.Q`: the land and everything on it at a quarter of real size), heights, what each cell is now, trees and brush (cut or burned), black burned ground, the stream, the land's mesh | `kind_of`, `height_at`, `has_plants`, `set_cell`, `remove_plant`, `burn_plant` |
 | owners of state | Map and player | `map_player.gd` | the camera and the map, gestures, you and the horse | `gesture`, `pointer`, `ground_hit`, `m_per_px`; signals `map_toggled`, `zoomed`, `ride_changed` |
 
 Shared: `../../gui/talk_box.gd` (the dialogue box; only the Fortress uses it so far).
