@@ -145,9 +145,9 @@ func _hud() -> void:
 	title.add_theme_stylebox_override("panel", ts); title.position = Vector2(20, 14); title.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(title)
 	var tl := Label.new(); tl.text = "창덕궁 · the King's council, Hanyang"; tl.add_theme_font_size_override("font_size", 20); tl.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); title.add_child(tl)
 	box = TalkBox.new(); cl.add_child(box); box.line_shown.connect(_look_at_speaker)
-	menu_b = box._button(cl, "MENU", 22, Vector2(116, 52)); menu_b.pressed.connect(func(): _go("res://gui/menu.tscn"))
-	skip_b = box._button(cl, "SKIP", 22, Vector2(116, 52)); skip_b.pressed.connect(_skip)
-	box._chevron(skip_b, "chev2.png", Vector2(22, 16))
+	menu_b = box.button(cl, "MENU", 22, Vector2(116, 52)); menu_b.pressed.connect(func(): _go("res://gui/menu.tscn"))
+	skip_b = box.button(cl, "SKIP", 22, Vector2(116, 52)); skip_b.pressed.connect(_skip)
+	box.chevron(skip_b, "chev2.png", Vector2(22, 16))
 	fade = ColorRect.new(); fade.color = Color(0, 0, 0, 0); fade.set_anchors_preset(Control.PRESET_FULL_RECT); fade.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fade)
 	cam = Camera3D.new(); cam.fov = 50; add_child(cam)
 	get_viewport().size_changed.connect(_layout); _layout()
@@ -228,7 +228,7 @@ func _run_test() -> void:
 	while box.next_b.is_visible_in_tree():
 		heard.append(box.ko_text); whos[box.who_l.text] = true
 		for w in box.ko_text.split(" ", false):
-			if not D.gloss.has(box._key(w)): untapped += 1
+			if not D.gloss.has(box.key_of(w)): untapped += 1
 		if box.who_l.text == "호조판서" and not whos.has("_m"): whos["_m"] = true; await get_tree().create_timer(0.2).timeout; await _shot("court_minister")
 		if box.who_l.text == "장군" and not whos.has("_g"): whos["_g"] = true; await get_tree().create_timer(0.2).timeout; await _shot("court_general")
 		await _finger(box.next_b)

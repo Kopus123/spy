@@ -376,11 +376,11 @@ func _new_id() -> int:
 
 
 func locked(d: Dictionary) -> bool:   # a stretch or a part being built, or built (fallen ones can be redrawn)
-	var b: Dictionary = _rec(d)
+	var b: Dictionary = record_of(d)
 	return not b.is_empty() and b.state != "fallen"
 
 
-func _rec(d: Dictionary) -> Dictionary:   # Construction's record of a stretch or part ({} before Construction is up)
+func record_of(d: Dictionary) -> Dictionary:   # Construction's record of a stretch or part ({} before Construction is up)
 	return construction.state_of(d) if construction != null else {}
 
 
@@ -720,6 +720,10 @@ func from_save(sv: Dictionary) -> void:   # (a save from before 3.21 has no ids,
 				if k.has("id"): p.id = int(k.id)
 				_take_legacy(p.id, k)
 	redraw()
+
+
+func take_legacy_built() -> Dictionary:   # (for Construction, once, after loading an old save)
+	var out := legacy_built; legacy_built = {}; return out
 
 
 func _take_legacy(id: int, d: Dictionary) -> void:   # an old save's building record, for Construction

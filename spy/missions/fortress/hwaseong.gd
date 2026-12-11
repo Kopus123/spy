@@ -255,15 +255,7 @@ func _jobs() -> void:   # the work list's rows, from the jobs under way (Notes s
 	for o in orders: rows.append([("✓ " if int(o.done) >= int(o.total) else "") + "%s  %d / %d" % ["태우기 · burning brush & trees (no timber)" if o.get("burn", false) else JOB_EN[o.kind], o.done, o.total], float(o.done) / maxf(float(o.total), 1.0), false])
 	var waiting := stores.logs_on_piles() + crew.logs_carried()
 	if waiting > 0: rows.append(["목재 운반 · logs waiting to be hauled to the yard: %d" % (waiting * int(S.timber_per_pine)), -1.0, false])
-	var at_piles := 0; var on_carts := 0
-	var wood_at := 0
-	for j in construction.jobs:
-		if j.has("part") and construction.state_of(j.part).stage == "wood": wood_at += int(construction.state_of(j.part).stone)
-		else: at_piles += int(construction._b(j).stone)
-		on_carts += maxi(int(j.due), 0)
-	if not construction.jobs.is_empty(): rows.append(["돌 · stone at the work: %d loads%s%s" % [at_piles, (", timber waiting for pavilions: %d" % wood_at) if wood_at > 0 else "", (", %d more on the ox carts" % on_carts) if on_carts > 0 else ""], -1.0, false])
-	if construction.has_picks(): rows.append(["쌓기 · picked to build, not ordered yet: %s" % construction.picks_en(), -1.0, false])
-	notes.set_rows(rows + groundworks.rows())
+	notes.set_rows(rows + construction.rows() + groundworks.rows())
 
 
 func _next_step() -> String:   # what to do now, so there's never a dead end

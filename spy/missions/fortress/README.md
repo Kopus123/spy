@@ -1,54 +1,56 @@
 # Fortress (화성): system map
 
-Mission 2: build Hwaseong at Suwon. Read this before changing anything here. Keep it current: when a system
-moves or changes what it owns, update this map in the same commit.
+Mission 2: build Hwaseong at Suwon (the user's design). Read this before changing anything here. Keep it current:
+when a system moves or changes what it owns, update this map in the same commit.
 
 ## Scenes
 - `court.tscn` / `court.gd`: the King's council (dialogue only), then off to the site.
-- `hwaseong.tscn`: the site. `hwaseong_test.tscn` is the same scene with the tests added.
+- `hwaseong.tscn` / `hwaseong.gd`: the site. `hwaseong_test.tscn` is the same scene with the tests added (`hwaseong_test.gd`).
 
-## The site today
-The site is one object that every file reaches into; a refactor into separate systems is planned, one system
-per step (below). Until it's done, this is where things are:
+## The site's systems
+Each system owns its state. Others ask it through its functions, or react to its signals; nobody else changes its
+variables. A system asks only the layers below it, and announces upward with signals. The site (`hwaseong.gd`)
+creates them in order, hands each what it needs, and connects the signals.
 
-| File | What's in it |
-|---|---|
-| `map_player.gd` | **Map and player** (done): the camera (walking view and map, zoom, slide), the gestures (pinch, two-finger slide, drag to turn, tap to walk), you and the horse, and the land under a point on the screen. The site's tools get touches first and pass the rest on (`gesture`, `pointer`); it announces `map_toggled`, `zoomed`, `ride_changed` |
-| `ground.gd` | **Ground** (done): the terrain (heights, what each cell is now), the land's mesh and colours, trees, bushes, rocks, the stream. Others ask `kind_of`, `height_at`, `has_plants`; change a cell with `set_cell(i, kind)` and cut with `remove_plant(i)` |
-| `hwaseong.gd` | sets up the systems and connects them; keeps what only the whole site sees: the screen's buttons and labels, which way a touch goes, what a free worker does next (`_find_work`), the work list and the next-step line, and the save file: each system has `to_save()` (its own keys) and `from_save(sv)`, and `_saved()` lists them in load order |
-| `work_bar.gd` | the work bar on the map: the tools, what's marked or picked and what it costs, the order button; painting and picking with a finger |
-| `crew.gd` | **Crew** (done): the eight workers and the foreman, their figures and tools, walking, hauling logs to the yard, going home. Jobs hand work out through it: `send_to_patch`, `send_to_team` (`in_place`, `lift`, `release`), `carry` (a load from a pile to the work); `wake` when there's new work |
-| `groundworks.gd` | **Groundworks** (done): marking cells on the map (`paint_at`, `mark_trench`), ordering them (`order`), the ordered cells, packing teams with their 달구, earth thrown up beside the trench, mud that floods. It hands the crew work (`take_task`, `finish`, `wants_hands`, `busy`) and announces `ordered`, `cell_done`, `work_ordered`, `marks_changed`, `changed`. Workers go through the Crew |
-| `stores.gd` | **Stores** (done): timber and the yard, the log piles at the cuttings, earth and its mounds. Others ask it to add, take, reserve and find; where things go is decided by whoever asks. Known bug, left for a separate fix: the yard's logs never go down when timber is spent |
-| `treasury.gd` | **Treasury** (done): money and rice. The only thing that changes them: others ask `can_afford(cost)` and `pay(cost)`; `Treasury.fmt(n)` writes an amount (870,000) |
-| `order_talk.gd` | **Orders** (done): calling an order out to the foreman, one flow for every job: `ask(job, frame, heard)` runs the verb, then the ending, in the talk box. A too-polite ending is fined there and nothing happens; otherwise `heard(v, lines)` decides what the order does. `can_pay` and `wrong_word` give the foreman's answer and the note for running short of money and for a wrong verb |
-| `notes.gd` | **Notes** (done): the notes at the top, the 기록 log, the next-step line and the work list. Everyone calls `notes.announce(text, warn, key)`; the site hands it the next-step text and the work list's rows |
-| `hwaseong_test.gd` | extends hwaseong: the end-to-end test (`python tools/spy.py test hwaseong`) |
-| `planning.gd` | **Planning** (done): walls, parts and their settings, costs, the stonemason's review, marking the trench. Walls and parts are the plan's own: others read them and ask `seg_ends`, `on_wall`, `wall_dir_near`, `footprint`… but don't change them. Every wall, stretch and part has a saved `id` (Construction's records go by it). What's being built or built is locked; undo changes the plan, never the building. Handed what it needs at setup; announces `changed` |
-| `planning_view.gd` | the plan, drawn: the see-through model, stakes and string, the points, the King's gates' names, the sketch line |
-| `construction.gd` | **Construction** (done): picking stretches and parts to build, what a building order does once it's understood, ox carts and the piles at the work, cracking and collapse. It keeps the building records (`state_of(stretch or part)`), by the plan's ids, and saves them (`built`); a save from before 3.21 had them inside the plan, and they're taken over on load. Workers carry for it through the Crew (`carry`); it announces `ordered`, `unit_done`, `picks_changed`, `changed` |
-| `construction_meshes.gd` | what's built, drawn: walls, gates, towers, floodgates, in one mesh; reads Construction and the plan, changes nothing |
-| `../../gui/talk_box.gd` | the dialogue box (only the Fortress uses it) |
+| Layer | System | File | Owns | Others use |
+|---|---|---|---|---|
+| scene | Site | `hwaseong.gd` | the wiring; the screen's buttons and labels; which way a touch goes; what a free worker does next (`_find_work`); the work list and the next-step line (they read every system); the save file | |
+| scene | Work bar | `work_bar.gd` | the work tools on the map, the cost line, the order button; painting and picking with a finger | `input`, `cost_text`, `put_down` |
+| jobs | Planning | `planning.gd`, drawn by `planning_view.gd` | the walls and parts drawn, their settings and ids, costs, the stonemason's review, marking the trench; locks what's being built; undo | reads `walls`, `parts`; `seg_ends`, `on_wall`, `wall_dir_near`, `footprint`, `locked`, `redraw`; signal `changed` |
+| jobs | Construction | `construction.gd`, drawn by `construction_meshes.gd` | picking what to build, building orders, ox carts and piles, the building records (by plan id), cracking and collapse | `state_of`, `toggle_pick`, `order`, `assign`, `rows`; signals `ordered`, `unit_done`, `picks_changed`, `changed` |
+| jobs | Groundworks | `groundworks.gd` | marked and ordered cells, packing teams and their 달구, earth thrown up by the trench, floods | `paint_at`, `mark_trench`, `order`, `take_task`, `busy`, `rows`; signals `ordered`, `cell_done`, `work_ordered`, `marks_changed`, `changed` |
+| services | Orders | `order_talk.gd` | calling an order out in Korean (verb, then ending), one flow for every job; the too-polite fine | `ask(job, frame, heard)`, `can_pay`, `wrong_word`; signal `given` |
+| services | Crew | `crew.gd` | the workers and the foreman: figures, walking, hauling logs, going home | `send_to_patch`, `send_to_team` (`in_place`, `lift`, `release`), `carry`, `wake`, `fetch_logs` |
+| services | Notes | `notes.gd` | the notes at the top, the 기록 log, the next-step line, the work list | `announce(text, warn, key)`, `set_next`, `set_rows` |
+| owners of state | Treasury | `treasury.gd` | money and rice | `can_afford`, `pay`; `Treasury.fmt(n)` |
+| owners of state | Stores | `stores.gd` | timber and the yard, log piles, earth and its mounds | add, take, reserve, find |
+| owners of state | Ground | `ground.gd` | heights, what each cell is now, trees and brush, the stream, the land's mesh | `kind_of`, `height_at`, `has_plants`, `set_cell`, `remove_plant` |
+| owners of state | Map and player | `map_player.gd` | the camera and the map, gestures, you and the horse | `gesture`, `pointer`, `ground_hit`, `m_per_px`; signals `map_toggled`, `zoomed`, `ride_changed` |
 
-Data: `site.json` (lines, glosses, costs, amounts), `court.json`, `hwaseong.json` (terrain, made by
-`tools/hwaseong_terrain.py` from the repo root).
+Shared: `../../gui/talk_box.gd` (the dialogue box; only the Fortress uses it so far).
 
-## The plan: systems and who owns what
-Each system owns its data; it only asks the layers below it and announces upward (signals).
+## Saving
+One file. Each system has `to_save()` (a dictionary of its own keys) and `from_save(sv)`; the site's `_saved()`
+lists them in load order and refuses to save if two claim the same key. Old saves keep loading:
+`test_saves/save_3_20.json` is a 3.20 save (building records still inside the plan, no ids), and the test checks
+it loads with nothing lost, its records move to Construction, and the converted save round-trips unchanged.
 
-| Layer | System | Owns |
-|---|---|---|
-| scene | Site and Save | the wiring; saving and loading (asks each system for its part) |
-| jobs | Planning | the walls and parts drawn, their settings, the review |
-| jobs | Construction (+ structure meshes) | what's being built, progress, cracking and collapse |
-| jobs | Groundworks | marked and ordered jobs, packing teams, floods |
-| services | Orders | the Korean order flow (verb, then ending), one copy |
-| services | Crew | the workers and their tasks |
-| services | Notes | notes, log, work list, next-step line |
-| owners of state | Treasury | money, rice |
-| owners of state | Stores | timber and the yard, log piles, earth and mounds |
-| owners of state | Ground | heights, cells, trees and brush, the stream |
-| owners of state | Map and player | camera, map view, input, you and the horse |
+## Data
+`site.json`: every line the foreman, the stonemason and you say, the glosses, the costs, and the tuning numbers
+(crew size, speeds, work times, how long unpacked walls take to crack and fall). `court.json`: the council.
+`hwaseong.json`: the terrain, made by `tools/hwaseong_terrain.py` from the repo root.
 
-Order of the steps (done: test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks, Crew, Construction, Planning, Saving): test helpers, Notes, Treasury, Stores, Ground, Map and player, Orders, Groundworks,
-Crew, Construction, Planning, Save; then this map is rewritten to match. Each step keeps old saves loading.
+## Keeping the shape
+`tools/check_structure.py` runs before every test (`python tools/spy.py test ...`). It fails the tests if a
+system uses `site.`, calls another system's private function (`x._name`), or writes another system's variables;
+only the site hands things over at setup, and the tests may look anywhere. It also checks the rules for all
+missions (shared code doesn't name a mission; missions don't name each other).
+
+## Tests
+`python tools/spy.py test hwaseong` plays the whole site end to end (about 80 s): clearing, digging, packing, mud
+and floods, planning, building walls, gates, towers and floodgates, cracking and collapse, the plan's locks and
+undo, saving and the old-save check. The tests read and change state only through the `t_*` helpers at the top of
+`hwaseong_test.gd`. `test court` plays the council.
+
+## Known
+- The yard's logs never go down when timber is spent (left for a separate fix).

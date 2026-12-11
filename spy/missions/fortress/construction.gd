@@ -580,6 +580,18 @@ func dam_back(p: Dictionary) -> float:   # how far upstream of the floodgate the
 
 # ---------------------------------------------------------------- after a load: pick up what was still being built
 
+func rows() -> Array:   # Construction's lines for the work list: stone (and timber) at the work and on the carts; what's picked, not ordered
+	var out: Array = []
+	var at_piles := 0; var on_carts := 0; var wood_at := 0
+	for j in jobs:
+		if j.has("part") and state_of(j.part).stage == "wood": wood_at += int(state_of(j.part).stone)
+		else: at_piles += int(_b(j).stone)
+		on_carts += maxi(int(j.due), 0)
+	if not jobs.is_empty(): out.append(["돌 · stone at the work: %d loads%s%s" % [at_piles, (", timber waiting for pavilions: %d" % wood_at) if wood_at > 0 else "", (", %d more on the ox carts" % on_carts) if on_carts > 0 else ""], -1.0, false])
+	if has_picks(): out.append(["쌓기 · picked to build, not ordered yet: %s" % picks_en(), -1.0, false])
+	return out
+
+
 func to_save() -> Dictionary:
 	var out := {}
 	for id in built: out[str(id)] = built[id]
@@ -590,7 +602,7 @@ func from_save(sv: Dictionary) -> void:   # the building records (a save from be
 	built = {}
 	if sv.has("built"):
 		for k in sv.built: built[int(k)] = sv.built[k]
-	else: built = plan.legacy_built; plan.legacy_built = {}
+	else: built = plan.take_legacy_built()
 	restore()
 
 

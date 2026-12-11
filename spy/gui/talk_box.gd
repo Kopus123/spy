@@ -48,8 +48,8 @@ func _init() -> void:
 	var es := StyleBoxFlat.new(); es.draw_center = false; es.border_color = Color(0.165, 0.1, 0.055); es.set_border_width_all(2); edge.add_theme_stylebox_override("panel", es); paper.add_child(edge)
 	words = HFlowContainer.new(); words.position = Vector2(44, 16)
 	words.add_theme_constant_override("h_separation", 22); words.add_theme_constant_override("v_separation", 14); paper.add_child(words)
-	next_b = _button(paper, "다음", 36, Vector2(190, 84)); next_b.pressed.connect(_next); _chevron(next_b, "chev.png", Vector2(16, 22))
-	reply_b = _button(paper, "", 28, Vector2(900, 76)); reply_b.visible = false; reply_b.pressed.connect(_end)
+	next_b = button(paper, "다음", 36, Vector2(190, 84)); next_b.pressed.connect(_next); chevron(next_b, "chev.png", Vector2(16, 22))
+	reply_b = button(paper, "", 28, Vector2(900, 76)); reply_b.visible = false; reply_b.pressed.connect(_end)
 	var plq := PanelContainer.new(); plq.position = Vector2(36, -26); var pst := StyleBoxTexture.new(); pst.texture = _ui("plaque.jpg")
 	pst.content_margin_left = 18; pst.content_margin_right = 18; pst.content_margin_top = 4; pst.content_margin_bottom = 4; plq.add_theme_stylebox_override("panel", pst); frame.add_child(plq)
 	var prow := HBoxContainer.new(); prow.add_theme_constant_override("separation", 10); plq.add_child(prow)
@@ -67,7 +67,7 @@ func _init() -> void:
 	ask_l = _label(paper, 22, Color(0.31, 0.2, 0.09)); ask_l.position = Vector2(46, 78); ask_l.visible = false
 	choices = HBoxContainer.new(); choices.add_theme_constant_override("separation", 24); choices.position = Vector2(40, 112); paper.add_child(choices)
 	choices.mouse_filter = Control.MOUSE_FILTER_IGNORE   # (the empty row mustn't swallow taps meant for 다음)
-	close_b = _button(paper, "✕", 30, Vector2(84, 76)); close_b.visible = false; close_b.pressed.connect(func(): _clear_choices(); visible = false)
+	close_b = button(paper, "✕", 30, Vector2(84, 76)); close_b.visible = false; close_b.pressed.connect(func(): _clear_choices(); visible = false)
 
 
 func _ready() -> void:
@@ -82,7 +82,7 @@ func _label(parent: Node, size: int, col: Color) -> Label:
 	var l := Label.new(); l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", col); parent.add_child(l); return l
 
 
-func _button(parent: Node, s: String, size: int, sz: Vector2) -> Button:
+func button(parent: Node, s: String, size: int, sz: Vector2) -> Button:
 	var b := Button.new(); b.text = s; b.add_theme_font_size_override("font_size", size); b.size = sz; b.custom_minimum_size = sz
 	var name := "btn_%dx%d.png" % [int(sz.x), int(sz.y)]
 	var st: StyleBox
@@ -98,7 +98,7 @@ func _button(parent: Node, s: String, size: int, sz: Vector2) -> Button:
 	parent.add_child(b); return b
 
 
-func _chevron(b: Button, tex: String, sz: Vector2) -> void:   # a brass chevron right after the label; the pair centred together
+func chevron(b: Button, tex: String, sz: Vector2) -> void:   # a brass chevron right after the label; the pair centred together
 	var c := TextureRect.new(); c.texture = _ui(tex); c.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; c.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	c.size = sz; c.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(c)
 	var fs: int = b.get_theme_font_size("font_size"); var tw: float = F_SONG.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -149,7 +149,7 @@ func choose(who: String, frame_ko: String, ask_en: String, opts: Array, gl: Dict
 	for c in choices.get_children(): choices.remove_child(c); c.queue_free()
 	var w := floorf(minf(376.0, (paper.size.x - 80 - (opts.size() - 1) * 24) / maxf(opts.size(), 1)))
 	for o in opts:
-		var b := _button(choices, String(o[0]), 26, Vector2(w, 96))
+		var b := button(choices, String(o[0]), 26, Vector2(w, 96))
 		var v: Variant = o[1]
 		b.pressed.connect(func():
 			if double_tap(): return   # (a fast tap meant for the button that was here a moment ago)
@@ -169,7 +169,7 @@ func _clear_choices() -> void:   # (out of the row at once; freed after the tap 
 	ask_l.visible = false; close_b.visible = false; choices.size = Vector2.ZERO
 
 
-func _key(w: String) -> String:   # a word as the glossary knows it: no punctuation
+func key_of(w: String) -> String:   # a word as the glossary knows it: no punctuation
 	return RegEx.create_from_string("[.,!?'…\"]").sub(w, "", true)
 
 
@@ -188,7 +188,7 @@ func _words(ko: String) -> void:   # each word in ink with a dashed underline; t
 	ko_text = ko; card.visible = false; tip.visible = false; open_word = null
 	for c in words.get_children(): c.free()
 	for w in ko.split(" ", false):
-		var g: String = gloss.get(_key(w), "")
+		var g: String = gloss.get(key_of(w), "")
 		var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 0); words.add_child(col)
 		var b := Button.new(); b.text = w; b.flat = true; b.add_theme_font_size_override("font_size", 36); b.add_theme_font_override("font", F_SONG)
 		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(st, Color(0.137, 0.09, 0.063))

@@ -76,6 +76,8 @@ def test(args):
     for f in data_files():   # the Korean lives in data files: a broken one stops here, with where
         try: json.loads(f.read_text(encoding="utf-8"), object_pairs_hook=no_twins)
         except ValueError as e: print("%s is broken: %s" % (f.relative_to(SPY), e)); return 1
+    r = run([sys.executable, ROOT / "tools" / "check_structure.py"], quiet=True)   # the code's shape (who may use whom): seconds, and a break stops here
+    if r.returncode != 0: print("\n".join(l for l in r.stdout.splitlines() if l.startswith("FAIL"))); return 1
     G, F, M = "missions/gala/", "missions/fortress/", "minigames/"
     mine = {"car": [G + "cover.gd"], "menu": ["gui/menu.gd", "gui/pause_menu.gd"], "slip": [M + "slip/slip.gd", M + "progress.gd"], "say": [M + "say/say.gd"], "night": [M + "night/night.gd", M + "progress.gd"], "parts": [M + "parts/parts.gd", M + "progress.gd"], "intercept": [M + "intercept/intercept.gd", M + "progress.gd"], "hwaseong": sorted(F + g.name for g in (SPY / F).glob("*.gd")) + ["gui/talk_box.gd"], "court": [F + "court.gd", "gui/talk_box.gd"]}.get(which, [G + "gala.gd", G + "gala_test.gd"])
     for gd in [g for g in mine if (SPY / g).exists()] + ["core/lines.gd"]:   # only the part being tested: a script that doesn't parse never runs its tests (the window would just sit there)

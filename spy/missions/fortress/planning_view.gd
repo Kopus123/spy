@@ -53,7 +53,7 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 			var picked: bool = plan.sel.get("wall", -1) == wi and (plan.scope_all or plan.sel.get("seg", -1) == k)
 			var to_build: bool = plan.construction != null and plan.construction.is_picked(wi, k)
 			var f0 := 0.0   # (the part already built shows as wall, not plan)
-			var sb: Dictionary = plan._rec(s)
+			var sb: Dictionary = plan.record_of(s)
 			if sb.get("state", "") in ["building", "done", "cracked"]: f0 = 1.0 if sb.state != "building" else float(sb.done) / maxf(plan.construction.units_of(w, k), 1)
 			var ns := maxi(1, ceili(a.distance_to(b) / 5.0))
 			for j in ns + 1:   # a stake every 5 m, string between them at knee height

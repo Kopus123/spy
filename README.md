@@ -159,6 +159,7 @@ tools/                     the helper scripts below
 
 - `spy_src/gala/` holds the party's code in parts. `python tools/spy.py join` builds `spy/missions/gala/gala.gd` from them.
 - `python tools/spy.py test NAME` runs a scene's tests, for example `hwaseong`, `court` or `menu`.
+- `python tools/check_structure.py` checks the code's shape: shared code doesn't name a mission, missions don't name each other, and Fortress systems don't reach into the site or into each other. `spy.py test` runs it first.
 - `python tools/spy.py ship VERSION "message"` exports the APK, installs it on the phone, then commits and pushes. Versions go MAJOR.FEATURE.FIX.
 - `python tools/subset_fonts.py` cuts the fonts down to the characters the game uses. The full fonts go in `fonts_full/`, which isn't in git.
 - `python tools/hwaseong_terrain.py` builds `spy/missions/fortress/hwaseong.json` from elevation and map data.
