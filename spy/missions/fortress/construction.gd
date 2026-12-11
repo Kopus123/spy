@@ -110,6 +110,7 @@ func toggle_pick(at: Vector2) -> void:   # tap a gate or a stretch: picked / not
 	var pi: int = plan.hit_part(at)
 	if pi >= 0:
 		var p: Dictionary = plan.parts[pi]
+		if plan.only_a_spot(p): notes.announce("That's where the King wants %s. Run a wall through it first; then the gate can be built." % p.ko); return
 		if built.has(p.id) and built[p.id].state in ["building", "done", "cracked"]: notes.announce("That %s is already %s." % [{"gate": "gate", "tower": "watchtower", "floodgate": "floodgate"}[p.kind], "being built" if built[p.id].state == "building" else "built"]); return
 		if psel.has(p): psel.erase(p)
 		else: psel.append(p)

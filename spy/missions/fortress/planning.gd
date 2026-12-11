@@ -339,13 +339,21 @@ func _select(at: Vector2) -> void:
 	redraw(); _panel()
 
 
-func _save_undo() -> void:
+func _save_undo(same_setting := "") -> void:   # same_setting: pressing + or − again on one setting of one thing is still the one change
+	if same_setting != "" and same_setting == _last_setting: return
+	_last_setting = same_setting
 	history.append(var_to_str({"walls": walls, "parts": parts}))
 	if history.size() > 40: history.pop_front()
 
 
+var _last_setting := ""
+
+
 func _undo() -> void:   # the plan goes back a step; the building doesn't: what's built or under way stays exactly as it is
+	var now := var_to_str({"walls": walls, "parts": parts})
+	while not history.is_empty() and history.back() == now: history.pop_back()   # (a step that changed nothing, like a tap on a point without moving it, isn't one to undo)
 	if history.is_empty(): return
+	_last_setting = ""
 	var d: Dictionary = str_to_var(history.pop_back())
 	var now_w := {}; var now_p := {}
 	for w in walls: now_w[w.id] = w
@@ -482,7 +490,7 @@ func _apply_set(d: Dictionary, key: String, v: Variant) -> void:   # one stretch
 	var all := sel.has("wall") and scope_all
 	if (all and walls[sel.wall].segs.all(locked)) or (not all and locked(d)):
 		notes.announce("That's being built (or built): its settings stay as they are.", true); _panel(); return
-	_save_undo()
+	_save_undo("%s %s %s" % [d.get("id", -1), key, all])
 	if all:
 		for s in walls[sel.wall].segs:
 			if not locked(s): s[key] = v
@@ -595,7 +603,21 @@ func _crosses_stream() -> Array:   # where a wall crosses the stream (game metre
 	return out
 
 
+func only_a_spot(p: Dictionary) -> bool:   # the King's gate with no wall through it yet: just where he wants it, nothing to build or to fall
+	return p.get("king", false) and not on_wall(p)
+
+
 func footprint() -> Dictionary:   # cells under the walls (the trench is a little wider than the wall), each with its stretch's thickness
+	var key := [walls, parts].hash()   # (worked out again only when the plan changed: the next-step line asks twice a second)
+	if key != _fp_key: _fp = _footprint(); _fp_key = key
+	return _fp
+
+
+var _fp := {}
+var _fp_key := 0
+
+
+func _footprint() -> Dictionary:
 	var cells := {}
 	for w in walls:
 		for k in seg_count(w):
@@ -621,8 +643,6 @@ func problem_list() -> Array:   # [english, korean]
 	var R: Dictionary = S.plan.review; var out: Array = []
 	if walls.is_empty(): return [["no walls drawn yet", R.no_walls]]
 	if not _has_loop(): out.append(["the walls don't go all the way round (the King asked for a loop)", R.no_loop])
-	for p in parts:
-		if p.king and not on_wall(p): out.append(["%s (%s) isn't joined to a wall: it would fall" % [p.ko, String(p.en).split(",")[0]], String(R.gate_loose).replace("{name}", p.ko)])
 	if parts.any(func(p): return not p.king and not on_wall(p)): out.append(["a part stands on its own, off the walls: it would fall", R.part_loose])
 	var cross := _crosses_stream()
 	if cross.any(func(h): return not has_floodgate_at(h)): out.append(["no floodgate where the wall crosses the stream", R.stream])   # (its arches have to span the water)

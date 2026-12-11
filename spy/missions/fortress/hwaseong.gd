@@ -73,7 +73,7 @@ func _ready() -> void:
 	_hud()
 	view.map_toggled.connect(_on_map_toggled); view.zoomed.connect(func(): if view.map_view: plan.look.draw_handles())
 	view.ride_changed.connect(func(t: String): ride_b.text = t)
-	view.taps_walk = func() -> bool: return not (view.map_view and plan.on)   # (planning: a tap picks things, it doesn't take you anywhere)
+	view.taps_walk = func() -> bool: return not view.map_view   # (on the map a tap picks things; it never moves you there)
 	if test: print("  load: data %d ms, land %d ms, plants %d ms, all %d ms" % [t1 - t0, t2 - t1, t3 - t2, Time.get_ticks_msec() - t0])
 	treasury.set_amounts(int(S.money), int(S.rice))   # (the King's budget; a save replaces it below)
 	crew.notes = notes; crew.find_work = _find_work
@@ -108,7 +108,7 @@ func _blk(parent: Node3D, size: Vector3, at: Vector3, m: Material) -> MeshInstan
 
 
 func _ball(parent: Node3D, r: float, at: Vector3, m: Material, squash := Vector3.ONE) -> void:
-	var mi := MeshInstance3D.new(); var s := SphereMesh.new(); s.radius = r; s.height = r * 2; mi.mesh = s; mi.material_override = m
+	var mi := MeshInstance3D.new(); var s := SphereMesh.new(); s.radius = r; s.height = r * 2; s.radial_segments = 12; s.rings = 6; mi.mesh = s; mi.material_override = m   # (12 × 6: the default 64 × 32 is 4,000 triangles a head)
 	mi.position = at; mi.scale = squash; parent.add_child(mi)
 
 
@@ -316,7 +316,7 @@ func _exit_tree() -> void:   # off to the menu
 	if view.player != null and not reloaded: save_game()
 
 
-func reset_game() -> void:   # (while developing) start the site over
+func reset_game() -> void:   # (while developing) start the site over, from the King's council
 	if FileAccess.file_exists(save_path): DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 	reloaded = true   # (so leaving doesn't save it straight back)
-	get_tree().reload_current_scene()
+	get_tree().change_scene_to_file("res://missions/fortress/court.tscn")

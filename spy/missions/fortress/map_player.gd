@@ -49,11 +49,11 @@ func setup(land: Ground, environment: Environment, material: Callable, box: Call
 
 func _make_you() -> void:
 	player = Node3D.new(); add_child(player); rider = Node3D.new(); player.add_child(rider)
-	var b := MeshInstance3D.new(); var cap := CapsuleMesh.new(); cap.radius = 0.38; cap.height = 1.5; b.mesh = cap; b.material_override = mat.call("robe", Color(0.2, 0.32, 0.6)); b.position = Vector3(0, 0.75, 0); rider.add_child(b)
+	var b := MeshInstance3D.new(); var cap := CapsuleMesh.new(); cap.radius = 0.38; cap.height = 1.5; cap.radial_segments = 12; cap.rings = 2; b.mesh = cap; b.material_override = mat.call("robe", Color(0.2, 0.32, 0.6)); b.position = Vector3(0, 0.75, 0); rider.add_child(b)
 	ball.call(rider, 0.24, Vector3(0, 1.72, 0), mat.call("skin", Color(0.86, 0.68, 0.52)))
 	var hat: Material = mat.call("hat", Color(0.08, 0.08, 0.09))
 	var brim := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.9, 0.04, 0.9); brim.mesh = bm; brim.material_override = hat; brim.position = Vector3(0, 1.9, 0); rider.add_child(brim)
-	var cr := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.16; cy.bottom_radius = 0.2; cy.height = 0.3; cr.mesh = cy; cr.material_override = hat; cr.position = Vector3(0, 2.06, 0); rider.add_child(cr)
+	var cr := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.16; cy.bottom_radius = 0.2; cy.height = 0.3; cy.radial_segments = 12; cr.mesh = cy; cr.material_override = hat; cr.position = Vector3(0, 2.06, 0); rider.add_child(cr)
 	ball.call(rider, 0.25, Vector3(0, 1.7, 0.2), mat.call("gold", Color(0.85, 0.66, 0.28), 0.4), Vector3(0.96, 1.12, 0.3))
 	ball.call(rider, 0.25, Vector3(0, 1.7, 0.225), mat.call("lacquer", Color(0.05, 0.05, 0.07), 0.25), Vector3(0.88, 1.04, 0.3))
 	var start := Vector3(ground.W * ground.STEP * 0.55, 0, ground.H * ground.STEP * 0.5)   # just east of the stream, mid-site
@@ -188,12 +188,11 @@ func ground_hit(at: Vector2) -> Variant:   # where a point on the screen meets t
 		t += 0.5 if t < 80 else 2.0
 	return null
 
-func _tap(at: Vector2) -> void:   # walk there (from the map: go there and come back down)
-	if not taps_walk.call(): return   # (planning: a tap picks things, it doesn't take you anywhere)
+func _tap(at: Vector2) -> void:   # walk there
+	if not taps_walk.call(): return   # (on the map a tap picks things, it doesn't take you anywhere)
 	var g: Variant = ground_hit(at)
 	if g == null: return
 	target = g; dot.position = target + Vector3(0, 0.05, 0); dot.visible = true
-	if map_view: player.position = target; toggle_map()
 
 func tick(dt: float) -> void:   # you walk to where you tapped (mud, brush and rock slow you down); the horse follows or carries you
 	var to := target - player.position; to.y = 0

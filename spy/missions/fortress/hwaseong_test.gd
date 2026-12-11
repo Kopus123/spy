@@ -435,6 +435,11 @@ func _run_test() -> void:
 	plan._undo(); plan._undo()
 	_check(plan.problems().has(S.plan.review.thin) == false, "되돌리기: undo")
 	w0 = plan.walls[0]
+	var sk := 0; var hs := int(w0.segs[sk].h); var ts := int(w0.segs[sk].t)
+	plan._apply_set(w0.segs[sk], "t", ts - 1); for k in 3: plan._apply_set(w0.segs[sk], "h", hs - 1 - k)
+	plan._undo(); w0 = plan.walls[0]
+	_check(int(w0.segs[sk].h) == hs and int(w0.segs[sk].t) == ts - 1, "pressing − three times on the height is one change: one undo takes it all back, not the thickness before it")
+	plan._undo(); w0 = plan.walls[0]
 	# a watchtower on its own falls; on the wall it's fine; the King's gates can't be deleted
 	await _finger(plan.tool_bs.tower); await _tap_world((G.north + G.south) / 2 + Vector2(25, 0))   # (the middle of the fortress, nowhere near a wall)
 	_check(plan.problems().has(S.plan.review.part_loose), "a watchtower placed away from the walls: it'll fall")
