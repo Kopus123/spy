@@ -8,7 +8,7 @@ const Lines = preload("res://core/lines.gd")
 var S: Dictionary = Lines.data("site")          # site prep: the foreman, orders, costs
 const TalkBox = preload("res://gui/talk_box.gd")
 const SitePlan = preload("res://missions/fortress/site_plan.gd")
-const SiteBuild = preload("res://missions/fortress/site_build.gd")
+const Construction = preload("res://missions/fortress/construction.gd")
 const Notes = preload("res://missions/fortress/notes.gd")
 const Treasury = preload("res://missions/fortress/treasury.gd")
 const Stores = preload("res://missions/fortress/stores.gd")
@@ -17,7 +17,7 @@ const MapPlayer = preload("res://missions/fortress/map_player.gd")
 const OrderTalk = preload("res://missions/fortress/order_talk.gd")
 const Groundworks = preload("res://missions/fortress/groundworks.gd")
 const Crew = preload("res://missions/fortress/crew.gd")
-var build: Node3D                           # building the walls: stretches, stone carts, the crew
+var construction: Construction              # building: picking, ordering, the work, the records of what's built (construction.gd)
 var plan: Node3D                            # planning the fortress: walls, gates, towers, floodgates
 var tool := ""                             # "", "cut", "dig", "erase"
 var tool_bs := {}
@@ -86,7 +86,7 @@ func _ready() -> void:
 	if test: print("  load: data %d ms, land %d ms, plants %d ms, all %d ms" % [t1 - t0, t2 - t1, t3 - t2, Time.get_ticks_msec() - t0])
 	treasury.set_amounts(int(S.money), int(S.rice))   # (the King's budget; a save replaces it below)
 	crew.notes = notes; crew.find_work = _find_work
-	crew.work_waiting = func() -> bool: return groundworks.wants_hands() or (not groundworks.busy() and build.has_work())
+	crew.work_waiting = func() -> bool: return groundworks.wants_hands() or (not groundworks.busy() and construction.has_work())
 	crew.changed.connect(func(): dirty_save = true)
 	_restore(sv)
 	view.place_camera()
@@ -179,10 +179,10 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	groundworks.cell_done.connect(_order_done)
 	groundworks.work_ordered.connect(crew.wake)
 	plan = SitePlan.new(); plan.notes = notes; plan.treasury = treasury; plan.stores = stores; plan.ground = ground; plan.view = view; plan.groundworks = groundworks; add_child(plan); plan.setup(self, cl, bar)
-	build = SiteBuild.new(); build.notes = notes; build.treasury = treasury; build.stores = stores; build.ground = ground; build.crew = crew; add_child(build); build.setup(self, plan)
+	construction = Construction.new(); construction.name = "Construction"; construction.notes = notes; construction.treasury = treasury; construction.stores = stores; construction.ground = ground; construction.crew = crew; add_child(construction); construction.setup(self, plan)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
-	cl.add_child(box); build.order_talk = order_talk   # (the box goes on top of everything)
+	cl.add_child(box); construction.order_talk = order_talk   # (the box goes on top of everything)
 	get_viewport().size_changed.connect(_layout); _layout()
 
 
@@ -214,7 +214,7 @@ func _unhandled_input(e: InputEvent) -> void:   # a touch: the plan's tools firs
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if box.visible: return
 		if view.map_view and tool == "build" and view.touches.size() < 2:   # building: tap stretches of the plan to pick them
-			if e.pressed: build.toggle_pick(e.position)
+			if e.pressed: construction.toggle_pick(e.position)
 			return
 		if view.map_view and tool != "" and view.touches.size() < 2:   # painting: press, drag, let go
 			painting = e.pressed
@@ -229,7 +229,7 @@ func _process(dt: float) -> void:
 	var k := ground.kind_at(view.player.position.x, view.player.position.z)
 	crew.tick(dt)
 	groundworks.tick(dt)
-	build.tick(dt)
+	construction.tick(dt)
 	fps_l.text = "FPS %d" % Engine.get_frames_per_second()
 	notes.tick(dt)
 	jobs_t -= dt
@@ -277,7 +277,7 @@ func _cost_text() -> void:
 	var lines: Array = []
 	for k in n:
 		if n[k] > 0: lines.append("%s %d칸 · %s냥" % [String(Groundworks.NAMES[k]).split(" · ")[0], n[k], Treasury.fmt(groundworks.cost(k))])
-	if build != null and build.has_picks(): lines.append("쌓기 %s\n%s냥" % [build.picks_text(), Treasury.fmt(build.picked_cost())])
+	if construction != null and construction.has_picks(): lines.append("쌓기 %s\n%s냥" % [construction.picks_text(), Treasury.fmt(construction.picked_cost())])
 	cost_l.text = "\n".join(lines) if not lines.is_empty() else "칠한 곳 없음\nnothing marked"
 	cost_l.add_theme_font_size_override("font_size", 17)
 
@@ -286,13 +286,13 @@ func _find_work(w: Dictionary) -> void:   # a worker is free: ground jobs first,
 	if groundworks.busy():
 		if not groundworks.take_task(w, (w.node as Node3D).position): crew.go_home(w)
 		return
-	if crew.fetch_logs(w) or build.assign(w): return
+	if crew.fetch_logs(w) or construction.assign(w): return
 	crew.go_home(w)
 
 
 func _order() -> void:   # what's marked, said to the foreman: the verb, then the ending
 	if box.double_tap(): return   # (a fast second tap on 다음 that landed here as the box closed)
-	if tool == "build" or (not groundworks.has_marks() and build.has_picks()): build.order(); return
+	if tool == "build" or (not groundworks.has_marks() and construction.has_picks()): construction.order(); return
 	groundworks.order(tool)
 
 
@@ -315,12 +315,12 @@ func _jobs() -> void:   # the work list's rows, from the jobs under way (Notes s
 	if waiting > 0: rows.append(["목재 운반 · logs waiting to be hauled to the yard: %d" % (waiting * int(S.timber_per_pine)), -1.0, false])
 	var at_piles := 0; var on_carts := 0
 	var wood_at := 0
-	for j in build.jobs:
-		if j.has("part") and j.part.b.stage == "wood": wood_at += int(j.part.b.stone)
-		else: at_piles += int(build._b(j).stone)
+	for j in construction.jobs:
+		if j.has("part") and construction.state_of(j.part).stage == "wood": wood_at += int(construction.state_of(j.part).stone)
+		else: at_piles += int(construction._b(j).stone)
 		on_carts += maxi(int(j.due), 0)
-	if not build.jobs.is_empty(): rows.append(["돌 · stone at the work: %d loads%s%s" % [at_piles, (", timber waiting for pavilions: %d" % wood_at) if wood_at > 0 else "", (", %d more on the ox carts" % on_carts) if on_carts > 0 else ""], -1.0, false])
-	if build.has_picks(): rows.append(["쌓기 · picked to build, not ordered yet: %s" % build.picks_en(), -1.0, false])
+	if not construction.jobs.is_empty(): rows.append(["돌 · stone at the work: %d loads%s%s" % [at_piles, (", timber waiting for pavilions: %d" % wood_at) if wood_at > 0 else "", (", %d more on the ox carts" % on_carts) if on_carts > 0 else ""], -1.0, false])
+	if construction.has_picks(): rows.append(["쌓기 · picked to build, not ordered yet: %s" % construction.picks_en(), -1.0, false])
 	notes.set_rows(rows + groundworks.rows())
 
 
@@ -336,8 +336,8 @@ func _next_step() -> String:   # what to do now, so there's never a dead end
 	for w in plan.walls:
 		for k in plan.seg_count(w):
 			all += 1
-			if not (w.segs[k].has("b") and w.segs[k].b.state in ["done", "cracked", "building"]): left += 1
-	var gates: Array = plan.parts.filter(func(p): return p.kind in ["gate", "tower", "floodgate"]); var g_left: int = gates.filter(func(p): return not (p.has("b") and p.b.state in ["done", "cracked", "building"])).size()
+			if not construction.state_of(w.segs[k]).get("state", "") in ["done", "cracked", "building"]: left += 1
+	var gates: Array = plan.parts.filter(func(p): return p.kind in ["gate", "tower", "floodgate"]); var g_left: int = gates.filter(func(p): return not construction.state_of(p).get("state", "") in ["done", "cracked", "building"]).size()
 	if left > 0 or g_left > 0: return "쌓기 → 고르고 명령하기 · Build: pick stretches, gates, towers or floodgates on the map, then Order (%d of %d stretches, %d of %d gates, towers and floodgates left)" % [left, all, g_left, gates.size()]
 	return "성이 다 섰습니다 · the walls, gates, towers and floodgates are all up"
 
@@ -358,7 +358,7 @@ func save_game() -> void:
 	if ps.is_empty(): carrying = crew.logs_carried()
 	else: ps[0].logs += crew.logs_carried()
 	var d := {"money": treasury.money(), "rice": treasury.rice(), "timber": int(st.timber) + carrying * int(S.timber_per_pine), "changed": gs.changed, "cut": gs.cut, "queued": ws.queued, "painted": ws.painted,
-		"piles": ps, "plan": plan.to_save(), "floods": ws.floods, "earth": st.earth, "mounds": st.mounds, "told": told.keys().filter(func(k): return k != "burn_pending"), "player": vs.player, "horse": vs.horse, "riding": vs.riding}
+		"piles": ps, "plan": plan.to_save(), "built": construction.to_save(), "floods": ws.floods, "earth": st.earth, "mounds": st.mounds, "told": told.keys().filter(func(k): return k != "burn_pending"), "player": vs.player, "horse": vs.horse, "riding": vs.riding}
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(d))
 
@@ -370,7 +370,7 @@ func _restore(sv: Dictionary) -> void:   # after the land and plants are built: 
 	for k in sv.get("told", []): told[k] = true
 	view.from_save(sv)
 	plan.from_save(sv.get("plan", {}))
-	build.restore()
+	construction.from_save(sv)
 	groundworks.from_save(sv)
 	if groundworks.busy() or not stores.piles.is_empty(): crew.wake()
 

@@ -23,6 +23,7 @@ var crew: Crew                  # the workers: building jobs drive them while th
 var order_talk: OrderTalk         # calling the order out in Korean (set before setup)
 var selected: Array = []        # [wall index, stretch] picked to build
 var psel: Array = []            # gates picked to build (the plan's part dictionaries)
+var built := {}                 # stretch or part id → its building record: {state, done, weak, stone; a part: stage, wood, loose, dam…}
 var jobs: Array = []            # {wall, seg | part, units, stone, due, reserved, next, pos, pile, t}
 var carts: Array = []           # {node, job, n, goal, back, wait, home}
 var wall_mi: MeshInstance3D
@@ -46,7 +47,11 @@ func B() -> Dictionary:
 
 
 func _b(job: Dictionary) -> Dictionary:   # the build state of whatever this job is building
-	return job.part.b if job.has("part") else job.wall.segs[job.seg].b
+	return built[job.part.id] if job.has("part") else built[job.wall.segs[job.seg].id]
+
+
+func state_of(d: Dictionary) -> Dictionary:   # a stretch's or a part's building record ({} if it was never ordered): state building / done / cracked / fallen, how far it's got
+	return built.get(d.get("id", -1), {})
 
 
 func drop_picks() -> void:   # (the plan's walls and parts changed places: nothing stays picked)
@@ -91,14 +96,14 @@ func toggle_pick(at: Vector2) -> void:   # tap a gate or a stretch: picked / not
 	var pi: int = plan._hit_part(at)
 	if pi >= 0:
 		var p: Dictionary = plan.parts[pi]
-		if p.has("b") and p.b.state in ["building", "done", "cracked"]: notes.announce("That %s is already %s." % [{"gate": "gate", "tower": "watchtower", "floodgate": "floodgate"}[p.kind], "being built" if p.b.state == "building" else "built"]); return
+		if built.has(p.id) and built[p.id].state in ["building", "done", "cracked"]: notes.announce("That %s is already %s." % [{"gate": "gate", "tower": "watchtower", "floodgate": "floodgate"}[p.kind], "being built" if built[p.id].state == "building" else "built"]); return
 		if psel.has(p): psel.erase(p)
 		else: psel.append(p)
 		plan.redraw(); site._cost_text(); return
 	var s: Dictionary = plan._hit_seg(at)
 	if s.is_empty(): notes.announce("Tap a stretch of your planned wall (the blue line with stakes) or a gate. Draw the plan first in 설계."); return
 	var seg: Dictionary = plan.walls[s.wall].segs[s.seg]
-	if seg.has("b") and seg.b.state in ["building", "done", "cracked"]: notes.announce("That stretch is already %s." % ("being built" if seg.b.state == "building" else "built")); return
+	if built.has(seg.id) and built[seg.id].state in ["building", "done", "cracked"]: notes.announce("That stretch is already %s." % ("being built" if built[seg.id].state == "building" else "built")); return
 	var key := [s.wall, s.seg]
 	if selected.has(key): selected.erase(key)
 	else: selected.append(key)
@@ -287,7 +292,7 @@ func _start(p: Array, weak: float) -> void:   # a stretch under way: its pile sp
 	var w: Dictionary = plan.walls[p[0]]; var k: int = p[1]
 	var units := units_of(w, k)
 	site.told.built_any = true
-	w.segs[k].b = {"state": "building", "done": 0, "weak": weak, "stone": 0}
+	built[w.segs[k].id] = {"state": "building", "done": 0, "weak": weak, "stone": 0}
 	var job := {"wall": w, "seg": k, "units": units, "reserved": 0, "next": 0, "due": units, "t": 0.0}
 	job.pos = _pile_pos(w, k)
 	job.pile = Node3D.new(); job.pile.position = job.pos; add_child(job.pile)
@@ -300,13 +305,13 @@ func _start(p: Array, weak: float) -> void:   # a stretch under way: its pile sp
 func _start_gate(p: Dictionary, weak: float) -> void:   # the stone base first; the pavilion's timber is sent for once it's up
 	site.told.built_any = true
 	var s := gate_stone(p)
-	p.b = {"state": "building", "stage": "stone", "done": 0, "wood": 0, "weak": weak, "stone": 0, "loose": not plan._on_wall(p)}
+	built[p.id] = {"state": "building", "stage": "stone", "done": 0, "wood": 0, "weak": weak, "stone": 0, "loose": not plan._on_wall(p)}
 	var job := {"part": p, "units": s, "reserved": 0, "next": 0, "due": s, "t": 0.0}
 	job.pos = _gate_pile(p)
 	job.pile = Node3D.new(); job.pile.position = job.pos; add_child(job.pile)
 	jobs.append(job)
 	if p.kind == "floodgate":   # first the cofferdam: earth from the mounds, carried up and heaped across the stream above it
-		p.b.stage = "dam"; p.b.dam = 0; p.b.stone = int(B().dam_units); job.units = int(B().dam_units); job.due = 0; _show_pile(job)
+		built[p.id].stage = "dam"; built[p.id].dam = 0; built[p.id].stone = int(B().dam_units); job.units = int(B().dam_units); job.due = 0; _show_pile(job)
 		crew.wake()
 	else: _send(job, s, _quarry(), false)
 	site.orders.append({"kind": p.kind, "total": s + gate_timber(p) + (int(B().dam_units) if p.kind == "floodgate" else 0), "done": 0, "burn": false, "at_done": 0})
@@ -392,11 +397,11 @@ func _show_pile(job: Dictionary) -> void:   # cut stone (or timber) stacked by t
 	var p: Node3D = job.pile
 	for c in p.get_children(): c.queue_free()
 	var n := mini(int(_b(job).stone), 30)
-	if job.has("part") and job.part.b.stage == "dam":   # earth in baskets, ready for the dam
+	if job.has("part") and built[job.part.id].stage == "dam":   # earth in baskets, ready for the dam
 		var em: Material = site._mat("earth_pile", Color(0.45, 0.34, 0.22))
 		for k in n: site._blk(p, Vector3(0.5, 0.35, 0.5), Vector3((k % 3) * 0.55 - 0.55, 0.17 + (k / 3) * 0.35, 0), em)
 		return
-	if job.has("part") and job.part.b.stage == "wood":
+	if job.has("part") and built[job.part.id].stage == "wood":
 		var lg: Material = site._mat("cart_log", Color(0.5, 0.36, 0.22))
 		for k in n: site._blk(p, Vector3(0.2, 0.2, 2.4), Vector3((k % 6) * 0.24 - 0.6, 0.1 + (k / 6) * 0.2, 0), lg)
 		return
@@ -429,7 +434,7 @@ func assign(w: Dictionary) -> bool:   # the nearest work with material waiting a
 
 func _unit_pos(job: Dictionary, u: int) -> Vector3:
 	var p: Vector2
-	if job.has("part") and job.part.b.stage == "dam":   # heaping earth across the stream, upstream of the floodgate
+	if job.has("part") and built[job.part.id].stage == "dam":   # heaping earth across the stream, upstream of the floodgate
 		var sa: Array = stream_at(Vector2(job.part.x, job.part.z)); var dc: Vector2 = (sa[0] as Vector2) - (sa[1] as Vector2) * dam_back(job.part)
 		p = dc + Vector2(-(sa[1] as Vector2).y, (sa[1] as Vector2).x) * (((u * 5) % 7) / 6.0 - 0.5) * 6.0
 	elif job.has("part"):   # along its inside (a tower is worked from the wall walk behind it)
@@ -465,7 +470,7 @@ func _foreman(key: String) -> void:
 
 
 func _placed(job: Dictionary) -> void:   # one more section of wall, its bank behind it
-	var b: Dictionary = job.wall.segs[job.seg].b
+	var b: Dictionary = built[job.wall.segs[job.seg].id]
 	b.done += 1; dirty = true; site.dirty_save = true
 	site._order_done("build")
 	if stores.earth() >= int(B().earth_per_unit): stores.take_earth(job.pos, int(B().earth_per_unit))
@@ -483,7 +488,7 @@ func _placed(job: Dictionary) -> void:   # one more section of wall, its bank be
 
 
 func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into the base or body, or timber into the pavilion
-	var p: Dictionary = job.part; var b: Dictionary = p.b; var tower: bool = p.kind == "tower"
+	var p: Dictionary = job.part; var b: Dictionary = built[p.id]; var tower: bool = p.kind == "tower"
 	dirty = true; site.dirty_save = true
 	site._order_done(p.kind)
 	if b.stage == "dam":   # one more basket of earth on the cofferdam
@@ -527,9 +532,9 @@ func tick(dt: float) -> void:
 	for c in carts.duplicate(): _drive(c, dt)
 	for w in plan.walls:   # weak foundations: a crack, then maybe it comes down
 		for s in w.segs:
-			if s.has("b"): _settle(s.b, dt, "wall")
+			if built.has(s.id): _settle(built[s.id], dt, "wall")
 	for p in plan.parts:
-		if p.has("b"): _settle(p.b, dt, p.kind)
+		if built.has(p.id): _settle(built[p.id], dt, p.kind)
 	if dirty: dirty = false; _draw()
 
 
@@ -622,11 +627,11 @@ func _draw() -> void:   # every built section and gate
 	for w in plan.walls:
 		for k in plan.seg_count(w):
 			var s: Dictionary = w.segs[k]
-			if not s.has("b") or int(s.b.done) <= 0: continue
-			var units := units_of(w, k); var done := mini(int(s.b.done), units)
+			if not built.has(s.id) or int(built[s.id].done) <= 0: continue
+			var units := units_of(w, k); var done := mini(int(built[s.id].done), units)
 			var e: Array = plan.seg_ends(w, k); var a: Vector2 = e[0]; var bb: Vector2 = e[1]
 			var inner := _inner(w, k); var h := float(s.h) * HQ; var t := float(s.t) * Q * 0.55   # (the stone wall; the rest of the thickness is the bank)
-			var fallen: bool = s.b.state == "fallen"; var cracked: bool = s.b.state == "cracked"
+			var fallen: bool = built[s.id].state == "fallen"; var cracked: bool = built[s.id].state == "cracked"
 			var gaps := _gaps(w, k)
 			for u in done:
 				var p0 := a.lerp(bb, float(u) / units); var p1 := a.lerp(bb, float(u + 1) / units); var m := (p0 + p1) / 2
@@ -662,14 +667,14 @@ func _draw() -> void:   # every built section and gate
 					var cf := face - inner * (t / 2 + 0.02)
 					_lbox(st, Vector3(cf.x, y + 0.6, cf.y), along.normalized() * 0.05, 0.03, h * 0.9, Color(0.1, 0.09, 0.08))
 	for p in plan.parts:
-		if p.kind == "gate" and p.has("b"): _draw_gate(st, p)
-		if p.kind == "tower" and p.has("b"): _draw_tower(st, p)
-		if p.kind == "floodgate" and p.has("b"): _draw_floodgate(st, p)
+		if p.kind == "gate" and built.has(p.id): _draw_gate(st, p)
+		if p.kind == "tower" and built.has(p.id): _draw_tower(st, p)
+		if p.kind == "floodgate" and built.has(p.id): _draw_floodgate(st, p)
 	wall_mi.mesh = st.commit()
 
 
 func _draw_gate(st: SurfaceTool, p: Dictionary) -> void:   # the stone base rising course by course round its arched passage, then the pavilion: posts, beams, roof, doors
-	var b: Dictionary = p.b; var g := gate_dims(p); var c2 := Vector2(p.x, p.z); var dir: Vector2 = plan._wall_dir_near(c2)
+	var b: Dictionary = built[p.id]; var g := gate_dims(p); var c2 := Vector2(p.x, p.z); var dir: Vector2 = plan._wall_dir_near(c2)
 	var L: float = g.L; var D: float = g.D; var bh: float = g.bh; var aw: float = g.aw; var ah: float = g.ah
 	var a3 := Vector3(dir.x, 0, dir.y); var inn := _inner_at(c2, dir); var out3 := Vector3(-inn.x, 0, -inn.y)
 	var stone := Color(0.72, 0.7, 0.65); var gy: float = ground.height_at(p.x, p.z); var y0 := gy - 0.6
@@ -752,7 +757,7 @@ func dam_back(p: Dictionary) -> float:   # how far upstream of the floodgate the
 
 
 func _draw_floodgate(st: SurfaceTool, p: Dictionary) -> void:   # the cofferdam (while building); piers and arches across the water, grates, a parapet; a pavilion
-	var b: Dictionary = p.b; var rr := part_rect(p); var c2: Vector2 = rr[0]; var dir: Vector2 = rr[1]; var L: float = rr[2]; var D: float = rr[3]
+	var b: Dictionary = built[p.id]; var rr := part_rect(p); var c2: Vector2 = rr[0]; var dir: Vector2 = rr[1]; var L: float = rr[2]; var D: float = rr[3]
 	var a3 := Vector3(dir.x, 0, dir.y); var sz := float(p.size); var stone := Color(0.72, 0.7, 0.65); var dark := Color(0.08, 0.07, 0.07)
 	var sa := stream_at(c2); var wy: float = sa[2]
 	var bed: float = minf(ground.height_at(c2.x, c2.y), wy - 0.4); var c := Vector3(c2.x, bed - 0.4, c2.y)
@@ -802,7 +807,7 @@ func _draw_floodgate(st: SurfaceTool, p: Dictionary) -> void:   # the cofferdam 
 
 
 func _draw_tower(st: SurfaceTool, p: Dictionary) -> void:   # the body rising off the wall's face, its windows and gun holes; a parapet; posts and a roof on top
-	var b: Dictionary = p.b; var rr := part_rect(p); var c2: Vector2 = rr[0]; var dir: Vector2 = rr[1]; var L: float = rr[2]; var D: float = rr[3]
+	var b: Dictionary = built[p.id]; var rr := part_rect(p); var c2: Vector2 = rr[0]; var dir: Vector2 = rr[1]; var L: float = rr[2]; var D: float = rr[3]
 	var a3 := Vector3(dir.x, 0, dir.y); var out2 := -_inner_at(Vector2(p.x, p.z), dir); var out3 := Vector3(out2.x, 0, out2.y)
 	var col := Color(0.55, 0.3, 0.22) if p.mat == "brick" else Color(0.72, 0.7, 0.65); var dark := Color(0.08, 0.07, 0.07)
 	var gy: float = minf(ground.height_at(c2.x, c2.y), ground.height_at(p.x, p.z)); var c := Vector3(c2.x, gy - 0.6, c2.y)
@@ -856,20 +861,34 @@ func _draw_tower(st: SurfaceTool, p: Dictionary) -> void:   # the body rising of
 
 # ---------------------------------------------------------------- after a load: pick up what was still being built
 
+func to_save() -> Dictionary:
+	var out := {}
+	for id in built: out[str(id)] = built[id]
+	return out
+
+
+func from_save(sv: Dictionary) -> void:   # the building records (a save from before 3.21 kept them in the plan: the plan hands those over), then the work under way
+	built = {}
+	if sv.has("built"):
+		for k in sv.built: built[int(k)] = sv.built[k]
+	else: built = plan.legacy_built; plan.legacy_built = {}
+	restore()
+
+
 func restore() -> void:
 	for wi in plan.walls.size():
 		var w: Dictionary = plan.walls[wi]
 		for k in plan.seg_count(w):
 			var s: Dictionary = w.segs[k]
-			if not s.has("b") or s.b.state != "building": continue
+			if not built.has(s.id) or built[s.id].state != "building": continue
 			var units := units_of(w, k)
-			var job := {"wall": w, "seg": k, "units": units, "reserved": 0, "next": int(s.b.done), "due": 0, "t": 0.0}
+			var job := {"wall": w, "seg": k, "units": units, "reserved": 0, "next": int(built[s.id].done), "due": 0, "t": 0.0}
 			job.pos = _pile_pos(w, k); job.pile = Node3D.new(); job.pile.position = job.pos; add_child(job.pile); jobs.append(job); _show_pile(job)
-			var still := units - int(s.b.done) - int(s.b.stone)   # (stone that hadn't arrived yet: send the carts again)
+			var still := units - int(built[s.id].done) - int(built[s.id].stone)   # (stone that hadn't arrived yet: send the carts again)
 			if still > 0: job.due = still; _send(job, still, _quarry(), false)
 	for p in plan.parts:
-		if not p.has("b") or p.b.state != "building": continue
-		var b: Dictionary = p.b; var wood: bool = b.stage == "wood"
+		if not built.has(p.id) or built[p.id].state != "building": continue
+		var b: Dictionary = built[p.id]; var wood: bool = b.stage == "wood"
 		if b.stage == "dam":   # (still heaping the cofferdam: the earth's at hand)
 			var jd := {"part": p, "units": int(B().dam_units), "reserved": 0, "next": int(b.dam), "due": 0, "t": 0.0}
 			jd.pos = _gate_pile(p); jd.pile = Node3D.new(); jd.pile.position = jd.pos; add_child(jd.pile); jobs.append(jd); b.stone = int(B().dam_units) - int(b.dam); _show_pile(jd)

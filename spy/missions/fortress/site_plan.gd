@@ -25,7 +25,8 @@ var tool := ""                 # "", wall, gate, tower, floodgate, delete
 var sel := {}                  # {wall, seg} or {part}
 var scope_all := false         # settings change the whole wall, not just the stretch
 var history: Array = []        # undo
-var next_id := 0               # (each wall and part gets an id, in memory only: undo uses it to keep what's being built)
+var next_id := 0               # each wall, stretch and part has an id (saved): Construction keeps its records by it, undo keeps the live ones by it
+var legacy_built := {}         # (an old save had the building records inside the plan: id → record, for Construction to take)
 var sketch := PackedVector2Array()
 var drag := {}                 # {wall, pt}: a point being moved
 var pressing := false
@@ -245,7 +246,7 @@ func _release(at: Vector2) -> void:
 		var wall: Dictionary = walls[drag.wall]
 		wall.pts[drag.pt] = _snap(wall.pts[drag.pt], drag.wall, drag.pt)
 		if not wall.closed and wall.pts.size() >= 3 and (drag.pt == 0 or drag.pt == wall.pts.size() - 1):   # an end dragged onto the other end: the loop closes
-			if wall.pts[0].distance_to(wall.pts[wall.pts.size() - 1]) < 0.5: wall.pts.pop_back(); wall.closed = true; wall.segs.resize(wall.pts.size()); wall.segs[wall.pts.size() - 1] = DEFAULT.duplicate()
+			if wall.pts[0].distance_to(wall.pts[wall.pts.size() - 1]) < 0.5: wall.pts.pop_back(); wall.closed = true; wall.segs.resize(wall.pts.size()); wall.segs[wall.pts.size() - 1] = _copy_seg(DEFAULT)
 		drag = {}; redraw(); _changed(); return
 	if tool == "wall" and not tap and sketch.size() >= 2:
 		_finish_sketch(); return
@@ -285,7 +286,7 @@ func _finish_sketch() -> void:   # the finger's path becomes a wall: simplified 
 			if (w.pts[0] as Vector2).distance_to(w.pts[w.pts.size() - 1]) < 0.01 and w.pts.size() > 3: w.pts.pop_back(); w.closed = true; w.segs.resize(w.pts.size()); w.segs[w.pts.size() - 1] = _copy_seg(w.segs[0])
 			sel = {"wall": walls.find(w), "seg": w.segs.size() - 1 if not w.closed else 0}; redraw(); _changed(); _panel(); return
 	var segs: Array = []
-	for k in (pts.size() if closed else pts.size() - 1): segs.append(DEFAULT.duplicate())
+	for k in (pts.size() if closed else pts.size() - 1): segs.append(_copy_seg(DEFAULT))
 	walls.append({"id": _new_id(), "pts": pts, "closed": closed, "segs": segs})
 	sel = {"wall": walls.size() - 1, "seg": 0}; redraw(); _changed(); _panel()
 
@@ -359,29 +360,20 @@ func _undo() -> void:   # the plan goes back a step; the building doesn't: what'
 		var cw: Dictionary = now_w.get(w.id, {}); now_w.erase(w.id)
 		if not cw.is_empty() and wall_locked(cw):   # its line can't have changed: keep the live wall, take back the settings of its stretches not built
 			for k in cw.segs.size():
-				if k < w.segs.size() and not locked(cw.segs[k]): cw.segs[k] = _with_b(w.segs[k], cw.segs[k])
+				if k < w.segs.size() and not locked(cw.segs[k]): cw.segs[k] = w.segs[k]
 			ws.append(cw)
-		else:
-			for k in w.segs.size(): w.segs[k] = _with_b(w.segs[k], cw.segs[k] if not cw.is_empty() and k < cw.segs.size() else {})
-			ws.append(w)
+		else: ws.append(w)
 	for id in now_w:   # (built after that step was saved)
 		if wall_locked(now_w[id]): ws.append(now_w[id])
 	var ps: Array = []
 	for p in d.parts:
 		var cp: Dictionary = now_p.get(p.id, {}); now_p.erase(p.id)
-		if not cp.is_empty() and locked(cp): ps.append(cp)
-		else: ps.append(_with_b(p, cp))
+		ps.append(cp if not cp.is_empty() and locked(cp) else p)
 	for id in now_p:
 		if locked(now_p[id]): ps.append(now_p[id])
 	walls = ws; parts = ps; sel = {}
-	site.build.drop_picks()   # (picks point at walls and parts by place in the list: start them over)
+	site.construction.drop_picks()   # (picks point at walls and parts by place in the list: start them over)
 	redraw(); _changed(); _panel()
-
-
-func _with_b(d: Dictionary, live: Dictionary) -> Dictionary:   # the plan's copy of d, with the building record from the live one (never from the history)
-	d.erase("b")
-	if live.has("b"): d.b = live.b
-	return d
 
 
 func _new_id() -> int:
@@ -389,7 +381,12 @@ func _new_id() -> int:
 
 
 func locked(d: Dictionary) -> bool:   # a stretch or a part being built, or built (fallen ones can be redrawn)
-	return d.has("b") and d.b.state != "fallen"
+	var b: Dictionary = _rec(d)
+	return not b.is_empty() and b.state != "fallen"
+
+
+func _rec(d: Dictionary) -> Dictionary:   # Construction's record of a stretch or part ({} before Construction is up)
+	return site.construction.state_of(d) if site.construction != null else {}
 
 
 func wall_locked(w: Dictionary) -> bool:   # some of it is being built or built: its line stays
@@ -402,8 +399,8 @@ func _refuse_wall(w: Dictionary) -> bool:   # true (and a note) if this wall's l
 	return true
 
 
-func _copy_seg(s: Dictionary) -> Dictionary:   # a new stretch with the same settings (not the same building record)
-	var c := s.duplicate(); c.erase("b"); return c
+func _copy_seg(s: Dictionary) -> Dictionary:   # a new stretch with the same settings (its own id: not the same building record)
+	var c := s.duplicate(); c.id = _new_id(); return c
 
 
 func _changed() -> void:
@@ -614,10 +611,10 @@ func footprint() -> Dictionary:   # cells under the walls (the trench is a littl
 			for r in range(maxi(r0, 0), mini(r1, ground.H - 1) + 1):
 				for c in range(maxi(c0, 0), mini(c1, ground.W - 1) + 1):
 					if _dist_seg(Vector2(c * ground.STEP + ground.STEP / 2, r * ground.STEP + ground.STEP / 2), a, b) <= half: cells[r * ground.W + c] = true
-	if site.build != null:   # and under the gates on the walls: their bases are wider than the wall
+	if site.construction != null:   # and under the gates on the walls: their bases are wider than the wall
 		for p in parts:
 			if p.kind in ["gate", "tower"] and _on_wall(p):
-				for i in site.build.part_cells(p): cells[i] = true
+				for i in site.construction.part_cells(p): cells[i] = true
 	return cells
 
 
@@ -688,9 +685,10 @@ func redraw() -> void:
 		for k in seg_count(w):
 			var s: Dictionary = w.segs[k]; var e := seg_ends(w, k); var a: Vector2 = e[0]; var b: Vector2 = e[1]
 			var picked: bool = sel.get("wall", -1) == wi and (scope_all or sel.get("seg", -1) == k)
-			var to_build: bool = site.build != null and site.build.selected.has([wi, k])
+			var to_build: bool = site.construction != null and site.construction.selected.has([wi, k])
 			var f0 := 0.0   # (the part already built shows as wall, not plan)
-			if s.has("b") and s.b.state in ["building", "done", "cracked"]: f0 = 1.0 if s.b.state != "building" else float(s.b.done) / maxf(site.build.units_of(w, k), 1)
+			var sb: Dictionary = _rec(s)
+			if sb.get("state", "") in ["building", "done", "cracked"]: f0 = 1.0 if sb.state != "building" else float(sb.done) / maxf(site.construction.units_of(w, k), 1)
 			var ns := maxi(1, ceili(a.distance_to(b) / 5.0))
 			for j in ns + 1:   # a stake every 5 m, string between them at knee height
 				var q := a.lerp(b, float(j) / ns); var qy: float = ground.height_at(q.x, q.y)
@@ -705,7 +703,7 @@ func redraw() -> void:
 				if (j + 0.5) / n < f0: continue
 				var p0 := a.lerp(b, float(j) / n); var p1 := a.lerp(b, float(j + 1) / n); var m := (p0 + p1) / 2
 				var y := minf(ground.height_at(p0.x, p0.y), ground.height_at(p1.x, p1.y)) - 0.2
-				var h := float(s.h) * 0.6; var t := float(s.t) * Q   # (heights at human scale: see site_build.HQ)
+				var h := float(s.h) * 0.6; var t := float(s.t) * Q   # (heights at human scale: see construction.HQ)
 				var col: Color = Color(1, 0.85, 0.3, 0.45) if picked else (Color(1, 0.55, 0.1, 0.5) if to_build else cols[s.mat])
 				var along := Vector3(p1.x - p0.x, 0, p1.y - p0.y)
 				if s.mat == "both" and not picked:
@@ -721,8 +719,8 @@ func redraw() -> void:
 							_box(st, Vector3(mid.x + off.x, y + h, mid.y + off.y), Vector3(dd.x, 0, dd.y) * gap * 0.6, 0.18, 0.35, col.darkened(0.1))
 	for i in parts.size():   # parts: a gate is a block with a passage, a tower a taller block, a floodgate a low block of arches
 		var p: Dictionary = parts[i]; var c := Vector3(p.x, ground.height_at(p.x, p.z) - 0.2, p.z)
-		if p.has("b") and p.b.state != "fallen": continue   # (being built, or built: the real thing stands there)
-		var col := Color(1, 0.85, 0.3, 0.5) if sel.get("part", -1) == i else (Color(1, 0.55, 0.1, 0.5) if site.build != null and site.build.psel.has(p) else (Color(0.5, 0.72, 1.0, 0.3) if _on_wall(p) else Color(0.95, 0.2, 0.15, 0.5)))
+		if locked(p): continue   # (being built, or built: the real thing stands there)
+		var col := Color(1, 0.85, 0.3, 0.5) if sel.get("part", -1) == i else (Color(1, 0.55, 0.1, 0.5) if site.construction != null and site.construction.psel.has(p) else (Color(0.5, 0.72, 1.0, 0.3) if _on_wall(p) else Color(0.95, 0.2, 0.15, 0.5)))
 		var sz := float(p.size)
 		var dir := _wall_dir_near(Vector2(p.x, p.z))
 		match p.kind:
@@ -731,8 +729,8 @@ func redraw() -> void:
 				_box(st, c + Vector3(0, 2.2 * sz, 0), Vector3(dir.x, 0, dir.y) * 4.8 * sz, 3.2 * sz, 1.0 * sz, col.darkened(0.25))   # (the gatehouse roof)
 			"tower":   # jutting out from the wall's outer face, as tall as it's set
 				var tc := c
-				if site.build != null:
-					var rr: Array = site.build.part_rect(p); tc = Vector3(rr[0].x, c.y, rr[0].y)
+				if site.construction != null:
+					var rr: Array = site.construction.part_rect(p); tc = Vector3(rr[0].x, c.y, rr[0].y)
 				_box(st, tc, Vector3(dir.x, 0, dir.y) * 3.0 * sz, 2.8 * sz, float(p.get("h", 8.0)) * 0.6, col)
 			"floodgate":   # its piers across the water, the deck over them
 				var n := int(p.get("arches", 5.0)); var span := flood_span(p); var d3 := Vector3(dir.x, 0, dir.y)
@@ -797,38 +795,49 @@ func _draw_sketch() -> void:   # the line under your finger while you draw
 
 func to_save() -> Dictionary:
 	var ws: Array = []
-	for w in walls: ws.append({"pts": w.pts.map(func(p): return [p.x, p.y]), "closed": w.closed, "segs": w.segs})
+	for w in walls: ws.append({"id": w.id, "pts": w.pts.map(func(p): return [p.x, p.y]), "closed": w.closed, "segs": w.segs})
 	var ps: Array = []
 	for p in parts:
 		if not p.king:
-			ps.append({"kind": p.kind, "x": p.x, "z": p.z, "size": p.size, "mat": p.mat, "b": p.get("b", {})})
+			ps.append({"id": p.id, "kind": p.kind, "x": p.x, "z": p.z, "size": p.size, "mat": p.mat})
 			if p.kind == "tower":
 				for k in TOWER: ps.back()[k] = p.get(k, TOWER[k])
 			if p.kind == "floodgate":
 				for k in FLOOD: ps.back()[k] = p.get(k, FLOOD[k])
 	var kg: Array = []
 	for p in parts:
-		if p.king: kg.append({"key": p.key, "size": p.size, "mat": p.mat, "b": p.get("b", {})})
+		if p.king: kg.append({"id": p.id, "key": p.key, "size": p.size, "mat": p.mat})
 	return {"walls": ws, "parts": ps, "king": kg}
 
 
-func from_save(d: Dictionary) -> void:
+func from_save(d: Dictionary) -> void:   # (a save from before 3.21 has no ids, and its building records inside the walls and parts: they're given ids and handed to Construction through legacy_built)
 	if d.is_empty(): return
+	for w in d.get("walls", []): next_id = maxi(next_id, int(w.get("id", 0)))   # (new ids start past the saved ones)
+	for w in d.get("walls", []):
+		for s in w.segs: next_id = maxi(next_id, int(s.get("id", 0)))
+	for p in d.get("parts", []) + d.get("king", []): next_id = maxi(next_id, int(p.get("id", 0)))
 	walls = []
 	for w in d.get("walls", []):
 		var segs: Array = []
-		for s in w.segs: var x: Dictionary = DEFAULT.duplicate(); x.merge(s, true); segs.append(x)
-		walls.append({"id": _new_id(), "pts": w.pts.map(func(p): return Vector2(p[0], p[1])), "closed": w.closed, "segs": segs})
+		for s in w.segs:
+			var x: Dictionary = DEFAULT.duplicate(); x.merge(s, true); x.erase("b")
+			x.id = int(s.id) if s.has("id") else _new_id(); _take_legacy(x.id, s); segs.append(x)
+		walls.append({"id": int(w.id) if w.has("id") else _new_id(), "pts": w.pts.map(func(p): return Vector2(p[0], p[1])), "closed": w.closed, "segs": segs})
 	for p in d.get("parts", []):
-		parts.append({"id": _new_id(), "kind": p.kind, "x": float(p.x), "z": float(p.z), "size": float(p.size), "mat": p.mat, "king": false})
+		parts.append({"id": int(p.id) if p.has("id") else _new_id(), "kind": p.kind, "x": float(p.x), "z": float(p.z), "size": float(p.size), "mat": p.mat, "king": false})
 		if p.kind == "tower":
 			for k in TOWER: parts.back()[k] = p.get(k, TOWER[k])
 		if p.kind == "floodgate":
 			for k in FLOOD: parts.back()[k] = p.get(k, FLOOD[k])
-		if not p.get("b", {}).is_empty(): parts.back().b = p.b
+		_take_legacy(parts.back().id, p)
 	for k in d.get("king", []):
 		for p in parts:
 			if p.king and p.key == k.key:
 				p.size = float(k.size); p.mat = k.mat
-				if not k.get("b", {}).is_empty(): p.b = k.b
+				if k.has("id"): p.id = int(k.id)
+				_take_legacy(p.id, k)
 	redraw()
+
+
+func _take_legacy(id: int, d: Dictionary) -> void:   # an old save's building record, for Construction
+	if not d.get("b", {}).is_empty(): legacy_built[id] = d.b

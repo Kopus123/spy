@@ -21,6 +21,8 @@ func t_told() -> Dictionary: return told   # what the foreman has already said
 func t_changed() -> Dictionary: return ground.changed   # cell → its ground now
 func t_set_cell(i: int, k: String) -> void: ground.set_cell(i, k)   # ("" = back to the land as it was)
 func t_workers() -> Array: return crew.workers
+func t_b(d: Dictionary) -> Dictionary: return construction.state_of(d)   # a stretch's or part's building record
+func t_built(d: Dictionary) -> bool: return not construction.state_of(d).is_empty()   # (ordered: it has a record)
 func t_floods() -> Dictionary: return groundworks.floods
 func t_teams() -> Array: return groundworks.teams   # packing teams
 func t_orders() -> Array: return orders   # the work list's rows
@@ -466,10 +468,10 @@ func _run_test() -> void:
 	await get_tree().process_frame
 	if box.visible: box.skip()
 	var wl: Dictionary = plan.walls[0]
-	for i in build._seg_cells(wl, 0): t_set_cell(i, "p")
-	for i in build._seg_cells(wl, 1): if not t_changed().get(i, "") in ["p"]: t_set_cell(i, "d")
+	for i in construction._seg_cells(wl, 0): t_set_cell(i, "p")
+	for i in construction._seg_cells(wl, 1): if not t_changed().get(i, "") in ["p"]: t_set_cell(i, "d")
 	t_painted().clear(); t_queued().clear()
-	for i in build._seg_cells(wl, 2): if t_changed().get(i, "") in ["d", "p"]: t_set_cell(i, "")
+	for i in construction._seg_cells(wl, 2): if t_changed().get(i, "") in ["d", "p"]: t_set_cell(i, "")
 	t_set_money(2000000); var tb0 := t_timber()
 	await _finger(tool_bs.build)
 	for k in 3:
@@ -479,7 +481,7 @@ func _run_test() -> void:
 			for part_q in plan.parts: dmin = minf(dmin, q.distance_to(Vector2(part_q.x, part_q.z)))
 			if dmin > best_d: best_d = dmin; best_q = q
 		await _tap_world(best_q)
-	_check(build.selected.size() == 3 and cost_l.text.contains("쌓기 3구간"), "쌓기: tap three stretches of the plan to pick them (%s)" % cost_l.text.split("
+	_check(construction.selected.size() == 3 and cost_l.text.contains("쌓기 3구간"), "쌓기: tap three stretches of the plan to pick them (%s)" % cost_l.text.split("
 ")[-1])
 	await _shot("hwaseong_build_pick")
 	var mb := t_money()
@@ -488,12 +490,12 @@ func _run_test() -> void:
 	await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
 	var heard_b := ""
 	while box.visible: heard_b += box.ko_text; await _finger(box.next_b)
-	_check(build.jobs.size() == 2 and wl.segs[0].b.state == "building" and wl.segs[1].b.state == "building" and not wl.segs[2].has("b"), "two stretches start; the undug one can't (the trench isn't there)")
-	_check(heard_b.contains("기초부터") and heard_b.contains("금이 갑니다") and t_money() == mb - build.seg_cost(wl, 0) - build.seg_cost(wl, 1) and t_timber() == tb0 - build.timber_need(wl, 0) - build.timber_need(wl, 1),
+	_check(construction.jobs.size() == 2 and t_b(wl.segs[0]).state == "building" and t_b(wl.segs[1]).state == "building" and not t_built(wl.segs[2]), "two stretches start; the undug one can't (the trench isn't there)")
+	_check(heard_b.contains("기초부터") and heard_b.contains("금이 갑니다") and t_money() == mb - construction.seg_cost(wl, 0) - construction.seg_cost(wl, 1) and t_timber() == tb0 - construction.timber_need(wl, 0) - construction.timber_need(wl, 1),
 		"the foreman: dig the foundation first there; the unpacked one will crack. Paid for two (and %d timber for the brick stretch)" % (tb0 - t_timber()))
-	_check(build.carts.size() >= 2, "ox carts set off from the quarry with stone (%d)" % build.carts.size())
+	_check(construction.carts.size() >= 2, "ox carts set off from the quarry with stone (%d)" % construction.carts.size())
 	# what's being built is locked in the plan: its line, its settings; undo leaves it alone
-	var ptool: String = plan.tool; var pts0: Array = wl.pts.duplicate(); var picks0: Array = build.selected.duplicate(); var nseg0: int = wl.segs.size()
+	var ptool: String = plan.tool; var pts0: Array = wl.pts.duplicate(); var picks0: Array = construction.selected.duplicate(); var nseg0: int = wl.segs.size()
 	var em: Vector2 = ((plan.seg_ends(wl, 0)[0] as Vector2) + (plan.seg_ends(wl, 0)[1] as Vector2)) / 2
 	plan.tool = "wall"; plan._press(plan._scr(wl.pts[0])); plan._release(plan._scr(wl.pts[0]) + Vector2(80, 0))
 	_check(plan.drag.is_empty() and wl.pts == pts0 and t_note_shown("That wall is being built"), "a wall being built: its points can't be dragged")
@@ -507,29 +509,29 @@ func _run_test() -> void:
 	_check(int(wl.segs[0].h) == lh and t_note_shown("That's being built (or built): its settings stay"), "a stretch being built: its height can't change (the stone wall would change with it)")
 	plan.scope_all = true; plan._apply_set(wl.segs[0], "t", lt2 + 2); plan.scope_all = false
 	_check(int(wl.segs[0].t) != lt2 + 2 and int(wl.segs[1].t) != lt2 + 2 and int(wl.segs[2].t) == lt2 + 2, "the whole wall at once: only the stretch not built changes")
-	var lb0: Dictionary = wl.segs[0].b; var walls0: Array = plan.walls.duplicate()
+	var lb0: Dictionary = t_b(wl.segs[0]); var walls0: Array = plan.walls.duplicate()
 	plan._undo()
-	_check(plan.walls.any(func(x): return is_same(x, wl)) and is_same(wl.segs[0].b, lb0) and int(wl.segs[2].t) == lt2 and build.jobs.all(func(j): return plan.walls.any(func(x): return is_same(x, j.wall))), "undo: the setting goes back; the wall being built is the same one the crew is building")
+	_check(plan.walls.any(func(x): return is_same(x, wl)) and is_same(t_b(wl.segs[0]), lb0) and int(wl.segs[2].t) == lt2 and construction.jobs.all(func(j): return plan.walls.any(func(x): return is_same(x, j.wall))), "undo: the setting goes back; the wall being built is the same one the crew is building")
 	plan.history.append(var_to_str({"walls": [], "parts": plan.parts}))   # (a step saved before this wall was drawn)
 	plan._undo()
 	_check(plan.walls.size() == 1 and is_same(plan.walls[0], wl) and wl.pts == pts0, "undo back past drawing it: the wall being built stays (it was dropped before)")
-	plan.walls = walls0; plan.sel = {}; build.selected = picks0; plan.redraw(); _cost_text()
+	plan.walls = walls0; plan.sel = {}; construction.selected = picks0; plan.redraw(); _cost_text()
 	view.toggle_map(); var mid0: Array = plan.seg_ends(wl, 0); var mp0: Vector2 = ((mid0[0] as Vector2) + (mid0[1] as Vector2)) / 2
 	view.player.position = Vector3(mp0.x + 12, 0, mp0.y + 12); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position; view.yaw = 0.7; view.pitch = -0.3; view.dist = 22.0; view.place_camera()
 	var shot_mid := false
 	for k in 40000:
 		_process(1.0 / 30.0)
 		if talk_box_open(): box.skip()
-		if not shot_mid and int(wl.segs[0].b.done) > build.units_of(wl, 0) / 2: shot_mid = true; await get_tree().process_frame; await _shot("hwaseong_build_rising")
-		if wl.segs[0].b.state != "building" and wl.segs[1].b.state != "building": break
-	_check(wl.segs[0].b.state == "done" and int(wl.segs[0].b.done) == build.units_of(wl, 0), "the crew carries the stone up and the wall rises section by section: built (%d sections)" % int(wl.segs[0].b.done))
-	_check(build.wall_mi.mesh != null and build.wall_mi.mesh.get_surface_count() > 0, "a real wall stands there now, earth bank behind it")
+		if not shot_mid and int(t_b(wl.segs[0]).done) > construction.units_of(wl, 0) / 2: shot_mid = true; await get_tree().process_frame; await _shot("hwaseong_build_rising")
+		if t_b(wl.segs[0]).state != "building" and t_b(wl.segs[1]).state != "building": break
+	_check(t_b(wl.segs[0]).state == "done" and int(t_b(wl.segs[0]).done) == construction.units_of(wl, 0), "the crew carries the stone up and the wall rises section by section: built (%d sections)" % int(t_b(wl.segs[0]).done))
+	_check(construction.wall_mi.mesh != null and construction.wall_mi.mesh.get_surface_count() > 0, "a real wall stands there now, earth bank behind it")
 	await get_tree().process_frame; await _shot("hwaseong_built")
 	for k in 3000:
 		_process(1.0 / 30.0)
 		if talk_box_open(): box.skip()
-		if wl.segs[1].b.state == "fallen": break
-	_check(wl.segs[0].b.state == "done" and wl.segs[1].b.state == "fallen", "the stretch on unpacked trench cracks, then falls; the packed one stands")
+		if t_b(wl.segs[1]).state == "fallen": break
+	_check(t_b(wl.segs[0]).state == "done" and t_b(wl.segs[1]).state == "fallen", "the stretch on unpacked trench cracks, then falls; the packed one stands")
 	# gates: the King's north gate (big: an urn wall, a two-storey pavilion) on packed ground; a gate off the walls falls once it's up
 	if not view.map_view: view.toggle_map()
 	await get_tree().process_frame
@@ -538,11 +540,11 @@ func _run_test() -> void:
 	plan.parts.append({"id": plan._new_id(), "kind": "gate", "x": G.north.x + 30.0, "z": G.north.y + 70.0, "size": 1.0, "mat": "stone", "king": false})
 	var gl: Dictionary = plan.parts.back(); plan.redraw()
 	for q in [gn, gl]:
-		for i in build.part_cells(q): t_set_cell(i, "p")
+		for i in construction.part_cells(q): t_set_cell(i, "p")
 	t_set_timber(200); t_set_money(2000000)
 	if tool != "build": await _finger(tool_bs.build)
 	await _tap_world(G.north); await _tap_world(Vector2(gl.x, gl.z))
-	_check(build.psel.size() == 2 and cost_l.text.contains("문 2"), "쌓기: tap two gates to pick them (%s)" % cost_l.text.split("
+	_check(construction.psel.size() == 2 and cost_l.text.contains("문 2"), "쌓기: tap two gates to pick them (%s)" % cost_l.text.split("
 ")[-1])
 	var mg := t_money(); var tg := t_timber()
 	await _finger(order_b)
@@ -550,7 +552,7 @@ func _run_test() -> void:
 	await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
 	var heard_g := ""
 	while box.visible: heard_g += box.ko_text; await _finger(box.next_b)
-	_check(gn.has("b") and gl.has("b") and build.jobs.filter(func(j): return j.has("part")).size() == 2 and t_money() == mg - build.part_cost(gn) - build.part_cost(gl) and t_timber() == tg - build.gate_timber(gn) - build.gate_timber(gl),
+	_check(t_built(gn) and t_built(gl) and construction.jobs.filter(func(j): return j.has("part")).size() == 2 and t_money() == mg - construction.part_cost(gn) - construction.part_cost(gl) and t_timber() == tg - construction.gate_timber(gn) - construction.gate_timber(gl),
 		"both gates start; paid %s냥 and %d timber" % [Treasury.fmt(mg - t_money()), tg - t_timber()])
 	_check(heard_g.contains("목재를") and heard_g.contains("혼자 서면 무너집니다"), "the foreman: stone and timber are coming; the gate off the walls will fall")
 	view.toggle_map()
@@ -559,24 +561,24 @@ func _run_test() -> void:
 	for k in 60000:
 		_process(1.0 / 30.0)
 		if talk_box_open(): box.skip()
-		if gn.b.get("stage", "") == "wood": saw_wood = true
+		if t_b(gn).get("stage", "") == "wood": saw_wood = true
 		if not shot_arch and saw_wood: shot_arch = true; await get_tree().process_frame; await _shot("hwaseong_gate_base")
-		if gn.b.state != "building" and gl.b.state != "building": break
-	_check(saw_wood and gn.b.state == "done" and int(gn.b.done) == build.gate_stone(gn) and int(gn.b.wood) == build.gate_timber(gn), "the stone base and arch go up, then timber comes from the yard for the pavilion: the north gate is built (%d stone, %d timber)" % [int(gn.b.done), int(gn.b.wood)])
+		if t_b(gn).state != "building" and t_b(gl).state != "building": break
+	_check(saw_wood and t_b(gn).state == "done" and int(t_b(gn).done) == construction.gate_stone(gn) and int(t_b(gn).wood) == construction.gate_timber(gn), "the stone base and arch go up, then timber comes from the yard for the pavilion: the north gate is built (%d stone, %d timber)" % [int(t_b(gn).done), int(t_b(gn).wood)])
 	view.player.position = Vector3(gn.x, ground.height_at(gn.x, gn.z), gn.z); view.target = view.player.position; view.dist = 30.0; view.pitch = -0.32
 	for yy in [0.3, 0.3 + PI]:   # (from inside, then from outside: the urn wall)
 		view.yaw = yy; view.place_camera(); await get_tree().process_frame; await _shot("hwaseong_gate_built" if yy < 1 else "hwaseong_gate_outside")
 	for k in 1200:
 		_process(1.0 / 30.0)
 		if talk_box_open(): box.skip()
-		if gl.b.state == "fallen": break
-	_check(gl.b.state == "fallen" and gn.b.state == "done", "the gate standing on its own falls; the King's gate on the wall stands")
+		if t_b(gl).state == "fallen": break
+	_check(t_b(gl).state == "fallen" and t_b(gn).state == "done", "the gate standing on its own falls; the King's gate on the wall stands")
 	view.toggle_map()
 	# watchtowers: their settings; one with arched windows and a pavilion; a brick one with flat-topped windows and no pavilion (it cracks over them)
 	if not view.map_view: view.toggle_map()
 	await get_tree().process_frame
 	if box.visible: box.skip()
-	build.selected.clear(); build.psel.clear()
+	construction.selected.clear(); construction.psel.clear()
 	var ew: Array = plan.seg_ends(plan.walls[0], 0)
 	var tq1: Vector2 = (ew[0] as Vector2).lerp(ew[1], 0.35); var tq2: Vector2 = (ew[0] as Vector2).lerp(ew[1], 0.7)
 	plan.parts.append({"id": plan._new_id(), "kind": "tower", "x": tq1.x, "z": tq1.y, "size": 1.0, "mat": "stone", "king": false}); var t1: Dictionary = plan.parts.back(); t1.merge(plan.TOWER.duplicate())
@@ -595,25 +597,25 @@ func _run_test() -> void:
 	_check(not plan.problems().has(S.plan.review.tower_low) and plan.problems().has(S.plan.review.flat_windows), "flat-topped windows: he warns they'll crack")
 	_check(plan.part_cost(t1) > plan.part_cost(t2), "the taller tower with a pavilion costs more (%s냥 vs %s냥)" % [Treasury.fmt(plan.part_cost(t1)), Treasury.fmt(plan.part_cost(t2))])
 	for q in [t1, t2]:
-		for i in build.part_cells(q): t_set_cell(i, "p")
+		for i in construction.part_cells(q): t_set_cell(i, "p")
 	t_set_timber(200); t_set_money(2000000); plan.redraw()
 	if tool != "build": await _finger(tool_bs.build)
 	await _tap_world(tq1); await _tap_world(tq2)
-	_check(build.psel.size() == 2 and cost_l.text.contains("망루 2"), "쌓기: tap two watchtowers to pick them (%s)" % cost_l.text.replace("\n", " "))
+	_check(construction.psel.size() == 2 and cost_l.text.contains("망루 2"), "쌓기: tap two watchtowers to pick them (%s)" % cost_l.text.replace("\n", " "))
 	var tt := t_timber()
 	await _finger(order_b)
 	_check(box.ko_text.begins_with("망루를") and box.choice("쌓다") != null, "명령하기: 망루를 ___")
-	var tm := t_money(); var tw: int = build.picked_cost() / 10
+	var tm := t_money(); var tw: int = construction.picked_cost() / 10
 	await _finger(box.choice("허물다")); await get_tree().process_frame; await _finger(box.choice("허물어라"))
 	var heard_t := ""
 	while box.visible: heard_t += box.ko_text; await _finger(box.next_b)
-	_check(heard_t.contains("허물 것이") and t_money() == tm - tw and not t1.has("b") and build.psel.size() == 2 and t_note_shown("Wrong word: 허물다"), "허물어라 (tear down), the wrong verb: wages wasted (%s냥), nothing goes up, still picked" % Treasury.fmt(tw))
+	_check(heard_t.contains("허물 것이") and t_money() == tm - tw and not t_built(t1) and construction.psel.size() == 2 and t_note_shown("Wrong word: 허물다"), "허물어라 (tear down), the wrong verb: wages wasted (%s냥), nothing goes up, still picked" % Treasury.fmt(tw))
 	await _finger(order_b)
 	await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
 	while box.visible: await _finger(box.next_b)
-	_check(t1.has("b") and t2.has("b") and t_timber() == tt - build.part_timber(t1) - build.part_timber(t2), "both start; timber paid: the pavilion's, and the kilns for the brick one (%d)" % (tt - t_timber()))
+	_check(t_built(t1) and t_built(t2) and t_timber() == tt - construction.part_timber(t1) - construction.part_timber(t2), "both start; timber paid: the pavilion's, and the kilns for the brick one (%d)" % (tt - t_timber()))
 	view.toggle_map()
-	var rt: Array = build.part_rect(t1); var tc: Vector2 = rt[0]; var tout: Vector2 = tc - tq1
+	var rt: Array = construction.part_rect(t1); var tc: Vector2 = rt[0]; var tout: Vector2 = tc - tq1
 	var mid_t: Vector2 = (tq1 + tq2) / 2 + tout.normalized() * 2.0
 	view.player.position = Vector3(mid_t.x, 0, mid_t.y); view.player.position.y = ground.height_at(mid_t.x, mid_t.y); view.target = view.player.position
 	view.yaw = atan2(tout.x, tout.y) + 0.5; view.pitch = -0.32; view.dist = 30.0; view.place_camera()   # (from outside the wall, looking along it at both towers)
@@ -621,15 +623,15 @@ func _run_test() -> void:
 	for k in 60000:
 		_process(1.0 / 30.0)
 		if talk_box_open(): box.skip()
-		if t2.b.get("stage", "") == "wood": t2_wood = true
-		if not saw_t and t1.b.get("stage", "") == "wood": saw_t = true; await get_tree().process_frame; await _shot("hwaseong_tower_body")
-		if t1.b.state != "building" and t2.b.state != "building": break
-	_check(saw_t and t1.b.state == "done" and int(t1.b.wood) == build.gate_timber(t1), "the body rises, then the pavilion goes up on top: built")
-	_check(not t2_wood and t2.b.state in ["done", "cracked"], "no pavilion: the brick tower is done when its body is")
+		if t_b(t2).get("stage", "") == "wood": t2_wood = true
+		if not saw_t and t_b(t1).get("stage", "") == "wood": saw_t = true; await get_tree().process_frame; await _shot("hwaseong_tower_body")
+		if t_b(t1).state != "building" and t_b(t2).state != "building": break
+	_check(saw_t and t_b(t1).state == "done" and int(t_b(t1).wood) == construction.gate_timber(t1), "the body rises, then the pavilion goes up on top: built")
+	_check(not t2_wood and t_b(t2).state in ["done", "cracked"], "no pavilion: the brick tower is done when its body is")
 	var hud_c: CanvasItem = order_b.get_parent().get_parent() as CanvasItem
 	var to2 := tout.normalized(); var al2: Vector2 = ((ew[1] as Vector2) - (ew[0] as Vector2)).normalized()
 	for vv in [[t1, 1.0], [t2, -1.0]]:   # (each tower up close from outside, a little to one side; the HUD hidden for the picture)
-		var rq: Array = build.part_rect(vv[0]); var cq: Vector2 = rq[0]
+		var rq: Array = construction.part_rect(vv[0]); var cq: Vector2 = rq[0]
 		view.player.position = Vector3(cq.x, ground.height_at(cq.x, cq.y), cq.y); view.target = view.player.position
 		var cam_dir: Vector2 = (to2 + al2 * 0.6 * float(vv[1])).normalized(); view.yaw = atan2(cam_dir.x, cam_dir.y); view.pitch = -0.22; view.dist = 12.0; view.place_camera()
 		if hud_c: hud_c.visible = false
@@ -638,15 +640,15 @@ func _run_test() -> void:
 	for k in 1500:
 		_process(1.0 / 30.0)
 		if talk_box_open(): box.skip()
-		if t2.b.state == "cracked": break
-	_check(t2.b.state == "cracked" and t2.b.get("why", "") == "flat" and t1.b.state == "done", "the flat-topped windows crack over the top; the arched ones hold")
+		if t_b(t2).state == "cracked": break
+	_check(t_b(t2).state == "cracked" and t_b(t2).get("why", "") == "flat" and t_b(t1).state == "done", "the flat-topped windows crack over the top; the arched ones hold")
 	await get_tree().process_frame; await _shot("hwaseong_tower_cracked")
 	view.toggle_map()
 	# floodgates: the two at the crossings; one arched with grates and a pavilion, one flat-topped with neither (the stonemason warns; it cracks)
 	if not view.map_view: view.toggle_map()
 	await get_tree().process_frame
 	if box.visible: box.skip()
-	build.selected.clear(); build.psel.clear()
+	construction.selected.clear(); construction.psel.clear()
 	var fgs: Array = plan.parts.filter(func(p): return p.kind == "floodgate")
 	var f1: Dictionary = fgs[0]; var f2: Dictionary = fgs[1]
 	f2.top = "flat"; f2.grates = "no"; f2.roof = "no"
@@ -661,34 +663,34 @@ func _run_test() -> void:
 	t_set_money(2000000); t_set_timber(200)
 	if tool != "build": await _finger(tool_bs.build)
 	await _tap_world(Vector2(f1.x, f1.z)); await _tap_world(Vector2(f2.x, f2.z))
-	_check(build.psel.size() == 2 and cost_l.text.contains("수문 2"), "쌓기: tap both floodgates (%s)" % cost_l.text.replace("\n", " "))
+	_check(construction.psel.size() == 2 and cost_l.text.contains("수문 2"), "쌓기: tap both floodgates (%s)" % cost_l.text.replace("\n", " "))
 	stores.take_earth(Vector3(f1.x, 0, f1.z), t_earth())   # (no earth for the cofferdams yet)
 	var fm0 := t_money()
 	await _finger(order_b); await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
 	var heard_ne := ""
 	while box.visible: heard_ne += box.ko_text; await _finger(box.next_b)
-	_check(heard_ne.contains(S.build.no_earth_dam) and t_money() == fm0 and not f1.has("b") and build.psel.size() == 2 and t_note_shown("Not enough earth to dam"), "no earth for the cofferdams: the foreman says so, nothing is paid or started")
+	_check(heard_ne.contains(S.build.no_earth_dam) and t_money() == fm0 and not t_built(f1) and construction.psel.size() == 2 and t_note_shown("Not enough earth to dam"), "no earth for the cofferdams: the foreman says so, nothing is paid or started")
 	t_add_earth(Vector3(f1.x + 12.0, 0, f1.z + 12.0), 80); var fe0 := t_earth()
 	await _finger(order_b)
 	_check(box.ko_text.begins_with("수문을"), "명령하기: 수문을 ___")
 	await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
 	var heard_f := ""
 	while box.visible: heard_f += box.ko_text; await _finger(box.next_b)
-	_check(f1.has("b") and f1.b.stage == "dam" and heard_f.contains("물막이를"), "they start with a cofferdam: 먼저 물막이를 쌓아 물길을 돌리겠습니다")
+	_check(t_built(f1) and t_b(f1).stage == "dam" and heard_f.contains("물막이를"), "they start with a cofferdam: 먼저 물막이를 쌓아 물길을 돌리겠습니다")
 	view.toggle_map()
-	var fs1: Array = build.stream_at(Vector2(f1.x, f1.z)); var fdn: Vector2 = fs1[1]
+	var fs1: Array = construction.stream_at(Vector2(f1.x, f1.z)); var fdn: Vector2 = fs1[1]
 	view.player.position = Vector3(f1.x, 0, f1.z) + Vector3(fdn.x, 0, fdn.y) * 10.0; view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position
 	view.yaw = atan2(fdn.x, fdn.y); view.pitch = -0.3; view.dist = 16.0; view.place_camera()
 	var shot_dam := false; var f2_wood := false
 	for k in 80000:
 		_process(1.0 / 30.0)
 		if talk_box_open(): box.skip()
-		if f2.b.get("stage", "") == "wood": f2_wood = true
-		if not shot_dam and f1.b.get("stage", "") == "stone" and int(f1.b.done) > build.gate_stone(f1) / 2: shot_dam = true; await get_tree().process_frame; await _shot("hwaseong_flood_building")
-		if f1.b.state != "building" and f2.b.state != "building": break
+		if t_b(f2).get("stage", "") == "wood": f2_wood = true
+		if not shot_dam and t_b(f1).get("stage", "") == "stone" and int(t_b(f1).done) > construction.gate_stone(f1) / 2: shot_dam = true; await get_tree().process_frame; await _shot("hwaseong_flood_building")
+		if t_b(f1).state != "building" and t_b(f2).state != "building": break
 	_check(t_earth() <= fe0 - 2 * int(S.build.dam_units) * int(S.build.dam_earth), "the dams take earth from the mounds (%d used)" % (fe0 - t_earth()))
-	_check(f1.b.state == "done" and f1.b.get("dam_gone", false) and int(f1.b.wood) == build.gate_timber(f1), "dam, then piers and arches, then the pavilion; the dam comes down: built")
-	_check(not f2_wood and f2.b.state in ["done", "cracked"], "no pavilion: the second is done when its stone is")
+	_check(t_b(f1).state == "done" and t_b(f1).get("dam_gone", false) and int(t_b(f1).wood) == construction.gate_timber(f1), "dam, then piers and arches, then the pavilion; the dam comes down: built")
+	_check(not f2_wood and t_b(f2).state in ["done", "cracked"], "no pavilion: the second is done when its stone is")
 	var hud_f: CanvasItem = order_b.get_parent().get_parent() as CanvasItem
 	view.player.position = Vector3(f1.x, 0, f1.z) + Vector3(fdn.x, 0, fdn.y) * 4.0; view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position
 	view.yaw = atan2(fdn.x, fdn.y) + 0.4; view.pitch = -0.18; view.dist = 14.0; view.place_camera()
@@ -696,28 +698,28 @@ func _run_test() -> void:
 	for k in 1500:
 		_process(1.0 / 30.0)
 		if talk_box_open(): box.skip()
-		if f2.b.state == "cracked": break
-	_check(f2.b.state == "cracked" and f2.b.get("why", "") == "flat", "the flat-topped floodgate cracks over its passages")
+		if t_b(f2).state == "cracked": break
+	_check(t_b(f2).state == "cracked" and t_b(f2).get("why", "") == "flat", "the flat-topped floodgate cracks over its passages")
 	# a wall across the stream with no floodgate: the water backs up and washes it out
 	view.toggle_map()
 	await get_tree().process_frame
 	if box.visible: box.skip()
 	var wsl: Array = ground.D.stream[0]; var wsi := 110
 	var wsp := Vector2(wsl[wsi][0], wsl[wsi][1]); var wsd := (Vector2(wsl[wsi + 1][0], wsl[wsi + 1][1]) - wsp).normalized(); var wsx := Vector2(-wsd.y, wsd.x)
-	plan.walls.append({"id": plan._new_id(), "pts": [wsp - wsx * 9.0, wsp + wsx * 9.0], "closed": false, "segs": [plan.DEFAULT.duplicate()]})
+	plan.walls.append({"id": plan._new_id(), "pts": [wsp - wsx * 9.0, wsp + wsx * 9.0], "closed": false, "segs": [plan._copy_seg(plan.DEFAULT)]})
 	var wx: Dictionary = plan.walls.back(); var wxi: int = plan.walls.size() - 1
-	for i in build._seg_cells(wx, 0): t_set_cell(i, "p")
-	plan.redraw(); build.selected.clear(); build.psel.clear(); build.selected.append([wxi, 0])
+	for i in construction._seg_cells(wx, 0): t_set_cell(i, "p")
+	plan.redraw(); construction.selected.clear(); construction.psel.clear(); construction.selected.append([wxi, 0])
 	await _finger(order_b); await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
 	var heard_w := ""
 	while box.visible: heard_w += box.ko_text; await _finger(box.next_b)
-	_check(heard_w.contains("수문이 없습니다") and wx.segs[0].has("b"), "a wall across the stream with no floodgate: the foreman warns, it goes up anyway")
+	_check(heard_w.contains("수문이 없습니다") and t_built(wx.segs[0]), "a wall across the stream with no floodgate: the foreman warns, it goes up anyway")
 	view.toggle_map()
 	for k in 40000:
 		_process(1.0 / 30.0)
 		if talk_box_open(): box.skip()
-		if wx.segs[0].has("b") and wx.segs[0].b.state == "fallen": break
-	_check(wx.segs[0].b.state == "fallen" and wx.segs[0].b.get("why", "") == "stream", "the water backs up behind it and washes it out")
+		if t_built(wx.segs[0]) and t_b(wx.segs[0]).state == "fallen": break
+	_check(t_b(wx.segs[0]).state == "fallen" and t_b(wx.segs[0]).get("why", "") == "stream", "the water backs up behind it and washes it out")
 	plan.walls.remove_at(wxi); plan.redraw()
 	view.toggle_map()
 	view.toggle_map()
@@ -725,9 +727,9 @@ func _run_test() -> void:
 	save_game()
 	var copy2: Node3D = load("res://missions/fortress/hwaseong.tscn").instantiate(); copy2.reloaded = true; get_tree().root.add_child(copy2)
 	await get_tree().process_frame
-	_check(copy2.plan.walls[0].segs[0].has("b") and copy2.plan.walls[0].segs[0].b.state == "done", "the built wall is saved too")
-	_check(copy2.plan.parts.any(func(p): return p.king and p.key == "north" and p.has("b") and p.b.state == "done"), "and the built gate")
-	_check(copy2.plan.parts.any(func(p): return p.kind == "tower" and p.get("win_top", "") == "flat" and p.get("roof", "") == "no" and p.has("b") and p.b.state == "cracked"), "and the towers, with their settings")
+	_check(t_built(copy2.plan.walls[0].segs[0]) and t_b(copy2.plan.walls[0].segs[0]).state == "done", "the built wall is saved too")
+	_check(copy2.plan.parts.any(func(p): return p.king and p.key == "north" and t_built(p) and t_b(p).state == "done"), "and the built gate")
+	_check(copy2.plan.parts.any(func(p): return p.kind == "tower" and p.get("win_top", "") == "flat" and p.get("roof", "") == "no" and t_built(p) and t_b(p).state == "cracked"), "and the towers, with their settings")
 	_check(copy2.plan.walls.size() == plan.walls.size() and copy2.plan.walls[0].pts.size() == plan.walls[0].pts.size() and copy2.plan.parts.size() == plan.parts.size() and copy2.plan.walls[0].closed, "the plan is saved: walls, their settings, the parts")
 	copy2.queue_free(); await get_tree().process_frame
 	view.toggle_map()
@@ -740,19 +742,46 @@ func _run_test() -> void:
 ## A save from 3.20 (test_saves/save_3_20.json: everything built, plus work under way) is loaded into a fresh
 ## site and saved straight back: it must come out the same. Every refactor step has to pass this, so the
 ## progress on the phone survives.
-func _old_save_check() -> void:
+func _old_save_check() -> void:   # a 3.20 save (building records inside the plan, no ids) loads, converts, and the converted save round-trips
 	var fixture := "res://missions/fortress/test_saves/save_3_20.json"
-	var into := "user://hwaseong_test_save.json"   # (where a test copy of the site loads from)
-	var f := FileAccess.open(into, FileAccess.WRITE); f.store_string(FileAccess.get_file_as_string(fixture)); f.close()
+	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(fixture))
+	var a: Dictionary = await _load_and_save(FileAccess.get_file_as_string(fixture))
+	var diff: Array = []
+	_json_diff(_plain(old), _plain(a), "", diff)
+	_check(diff.is_empty(), "a 3.20 save (built walls, gates, towers, floodgates; jobs, logs, a flood and a wall under way) loads and saves back with nothing lost%s" % ("" if diff.is_empty() else ": " + ", ".join(diff.slice(0, 8))))
+	var moved := 0; var lost: Array = []   # every building record that was inside the plan is now Construction's, under that piece's id
+	for wi in old.plan.walls.size():
+		for k in old.plan.walls[wi].segs.size():
+			var ob: Dictionary = old.plan.walls[wi].segs[k].get("b", {})
+			if not ob.is_empty(): moved += 1; _json_diff(ob, a.built.get(str(int(a.plan.walls[wi].segs[k].id)), {}), "wall %d stretch %d" % [wi, k], lost)
+	for key in ["parts", "king"]:
+		for i in old.plan[key].size():
+			var ob: Dictionary = old.plan[key][i].get("b", {})
+			if not ob.is_empty(): moved += 1; _json_diff(ob, a.built.get(str(int(a.plan[key][i].id)), {}), "%s %d" % [key, i], lost)
+	_check(moved >= 6 and lost.is_empty() and a.built.size() == moved, "its %d building records move out of the plan into Construction's, by id%s" % [moved, "" if lost.is_empty() else ": " + ", ".join(lost.slice(0, 6))])
+	var b2: Dictionary = await _load_and_save(JSON.stringify(a))
+	var diff2: Array = []
+	_json_diff(a, b2, "", diff2)
+	_check(diff2.is_empty(), "the converted save loads and saves back unchanged%s" % ("" if diff2.is_empty() else ": " + ", ".join(diff2.slice(0, 8))))
+
+
+func _load_and_save(text: String) -> Dictionary:   # a fresh copy of the site loads this save and saves it again
+	var f := FileAccess.open("user://hwaseong_test_save.json", FileAccess.WRITE); f.store_string(text); f.close()   # (where a test copy of the site loads from)
 	var site3: Node3D = load("res://missions/fortress/hwaseong.tscn").instantiate(); site3.reloaded = true; get_tree().root.add_child(site3)
 	await get_tree().process_frame
 	site3.save_path = "user://hwaseong_roundtrip.json"; site3.save_game()
-	var before: Variant = JSON.parse_string(FileAccess.get_file_as_string(fixture))
-	var after: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://hwaseong_roundtrip.json"))
-	var diff: Array = []
-	_json_diff(before, after, "", diff)
-	_check(diff.is_empty(), "a 3.20 save (built walls, gates, towers, floodgates; jobs, logs, a flood and a wall under way) loads and saves back unchanged%s" % ("" if diff.is_empty() else ": " + ", ".join(diff.slice(0, 8))))
 	site3.queue_free(); await get_tree().process_frame
+	return JSON.parse_string(FileAccess.get_file_as_string("user://hwaseong_roundtrip.json"))
+
+
+func _plain(sv: Dictionary) -> Dictionary:   # a save without the building records and ids (what's the same before and after 3.21)
+	var d: Dictionary = sv.duplicate(true); d.erase("built")
+	for w in d.plan.walls:
+		w.erase("id")
+		for s in w.segs: s.erase("id"); s.erase("b")
+	for key in ["parts", "king"]:
+		for p in d.plan[key]: p.erase("id"); p.erase("b")
+	return d
 
 
 func _json_diff(a: Variant, b: Variant, path: String, out: Array) -> void:   # where two saves differ (numbers within 0.5: a frame passes between load and save)
