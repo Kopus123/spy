@@ -7,8 +7,6 @@ extends Node3D
 
 signal changed                             # something to save
 signal marks_changed                       # what's marked (or ordered) changed: the cost line
-signal ordered(kind: String, cells: int, burn: bool)   # a job was ordered: for the work list
-signal cell_done(kind: String)             # one cell finished: for the work list
 signal work_ordered                        # new work: idle hands should come and look
 
 const JOBS := ["cut", "dig", "pack", "drain"]
@@ -23,6 +21,7 @@ const OrderTalk = preload("res://missions/fortress/order_talk.gd")
 const MapPlayer = preload("res://missions/fortress/map_player.gd")
 const TalkBox = preload("res://gui/talk_box.gd")
 const Crew = preload("res://missions/fortress/crew.gd")
+const OrderBook = preload("res://missions/fortress/order_book.gd")
 var ground: Ground
 var stores: Stores
 var treasury: Treasury
@@ -39,7 +38,8 @@ var H := 0
 var STEP := 2.0
 
 var painted := {}                          # cell → "cut" / "dig" / "pack" / "drain": marked on the map, not yet ordered
-var queued := {}                           # cell → {kind, burn, taken}: ordered, waiting for (or being worked by) the crew
+var queued := {}                           # cell → {kind, burn, ref, pay, taken}: ordered (ref: its order in the book; pay: its wages), waiting for (or being worked by) the crew
+var book := OrderBook.new()                # the orders under way, for the work list
 var teams: Array = []                      # packing teams: {cells, members, center, state: forming / ram, t, need, ram}
 var floods := {}                           # dug-in-mud cell → seconds until the water's in
 var mud_warned := false
@@ -54,7 +54,7 @@ var flood_total := 0
 
 func setup(land: Ground, store: Stores, money: Treasury, site_notes: Notes, talk: OrderTalk, map_player: MapPlayer, talk_box: TalkBox, lines: Dictionary, told_dict: Dictionary, material: Callable) -> void:
 	ground = land; stores = store; treasury = money; notes = site_notes; order_talk = talk; view = map_player; box = talk_box; S = lines; told = told_dict; mat = material
-	W = ground.W; H = ground.H; STEP = ground.STEP
+	W = ground.W; H = ground.H; STEP = ground.STEP; book.notes = notes
 	var pm := PlaneMesh.new(); pm.size = Vector2(STEP, STEP)
 	paint_mm = MultiMesh.new(); paint_mm.transform_format = MultiMesh.TRANSFORM_3D; paint_mm.use_colors = true; paint_mm.mesh = pm
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = paint_mm
@@ -63,6 +63,7 @@ func setup(land: Ground, store: Stores, money: Treasury, site_notes: Notes, talk
 
 
 func tick(dt: float) -> void:   # (the site calls it each frame, so the tester's fast-forward runs it too)
+	book.tick()
 	_teams(dt)
 	_flood(dt)
 	if water_dirty: water_dirty = false; _draw_flood()
@@ -91,14 +92,18 @@ func has_marks() -> bool:
 
 
 func cost(kind: String) -> int:   # wages for what's marked: trees cost more than brush; rock is slow to dig, mud quick
-	var c: Dictionary = S.cost; var t := 0
+	var t := 0
 	for i in painted:
-		if painted[i] != kind: continue
-		if kind == "cut": t += int(c.trees) if ground.has_pine(i) else int(c.brush)
-		elif kind == "pack": t += int(c.pack)
-		elif kind == "drain": t += int(c.drain)
-		else: t += int({"r": c.dig_rock, "m": c.dig_mud}.get(ground.kind_of(i), c.dig))
+		if painted[i] == kind: t += _price(kind, i)
 	return t
+
+
+func _price(kind: String, i: int) -> int:   # one cell's wages
+	var c: Dictionary = S.cost
+	if kind == "cut": return int(c.trees) if ground.has_pine(i) else int(c.brush)
+	if kind == "pack": return int(c.pack)
+	if kind == "drain": return int(c.drain)
+	return int({"r": c.dig_rock, "m": c.dig_mud}.get(ground.kind_of(i), c.dig))
 
 
 func paint_at(at: Vector2, tool: String) -> bool:   # a round brush, the same size on the screen at any zoom (cut: only where something grows; dig: only bare ground). true: the foreman spoke, stop painting
@@ -202,8 +207,8 @@ func _give(kind: String, v: Dictionary, lines: Array) -> void:   # the order was
 		var cells: Array = painted.keys().filter(func(i): return painted[i] == kind)
 		if kind == "cut" and not burn and cells.any(func(i): return ground.has_pine(i)):
 			stores.new_pile(_pile_spot(cells.filter(func(i): return ground.has_pine(i))))
-		for i in cells: queued[i] = {"kind": kind, "burn": burn}; painted.erase(i)
-		ordered.emit(kind, cells.size(), burn)
+		var ref := book.add(kind, NAMES[kind], "cells", cells.size(), burn)
+		for i in cells: queued[i] = {"kind": kind, "burn": burn, "ref": ref, "pay": _price(kind, i)}; painted.erase(i)
 		if burn: notes.announce("태우다 = burn: they'll burn it. It gets cleared, but you get no timber. Paid %s냥." % Treasury.fmt(wages), true)
 		else: notes.announce("Ordered: %s, %d cells. Paid %s냥 in wages." % [String(NAMES[kind]).split(" · ")[1], cells.size(), Treasury.fmt(wages)])
 		work_ordered.emit()
@@ -281,7 +286,7 @@ func finish(cells: Array) -> int:   # the crew finished these cells; the logs th
 
 func _apply(i: int) -> void:   # one cell done
 	var j: Dictionary = queued[i]; queued.erase(i)
-	cell_done.emit(j.kind)
+	book.progress(int(j.get("ref", 0)))
 	if j.kind == "drain":   # the water dug out to the stream, the cell filled with earth and trodden firm
 		if ground.kind_of(i) == "x": water_dirty = true
 		ground.set_cell(i, "f"); floods.erase(i); changed.emit()
@@ -439,8 +444,19 @@ func _draw_flood() -> void:   # muddy water standing in the flooded pits
 
 # ---------------------------------------------------------------- the work list, saving
 
-func rows() -> Array:   # Groundworks' lines for the work list: water coming in, marked but not ordered
-	var out: Array = []
+func cancel(ref: int) -> void:   # an order called off: the cells nobody's started go back to how they were, their wages back; the patches in hand get finished
+	var left: Array = queued.keys().filter(func(i): return int(queued[i].get("ref", 0)) == ref and not queued[i].get("taken", false))
+	var back := 0; var what: String = String(NAMES.get(book.find(ref).get("kind", ""), "· the job")).split(" · ")[1]
+	for i in left: back += int(queued[i].get("pay", _price(queued[i].kind, i))); queued.erase(i)
+	treasury.refund(back); book.shrink(ref, left.size())
+	var in_hand := queued.values().any(func(q): return int(q.get("ref", 0)) == ref)
+	notes.announce("Called off: %d cells of %s not started. %s냥 in wages back.%s" % [left.size(), what, Treasury.fmt(back), " The patches already in hand get finished." if in_hand else ""])
+	if not queued.values().any(func(q): return q.kind == "cut"): crew.drop_empty_piles()   # (no one's still cutting: a log pile with nothing coming goes)
+	_redraw_paint(); changed.emit(); marks_changed.emit()
+
+
+func rows() -> Array:   # Groundworks' lines for the work list: its orders, water coming in, marked but not ordered
+	var out: Array = book.rows(cancel)
 	if not floods.is_empty():
 		var soon := 99.0
 		for i in floods: soon = minf(soon, floods[i])
@@ -456,14 +472,23 @@ func rows() -> Array:   # Groundworks' lines for the work list: water coming in,
 
 func to_save() -> Dictionary:
 	var q := {}
-	for i in queued: q[str(i)] = {"kind": queued[i].kind, "burn": queued[i].burn}
+	for i in queued: q[str(i)] = {"kind": queued[i].kind, "burn": queued[i].burn, "ref": int(queued[i].get("ref", 0)), "pay": int(queued[i].get("pay", 0))}
 	var pt := {}
 	for i in painted: pt[str(i)] = painted[i]
-	return {"queued": q, "painted": pt, "floods": floods.keys().map(func(i): return [i, floods[i]])}
+	return {"queued": q, "painted": pt, "floods": floods.keys().map(func(i): return [i, floods[i]]), "ground_orders": book.to_save()}
 
 
 func from_save(sv: Dictionary) -> void:
-	for k in sv.get("queued", {}): queued[int(k)] = {"kind": sv.queued[k].kind, "burn": sv.queued[k].burn}
+	book.from_save(sv.get("ground_orders", []))
+	var old := {}   # (a save from before 3.21 has no orders: the cells waiting get one per job again)
+	for k in sv.get("queued", {}):
+		var q: Dictionary = sv.queued[k]; var i := int(k)
+		var ref := int(q.get("ref", 0))
+		if ref == 0 or book.find(ref).is_empty():
+			var key: String = "%s %s" % [q.kind, q.burn]
+			if not old.has(key): old[key] = book.add(q.kind, NAMES[q.kind], "cells", 0, bool(q.burn))
+			ref = old[key]; book.find(ref).total += 1
+		queued[i] = {"kind": q.kind, "burn": bool(q.burn), "ref": ref, "pay": int(q.get("pay", _price(q.kind, i)))}
 	for k in sv.get("painted", {}): painted[int(k)] = sv.painted[k]
 	for f in sv.get("floods", []): floods[int(f[0])] = float(f[1])
 	water_dirty = true

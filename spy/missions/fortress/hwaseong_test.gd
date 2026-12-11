@@ -25,7 +25,7 @@ func t_b(d: Dictionary) -> Dictionary: return construction.state_of(d)   # a str
 func t_built(d: Dictionary) -> bool: return not construction.state_of(d).is_empty()   # (ordered: it has a record)
 func t_floods() -> Dictionary: return groundworks.floods
 func t_teams() -> Array: return groundworks.teams   # packing teams
-func t_orders() -> Array: return orders   # the work list's rows
+func t_orders() -> Array: return groundworks.book.orders + construction.book.orders   # the orders on the work list
 func t_cut() -> Dictionary: return ground.cut   # cells whose plants are gone
 func t_yard() -> Node3D: return stores.yard
 func t_notes() -> Array: return notes.shown_texts()   # the notes on screen
@@ -285,6 +285,28 @@ func _run_test() -> void:
 	_check(t_earth() == e0 - used, "and the mounds give up their earth: 흙 %d → %d" % [e0, t_earth()])
 	view.toggle_map(); await get_tree().process_frame
 	if box.visible: box.skip()
+	# calling a ground job off: the cells nobody's started go back, with their wages; the patches in hand get finished
+	view.zoom(0.35); view.map_at = Vector2(other.x, other.z); view.place_camera(); await get_tree().process_frame
+	await _finger(work.tool_bs.cut); groundworks.paint_at(view.cam.unproject_position(other), work.tool)
+	if box.visible: box.skip()
+	var n_c := t_painted().size(); var m_c0 := t_money()
+	await _finger(work.order_b); await _finger(box.choice("베다")); await get_tree().process_frame; await _finger(box.choice("베어라"))
+	while box.visible: await _finger(box.next_b)
+	for k in 20: _process(1.0 / 30.0)
+	var taken := t_queued().values().filter(func(q): return q.get("taken", false)).size(); var m_c1 := t_money()
+	var x_row := -1
+	for k in t_work_rows().size(): if String(t_work_rows()[k]).begins_with("베기"): x_row = k
+	_check(n_c > taken and x_row >= 0, "a cutting job under way: %d cells, %d in hand; its row has an ✕" % [n_c, taken])
+	notes.cancel_row(x_row)
+	_check(t_queued().size() == taken and t_money() == m_c1 + (m_c0 - m_c1) * (n_c - taken) / n_c and t_note_shown("Called off"), "✕ ✕: the %d not started are called off, their wages back (%s냥)" % [n_c - taken, Treasury.fmt(t_money() - m_c1)])
+	for k in 3000:
+		if t_queued().is_empty(): break
+		_process(1.0 / 30.0)
+	_check(t_queued().is_empty() and t_orders().all(func(o): return int(o.done) >= int(o.total)), "the patches in hand get finished: its row ticks done")
+	for k in 3000:
+		if t_piles().is_empty() and crew.logs_carried() == 0: break
+		_process(1.0 / 30.0)
+	if box.visible: box.skip()
 	# mud: dig it undrained and it floods; drain it and it's firm
 	var mi_ := -1; var md := INF
 	for i in W * H:
@@ -483,13 +505,14 @@ func _run_test() -> void:
 	for i in construction._seg_cells(wl, 2): if t_changed().get(i, "") in ["d", "p"]: t_set_cell(i, "")
 	t_set_money(2000000); var tb0 := t_timber()
 	await _finger(work.tool_bs.build)
+	var qs: Array = []   # (where each stretch was tapped)
 	for k in 3:
 		var ee: Array = plan.seg_ends(wl, k); var best_q := Vector2.ZERO; var best_d := -1.0
 		for fr in [0.5, 0.35, 0.65, 0.2, 0.8]:   # (a spot on the stretch clear of gates and floodgates: tapping those picks them instead)
 			var q: Vector2 = (ee[0] as Vector2).lerp(ee[1], fr); var dmin := INF
 			for part_q in plan.parts: dmin = minf(dmin, q.distance_to(Vector2(part_q.x, part_q.z)))
 			if dmin > best_d: best_d = dmin; best_q = q
-		await _tap_world(best_q)
+		await _tap_world(best_q); qs.append(best_q)
 	_check(construction.selected.size() == 3 and work.cost_l.text.contains("쌓기 3구간"), "쌓기: tap three stretches of the plan to pick them (%s)" % work.cost_l.text.split("
 ")[-1])
 	await _shot("hwaseong_build_pick")
@@ -503,6 +526,24 @@ func _run_test() -> void:
 	_check(heard_b.contains("기초부터") and heard_b.contains("금이 갑니다") and t_money() == mb - construction.seg_cost(wl, 0) - construction.seg_cost(wl, 1) and t_timber() == tb0 - construction.timber_need(wl, 0) - construction.timber_need(wl, 1),
 		"the foreman: dig the foundation first there; the unpacked one will crack. Paid for two (and %d timber for the brick stretch)" % (tb0 - t_timber()))
 	_check(construction.carts.size() >= 2, "ox carts set off from the quarry with stone (%d)" % construction.carts.size())
+	# calling one off part way: what's up stays, the rest is paid back; ordered again, it carries on for what's left
+	for k in 6000:
+		if int(t_b(wl.segs[0]).done) >= 2: break
+		_process(1.0 / 30.0)
+	var s0: Dictionary = wl.segs[0]; var u0 := construction.units_of(wl, 0); var d0 := int(t_b(s0).done)
+	var m_c := t_money(); var t_c := t_timber(); var rows_c := t_work_rows().size()
+	_check(t_orders().any(func(o): return int(o.ref) == int(t_b(s0).ref)) and rows_c >= 2, "each stretch under way has its row on the work list, with an ✕ to call it off")
+	construction.cancel(int(t_b(s0).ref))
+	var back := roundi(construction.seg_cost(wl, 0) * (1.0 - d0 / float(u0)))
+	_check(t_b(s0).state == "stopped" and int(t_b(s0).done) == d0 and construction.jobs.size() == 1 and t_money() == m_c + back and not construction.carts.any(func(c): return is_same(c.job.get("wall"), wl) and int(c.job.get("seg", -1)) == 0),
+		"✕ ✕: called off at %d of %d sections; they stay, the carts turn back, %s냥 comes back" % [d0, u0, Treasury.fmt(back)])
+	for k in 300: _process(1.0 / 30.0)
+	_check(int(t_b(s0).done) == d0 and plan.locked(s0), "nothing more goes up there; what's up stays locked in the plan")
+	await _tap_world(qs[0]); var m_r := t_money()
+	_check(construction.selected.size() == 2 and construction.picked_cost() == construction.seg_cost(wl, 2) + back, "pick it again: it costs only what's left (%s냥; the undug stretch is still picked too)" % Treasury.fmt(back))
+	await _finger(work.order_b); await _finger(box.choice("쌓다")); await get_tree().process_frame; await _finger(box.choice("쌓아라"))
+	while box.visible: await _finger(box.next_b)
+	_check(t_b(s0).state == "building" and int(t_b(s0).done) == d0 and t_money() == m_r - back and construction.jobs.size() == 2, "ordered again: it carries on from section %d" % d0)
 	# what's being built is locked in the plan: its line, its settings; undo leaves it alone
 	var ptool: String = plan.tool; var pts0: Array = wl.pts.duplicate(); var picks0: Array = construction.selected.duplicate(); var nseg0: int = wl.segs.size()
 	var em: Vector2 = ((plan.seg_ends(wl, 0)[0] as Vector2) + (plan.seg_ends(wl, 0)[1] as Vector2)) / 2
@@ -763,12 +804,14 @@ func _old_save_check() -> void:   # a 3.20 save (building records inside the pla
 	for wi in old.plan.walls.size():
 		for k in old.plan.walls[wi].segs.size():
 			var ob: Dictionary = old.plan.walls[wi].segs[k].get("b", {})
-			if not ob.is_empty(): moved += 1; _json_diff(ob, a.built.get(str(int(a.plan.walls[wi].segs[k].id)), {}), "wall %d stretch %d" % [wi, k], lost)
+			if not ob.is_empty(): moved += 1; _json_diff(ob, _no_ref(a.built.get(str(int(a.plan.walls[wi].segs[k].id)), {})), "wall %d stretch %d" % [wi, k], lost)
 	for key in ["parts", "king"]:
 		for i in old.plan[key].size():
 			var ob: Dictionary = old.plan[key][i].get("b", {})
-			if not ob.is_empty(): moved += 1; _json_diff(ob, a.built.get(str(int(a.plan[key][i].id)), {}), "%s %d" % [key, i], lost)
+			if not ob.is_empty(): moved += 1; _json_diff(ob, _no_ref(a.built.get(str(int(a.plan[key][i].id)), {})), "%s %d" % [key, i], lost)
 	_check(moved >= 6 and lost.is_empty() and a.built.size() == moved, "its %d building records move out of the plan into Construction's, by id%s" % [moved, "" if lost.is_empty() else ": " + ", ".join(lost.slice(0, 6))])
+	_check(not a.get("build_orders", []).is_empty() and not a.get("ground_orders", []).is_empty() and a.queued.values().all(func(q): return int(q.get("ref", 0)) > 0),
+		"the work under way gets its rows on the work list back (%d building, %d ground), so it can be called off" % [a.get("build_orders", []).size(), a.get("ground_orders", []).size()])
 	var b2: Dictionary = await _load_and_save(JSON.stringify(a))
 	var diff2: Array = []
 	_json_diff(a, b2, "", diff2)
@@ -784,14 +827,19 @@ func _load_and_save(text: String) -> Dictionary:   # a fresh copy of the site lo
 	return JSON.parse_string(FileAccess.get_file_as_string("user://hwaseong_roundtrip.json"))
 
 
-func _plain(sv: Dictionary) -> Dictionary:   # a save without the building records and ids (what's the same before and after 3.21)
-	var d: Dictionary = sv.duplicate(true); d.erase("built")
+func _plain(sv: Dictionary) -> Dictionary:   # a save without the building records, ids and order rows (what's the same before and after 3.21)
+	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders")
+	for i in d.get("queued", {}): d.queued[i].erase("ref"); d.queued[i].erase("pay")
 	for w in d.plan.walls:
 		w.erase("id")
 		for s in w.segs: s.erase("id"); s.erase("b")
 	for key in ["parts", "king"]:
 		for p in d.plan[key]: p.erase("id"); p.erase("b")
 	return d
+
+
+func _no_ref(b: Dictionary) -> Dictionary:   # (a record's order row is new in 3.21)
+	var c := b.duplicate(); c.erase("ref"); return c
 
 
 func _json_diff(a: Variant, b: Variant, path: String, out: Array) -> void:   # where two saves differ (numbers within 0.5: a frame passes between load and save)

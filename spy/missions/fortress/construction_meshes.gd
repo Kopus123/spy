@@ -168,7 +168,7 @@ func _draw_gate(st: SurfaceTool, p: Dictionary) -> void:   # the stone base risi
 	for sg in [-1.0, 1.0]:   # a low parapet round the top of the base
 		_lbox(st, top + out3 * (D / 2 - 0.12) * sg, a3 * L, 0.22, 0.4, stone.darkened(0.05))
 	var fw := float(b.wood) / maxf(con.gate_timber(p), 1) if b.stage == "wood" else 0.0
-	if b.state != "building": fw = 1.0
+	if not con.unfinished(b): fw = 1.0
 	if fw <= 0.0: return
 	var floors := 2 if con.is_big(p) else 1
 	var Lp := L * 0.72; var Dp := D * 0.62; var ph := 1.6 + 0.2 * float(p.size); var y := top
@@ -190,7 +190,7 @@ func _draw_gate(st: SurfaceTool, p: Dictionary) -> void:   # the stone base risi
 			var col := TILE if ff >= 0.9 else Color(0.62, 0.48, 0.3)
 			_hip(st, y + Vector3(0, ph, 0), dir, lf + 1.4, df + 1.4, 1.1 + 0.2 * float(p.size), col)
 		y += Vector3(0, ph + 0.15, 0)
-	if b.state != "building":   # the doors, swung open against the passage walls
+	if not con.unfinished(b):   # the doors, swung open against the passage walls
 		for sg in [-1.0, 1.0]:
 			_lbox(st, c + a3 * sg * (aw / 2 - 0.1) + out3 * (D / 2 - aw / 4 - 0.1) + Vector3(0, 0.6, 0), out3 * (aw / 2), 0.12, ah - 0.1, Color(0.38, 0.22, 0.12))
 
@@ -202,7 +202,7 @@ func _draw_floodgate(st: SurfaceTool, p: Dictionary) -> void:   # the cofferdam 
 	var a3 := Vector3(dir.x, 0, dir.y); var sz := float(p.size); var stone := Color(0.72, 0.7, 0.65); var dark := Color(0.08, 0.07, 0.07)
 	var sa := con.stream_at(c2); var wy: float = sa[2]
 	var bed: float = minf(ground.height_at(c2.x, c2.y), wy - 0.4); var c := Vector3(c2.x, bed - 0.4, c2.y)
-	if b.state == "building" and not b.get("dam_gone", false):   # the cofferdam: an earth bank across the stream, upstream
+	if con.unfinished(b) and not b.get("dam_gone", false):   # the cofferdam: an earth bank across the stream, upstream
 		var f := clampf(float(b.get("dam", 0)) / float(con.B().dam_units), 0.0, 1.0)
 		var dc: Vector2 = (sa[0] as Vector2) - (sa[1] as Vector2) * con.dam_back(p); var across := Vector3(-(sa[1] as Vector2).y, 0, (sa[1] as Vector2).x)
 		if f > 0: _lbox(st, Vector3(dc.x, bed - 0.3, dc.y), across * (6.0 + 2.0 * sz), 1.6, (wy - bed + 0.9) * f + 0.3, Color(0.45, 0.34, 0.22))
@@ -212,7 +212,7 @@ func _draw_floodgate(st: SurfaceTool, p: Dictionary) -> void:   # the cofferdam 
 	var n := int(p.get("arches", 5.0)); var ow := 1.3 * sz; var pw := 0.55 * sz
 	var H := (wy - bed) + 1.4 * sz + 0.4; var arch_h := (wy - bed) + 0.9 * sz + 0.4   # (the deck stands well above the water; the passages open from the bed)
 	var fs := clampf(float(b.done) / maxf(con.gate_stone(p), 1), 0.0, 1.0) if b.stage != "dam" else 0.0
-	if b.state != "building": fs = 1.0
+	if not con.unfinished(b): fs = 1.0
 	var cur := H * fs
 	if cur <= 0.0: return
 	for q in n + 1:   # the piers between the passages, pointed upstream to part the water
@@ -234,7 +234,7 @@ func _draw_floodgate(st: SurfaceTool, p: Dictionary) -> void:   # the cofferdam 
 	var top := c + Vector3(0, H, 0)
 	for sg in [-1.0, 1.0]: _lbox(st, top + Vector3(sa[1].x, 0, sa[1].y) * sg * (D / 2 - 0.12), a3 * L, 0.22, 0.4, stone.darkened(0.05))   # (parapets both sides of the deck)
 	var fw := float(b.wood) / maxf(con.gate_timber(p), 1) if b.stage == "wood" else 0.0
-	if b.state != "building": fw = 1.0 if con.gate_timber(p) > 0 else 0.0
+	if not con.unfinished(b): fw = 1.0 if con.gate_timber(p) > 0 else 0.0
 	if fw <= 0.0: return
 	var ph := 1.5 + 0.2 * sz; var lf := minf(L * 0.6, 6.0 * sz); var df := D * 0.7; var acr := Vector3(sa[1].x, 0, sa[1].y)
 	var posts := ceili(clampf(fw / 0.45, 0, 1) * 6.0); var k2 := 0
@@ -286,7 +286,7 @@ func _draw_tower(st: SurfaceTool, p: Dictionary) -> void:   # the body rising of
 		_lbox(st, top + out3 * (D / 2 - 0.12) + a3 * ((i + 0.5) / 5.0 - 0.5) * L, a3 * L / 5.0 * 0.6, 0.22, 0.42, col.darkened(0.05))
 	for sg in [-1.0, 1.0]: _lbox(st, top + a3 * sg * (L / 2 - 0.12), out3 * D, 0.22, 0.42, col.darkened(0.05))
 	var fw := float(b.wood) / maxf(con.gate_timber(p), 1) if b.stage == "wood" else 0.0
-	if b.state != "building": fw = 1.0 if con.gate_timber(p) > 0 else 0.0
+	if not con.unfinished(b): fw = 1.0 if con.gate_timber(p) > 0 else 0.0
 	if fw <= 0.0: return
 	var ph := 1.5 + 0.2 * sz; var lf := L * 0.7; var df := D * 0.7
 	var posts := ceili(clampf(fw / 0.45, 0, 1) * 4.0)

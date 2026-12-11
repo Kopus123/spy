@@ -14,14 +14,15 @@ creates them in order, hands each what it needs, and connects the signals.
 
 | Layer | System | File | Owns | Others use |
 |---|---|---|---|---|
-| scene | Site | `hwaseong.gd` | the wiring; the screen's buttons and labels; which way a touch goes; what a free worker does next (`_find_work`); the work list and the next-step line (they read every system); the save file | |
+| scene | Site | `hwaseong.gd` | the wiring; the screen's buttons and labels; which way a touch goes; what a free worker does next (`_find_work`); the next-step line (it reads every system); the work list's rows gathered from the systems; the save file | |
 | scene | Work bar | `work_bar.gd` | the work tools on the map, the cost line, the order button; painting and picking with a finger | `input`, `cost_text`, `put_down` |
 | jobs | Planning | `planning.gd`, drawn by `planning_view.gd` | the walls and parts drawn, their settings and ids, costs, the stonemason's review, marking the trench; locks what's being built; undo | reads `walls`, `parts`; `seg_ends`, `on_wall`, `wall_dir_near`, `footprint`, `locked`, `redraw`; signal `changed` |
-| jobs | Construction | `construction.gd`, drawn by `construction_meshes.gd` | picking what to build, building orders, ox carts and piles, the building records (by plan id), cracking and collapse | `state_of`, `toggle_pick`, `order`, `assign`, `rows`; signals `ordered`, `unit_done`, `picks_changed`, `changed` |
-| jobs | Groundworks | `groundworks.gd` | marked and ordered cells, packing teams and their 달구, earth thrown up by the trench, floods | `paint_at`, `mark_trench`, `order`, `take_task`, `busy`, `rows`; signals `ordered`, `cell_done`, `work_ordered`, `marks_changed`, `changed` |
+| jobs | Construction | `construction.gd`, drawn by `construction_meshes.gd` | picking what to build, building orders (each piece its own row in its order book; called off part way it's `stopped`, and ordered again it carries on for the rest of the cost), ox carts and piles, the building records (by plan id), cracking and collapse | `state_of`, `unfinished`, `left_of`, `toggle_pick`, `order`, `cancel`, `assign`, `rows`; signals `ordered`, `picks_changed`, `changed` |
+| jobs | Groundworks | `groundworks.gd` | marked and ordered cells (each with its order and its wages), its order book, packing teams and their 달구, earth thrown up by the trench, floods | `paint_at`, `mark_trench`, `order`, `cancel`, `take_task`, `busy`, `rows`; signals `work_ordered`, `marks_changed`, `changed` |
 | services | Orders | `order_talk.gd` | calling an order out in Korean (verb, then ending), one flow for every job; the too-polite fine | `ask(job, frame, heard)`, `can_pay`, `wrong_word`; signal `given` |
 | services | Crew | `crew.gd` | the workers and the foreman: figures, walking, hauling logs, going home | `send_to_patch`, `send_to_team` (`in_place`, `lift`, `release`), `carry`, `wake`, `fetch_logs` |
-| services | Notes | `notes.gd` | the notes at the top, the 기록 log, the next-step line, the work list | `announce(text, warn, key)`, `set_next`, `set_rows` |
+| services | Order book | `order_book.gd` | one system's orders under way: what, how many, how far; ticked done; saved by its owner (Groundworks and Construction each keep one) | `add`, `progress`, `shrink`, `drop`, `rows(cancel)` |
+| services | Notes | `notes.gd` | the notes at the top, the 기록 log, the next-step line, the work list (rows kept and updated in place; a row's ✕, tapped twice, calls its order off) | `announce(text, warn, key)`, `set_next`, `set_rows` |
 | owners of state | Treasury | `treasury.gd` | money and rice | `can_afford`, `pay`; `Treasury.fmt(n)` |
 | owners of state | Stores | `stores.gd` | timber and the yard, log piles, earth and its mounds | add, take, reserve, find |
 | owners of state | Ground | `ground.gd` | heights, what each cell is now, trees and brush, the stream, the land's mesh | `kind_of`, `height_at`, `has_plants`, `set_cell`, `remove_plant` |

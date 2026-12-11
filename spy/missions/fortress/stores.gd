@@ -44,6 +44,10 @@ func take_timber(n: int) -> void:   # spent on a pavilion, doors, the kilns (the
 	_timber -= n; _stack_logs(); changed.emit()
 
 
+func return_timber(n: int) -> void:   # an order called off: the timber it hadn't used comes back to the yard
+	_timber += n; _stack_logs(); changed.emit()
+
+
 func deliver(loads: int) -> void:   # logs carried into the yard: timber you can use, stacked where you can see it
 	_timber += loads * per_pine; _stack_logs(); changed.emit()
 

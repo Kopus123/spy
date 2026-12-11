@@ -38,12 +38,10 @@ var reset_b: Button
 var speed_b: Button
 var save_t := 0.0
 var fps_l: Label
-var orders: Array = []                     # {kind, total, done, burn, at_done}
 var groundworks: Groundworks                # marking, ordering and finishing the ground jobs; packing teams; floods (groundworks.gd)
 var order_talk: OrderTalk                     # calling orders out to the foreman in Korean (order_talk.gd)
 var notes: Notes                           # the notes at the top, the log, the next-step line, the work list (notes.gd)
 var jobs_t := 0.0
-var JOB_EN: Dictionary = Groundworks.NAMES.merged({"build": "쌓기 · building the wall", "gate": "문 · building a gate", "tower": "망루 · building a watchtower", "floodgate": "수문 · building a floodgate"})   # (the work list's names: Groundworks' jobs and the building's)
 var next_t := 0.0
 var test := false
 var ground_l: Label
@@ -165,17 +163,13 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	groundworks = Groundworks.new(); groundworks.name = "Groundworks"; groundworks.crew = crew; add_child(groundworks)
 	groundworks.setup(ground, stores, treasury, notes, order_talk, view, box, S, told, _mat)
 	groundworks.changed.connect(func(): dirty_save = true)
-	groundworks.ordered.connect(func(kind: String, n: int, burn: bool): orders.append({"kind": kind, "total": n, "done": 0, "burn": burn, "at_done": 0}))
-	groundworks.cell_done.connect(_order_done)
 	groundworks.work_ordered.connect(crew.wake)
 	plan = Planning.new(); plan.name = "Planning"; plan.notes = notes; plan.treasury = treasury; plan.stores = stores; plan.ground = ground; plan.view = view; plan.groundworks = groundworks; add_child(plan); plan.setup(cl, work, S, box, told, _button, _sb, F_SONG)
 	plan.changed.connect(func(): dirty_save = true)
 	construction = Construction.new(); construction.name = "Construction"; construction.notes = notes; construction.treasury = treasury; construction.stores = stores; construction.ground = ground; construction.crew = crew; add_child(construction); construction.setup(plan, S, box, func(k: String, c: Color) -> Material: return mats[k] if mats.has(k) else _mat(k, c), _blk)
 	plan.construction = construction
 	construction.changed.connect(func(): dirty_save = true)
-	construction.ordered.connect(func(kind: String, n: int, burn: bool):
-		told.built_any = true; orders.append({"kind": kind, "total": n, "done": 0, "burn": burn, "at_done": 0}))
-	construction.unit_done.connect(_order_done)
+	construction.ordered.connect(func(): told.built_any = true)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
 	work.setup(_button, _sb, groundworks, construction, view, box)
@@ -238,24 +232,11 @@ func _find_work(w: Dictionary) -> void:   # a worker is free: ground jobs first,
 	crew.go_home(w)
 
 
-func _order_done(kind: String) -> void:   # one cell of this kind finished: count it on its order
-	for o in orders:
-		if o.kind == kind and int(o.done) < int(o.total):
-			o.done += 1
-			if int(o.done) == int(o.total):
-				o.at_done = Time.get_ticks_msec()
-				notes.announce("✓ Done: %s (%d %s)%s" % [String(JOB_EN[kind]).split(" · ")[1], o.total, "sections" if kind == "build" else ("loads" if kind in ["gate", "tower", "floodgate"] else "cells"), ", no timber (burned)" if o.burn else ""])
-			return
-
-
 func _jobs() -> void:   # the work list's rows, from the jobs under way (Notes shows them)
-	var now := Time.get_ticks_msec()
-	orders = orders.filter(func(o): return int(o.get("at_done", 0)) == 0 or now - int(o.at_done) < 5000)
-	var rows: Array = []
-	for o in orders: rows.append([("✓ " if int(o.done) >= int(o.total) else "") + "%s  %d / %d" % ["태우기 · burning brush & trees (no timber)" if o.get("burn", false) else JOB_EN[o.kind], o.done, o.total], float(o.done) / maxf(float(o.total), 1.0), false])
+	var rows: Array = groundworks.rows() + construction.rows()   # (each keeps its own orders; a row's ✕ calls one off)
 	var waiting := stores.logs_on_piles() + crew.logs_carried()
 	if waiting > 0: rows.append(["목재 운반 · logs waiting to be hauled to the yard: %d" % (waiting * int(S.timber_per_pine)), -1.0, false])
-	notes.set_rows(rows + construction.rows() + groundworks.rows())
+	notes.set_rows(rows)
 
 
 func _next_step() -> String:   # what to do now, so there's never a dead end

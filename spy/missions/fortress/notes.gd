@@ -87,22 +87,50 @@ func set_next(t: String) -> void:   # the next-step line: wrapped short of the b
 	list.position.y = below; box.position.y = below
 
 
-func set_rows(rows: Array) -> void:   # the work list: [text, progress 0..1 (or -1: no bar), warn]
-	for c in list.get_children(): c.queue_free()
-	for r in rows:
-		var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", sb.call("tag.png", 10, Vector4(14, 3, 14, 5))); pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 2); pc.add_child(v)
-		var l := Label.new(); l.text = r[0]; l.add_theme_font_size_override("font_size", 17); l.add_theme_color_override("font_color", RED if r[2] else INK); v.add_child(l)
-		if r[1] >= 0.0:
-			var bar := ProgressBar.new(); bar.show_percentage = false; bar.custom_minimum_size = Vector2(360, 8); bar.value = r[1] * 100.0
-			var bg := StyleBoxFlat.new(); bg.bg_color = Color(0.3, 0.22, 0.14, 0.35); bar.add_theme_stylebox_override("background", bg)
-			var fg := StyleBoxFlat.new(); fg.bg_color = Color(0.36, 0.55, 0.25) if r[1] >= 1.0 else Color(0.62, 0.42, 0.16); bar.add_theme_stylebox_override("fill", fg)
-			v.add_child(bar)
-		list.add_child(pc)
+func set_rows(rows: Array) -> void:   # the work list: [text, progress 0..1 (or -1: no bar), warn, cancel (a Callable: an ✕ to call the order off; optional)]
+	while list.get_child_count() < rows.size(): list.add_child(_row())   # (rows are kept and updated, not rebuilt: an ✕ has to stay put under your finger)
+	while list.get_child_count() > rows.size(): var c := list.get_child(list.get_child_count() - 1); list.remove_child(c); c.queue_free()
+	for k in rows.size():
+		var r: Array = rows[k]; var pc := list.get_child(k)
+		var l: Label = pc.get_meta("label"); var bar: ProgressBar = pc.get_meta("bar"); var x: Button = pc.get_meta("x")
+		l.text = r[0]; l.add_theme_color_override("font_color", RED if r[2] else INK)
+		bar.visible = r[1] >= 0.0; bar.value = maxf(r[1], 0.0) * 100.0
+		(bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color(0.36, 0.55, 0.25) if r[1] >= 1.0 else Color(0.62, 0.42, 0.16)
+		var cancel: Variant = r[3] if r.size() > 3 else null
+		x.visible = cancel != null
+		var key := "%s %s" % [(cancel as Callable).get_object_id(), (cancel as Callable).get_bound_arguments()] if cancel != null else ""
+		if x.get_meta("key", "") != key: x.set_meta("key", key); x.set_meta("armed", 0.0); x.text = "✕"
+		x.set_meta("cancel", cancel)
+
+
+func _row() -> PanelContainer:   # one row: the text and its bar, and an ✕ (tap, then tap again within 4 s: 취소 · cancel)
+	var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", sb.call("tag.png", 10, Vector4(14, 3, 8, 5))); pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 8); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; pc.add_child(h)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 2); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(v)
+	var l := Label.new(); l.add_theme_font_size_override("font_size", 17); v.add_child(l)
+	var bar := ProgressBar.new(); bar.show_percentage = false; bar.custom_minimum_size = Vector2(360, 8)
+	var bg := StyleBoxFlat.new(); bg.bg_color = Color(0.3, 0.22, 0.14, 0.35); bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", StyleBoxFlat.new()); v.add_child(bar)
+	var x := Button.new(); x.text = "✕"; x.custom_minimum_size = Vector2(64, 48); x.add_theme_font_size_override("font_size", 18); x.visible = false; h.add_child(x)
+	for st in ["normal", "hover", "pressed", "focus"]: x.add_theme_stylebox_override(st, sb.call("tag.png", 10, Vector4(8, 2, 8, 2)))
+	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: x.add_theme_color_override(st, RED)
+	x.pressed.connect(func():
+		var c: Variant = x.get_meta("cancel", null)
+		if c == null: return
+		if Time.get_ticks_msec() / 1000.0 - float(x.get_meta("armed", 0.0)) < 4.0: x.set_meta("armed", 0.0); x.text = "✕"; (c as Callable).call(); return
+		x.set_meta("armed", Time.get_ticks_msec() / 1000.0); x.text = "취소?\ncancel?"
+		get_tree().create_timer(4.0, true, false, true).timeout.connect(func(): if is_instance_valid(x) and Time.get_ticks_msec() / 1000.0 - float(x.get_meta("armed", 0.0)) >= 3.9: x.text = "✕"))
+	pc.set_meta("label", l); pc.set_meta("bar", bar); pc.set_meta("x", x)
+	return pc
 
 
 func row_texts() -> Array:   # the work list's rows as text
-	return list.get_children().filter(func(c): return not c.is_queued_for_deletion()).map(func(c): return (c.get_child(0).get_child(0) as Label).text)
+	return list.get_children().map(func(c): return (c.get_meta("label") as Label).text)
+
+
+func cancel_row(k: int) -> void:   # (tester) what two taps on a row's ✕ do
+	var c: Variant = list.get_child(k).get_meta("x").get_meta("cancel", null)
+	if c != null: (c as Callable).call()
 
 
 func next_text() -> String:

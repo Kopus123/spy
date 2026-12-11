@@ -7,14 +7,16 @@ extends Node3D
 ## goes up in two stages: the stone base with its arched passage (홍예), then the wooden gate pavilion (문루) from timber carted
 ## over from the yard, and the doors last; the King's north and south gates are bigger, with a two-storey pavilion and an urn
 ## wall (옹성) round the front. A gate that isn't on a wall falls once it's up. Brick stretches burn timber in the kilns.
-## Each piece is paid for when you order it.
+## Each piece is paid for when you order it. Called off part way, what's up stays (stopped) and the rest is paid back;
+## picked and ordered again, it carries on from there for what's left.
 
 signal changed                             # something to save
 signal picks_changed                       # what's picked to build changed: the cost line
-signal ordered(kind: String, total: int, burn: bool)   # a piece was ordered: for the work list (total: its loads or sections)
-signal unit_done(kind: String)             # one section or load set in: for the work list
+signal ordered                            # something was ordered (the site notes that building has begun)
 
 const TalkBox = preload("res://gui/talk_box.gd")
+const OrderBook = preload("res://missions/fortress/order_book.gd")
+var book := OrderBook.new()     # the pieces under way, for the work list (each its own row)
 var S: Dictionary                          # the site's lines and numbers (site.json)
 var box: TalkBox
 var mat: Callable                          # (key, colour) → a material
@@ -32,8 +34,8 @@ var crew: Crew                  # the workers: they carry the stone and timber f
 var order_talk: OrderTalk         # calling the order out in Korean (set before setup)
 var selected: Array = []        # [wall index, stretch] picked to build
 var psel: Array = []            # gates picked to build (the plan's part dictionaries)
-var built := {}                 # stretch or part id → its building record: {state, done, weak, stone; a part: stage, wood, loose, dam…}
-var jobs: Array = []            # {wall, seg | part, units, stone, due, reserved, next, pos, pile, t}
+var built := {}                 # stretch or part id → its building record: {state (building / stopped / done / cracked / fallen), done, weak, stone, ref, paid, timber_paid; a part: stage, wood, loose, dam…}
+var jobs: Array = []            # {wall, seg | part, ref, units, stone, due, reserved, next, pos, pile, t}
 var carts: Array = []           # {node, job, n, goal, back, wait, home}
 const ConstructionMeshes = preload("res://missions/fortress/construction_meshes.gd")
 var meshes: ConstructionMeshes  # what's built, drawn (construction_meshes.gd)
@@ -46,6 +48,7 @@ const QUARRY := Vector2(2.0, 0.72)   # the quarry road comes in at the west edge
 func setup(p: Node3D, lines: Dictionary, talk_box: TalkBox, material: Callable, box_fn: Callable) -> void:
 	plan = p; S = lines; box = talk_box; mat = material; blk = box_fn
 	meshes = ConstructionMeshes.new(); meshes.name = "Meshes"; add_child(meshes); meshes.setup(self)
+	book.notes = notes
 
 
 func B() -> Dictionary:
@@ -54,6 +57,25 @@ func B() -> Dictionary:
 
 func _b(job: Dictionary) -> Dictionary:   # the build state of whatever this job is building
 	return built[job.part.id] if job.has("part") else built[job.wall.segs[job.seg].id]
+
+
+func unfinished(b: Dictionary) -> bool:   # being built, or stopped part way
+	return b.get("state", "") in ["building", "stopped"]
+
+
+func _total(d: Dictionary, w := {}, k := -1) -> int:   # all the loads (or sections) a piece takes: a part's earth for the dam, stone, then timber
+	if not w.is_empty(): return units_of(w, k)
+	return gate_stone(d) + gate_timber(d) + (int(B().dam_units) if d.kind == "floodgate" else 0)
+
+
+func _done_of(b: Dictionary) -> int:
+	return int(b.get("done", 0)) + int(b.get("wood", 0)) + int(b.get("dam", 0))
+
+
+func left_of(d: Dictionary, w := {}, k := -1) -> float:   # the share still to build: 1, or less for one stopped part way (what ordering it again costs)
+	var b: Dictionary = state_of(d)
+	if b.get("state", "") != "stopped": return 1.0
+	return clampf(1.0 - _done_of(b) / maxf(_total(d, w, k), 1.0), 0.0, 1.0)
 
 
 func state_of(d: Dictionary) -> Dictionary:   # a stretch's or a part's building record ({} if it was never ordered): state building / done / cracked / fallen, how far it's got
@@ -172,9 +194,13 @@ func part_cost(p: Dictionary) -> int:
 func picked_cost() -> int:
 	var t := 0
 	for p in selected:
-		if not seg_of(p).is_empty(): t += seg_cost(plan.walls[p[0]], p[1])
-	for p in psel: t += part_cost(p)
+		if not seg_of(p).is_empty(): t += _seg_left_cost(plan.walls[p[0]], p[1])
+	for p in psel: t += roundi(part_cost(p) * left_of(p))
 	return t
+
+
+func _seg_left_cost(w: Dictionary, k: int) -> int:
+	return roundi(seg_cost(w, k) * left_of(w.segs[k], w, k))
 
 
 func _seg_cells(w: Dictionary, k: int) -> Array:   # the trench cells under one stretch
@@ -255,7 +281,8 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 			var w: Dictionary = plan.walls[p[0]]; var weak := _dug(_seg_cells(w, p[1]))
 			if weak < 0: no_trench += 1; continue
 			if weak > float(B().unpacked_warn): weak_any = true
-			ok.append({"pick": p, "weak": weak}); timber += timber_need(w, p[1]); total += seg_cost(w, p[1])
+			var left := left_of(w.segs[p[1]], w, p[1]); var tb := roundi(timber_need(w, p[1]) * left); var mn := _seg_left_cost(w, p[1])
+			ok.append({"pick": p, "weak": weak}); timber += tb; total += mn
 		var dam_earth := 0; var across := false
 		for p in selected:
 			var w: Dictionary = plan.walls[p[0]]
@@ -266,7 +293,8 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 			if weak < 0: no_trench += 1; continue
 			if weak > float(B().unpacked_warn): weak_any = true
 			if not plan.on_wall(p): loose = true
-			ok.append({"part": p, "weak": weak}); timber += part_timber(p); total += part_cost(p)
+			var tb := roundi(part_timber(p) * left_of(p)); var mn := roundi(part_cost(p) * left_of(p))
+			ok.append({"part": p, "weak": weak}); timber += tb; total += mn
 		if no_trench > 0:
 			lines.append({"who": F, "ko": B().need_trench})
 			notes.announce("%d can't be built yet: the ground under it isn't dug. Mark the trench with 검토 → 이대로 파기, then dig (and pack)." % no_trench, true)
@@ -303,32 +331,77 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 	plan.redraw(); picks_changed.emit()
 
 
-func _start(p: Array, weak: float) -> void:   # a stretch under way: its pile spot, its carts
-	var w: Dictionary = plan.walls[p[0]]; var k: int = p[1]
-	var units := units_of(w, k)
-	built[w.segs[k].id] = {"state": "building", "done": 0, "weak": weak, "stone": 0}
-	var job := {"wall": w, "seg": k, "units": units, "reserved": 0, "next": 0, "due": units, "t": 0.0}
-	job.pos = _pile_pos(w, k)
-	job.pile = Node3D.new(); job.pile.position = job.pos; add_child(job.pile)
-	jobs.append(job)
-	_send(job, units, _quarry(), false)
-	ordered.emit("build", units, false)
-	dirty = true
+const NAMES := {"build": "쌓기 · building the wall", "gate": "문 · building a gate", "tower": "망루 · building a watchtower", "floodgate": "수문 · building a floodgate"}
 
 
-func _start_gate(p: Dictionary, weak: float) -> void:   # the stone base first; the pavilion's timber is sent for once it's up
-	var s := gate_stone(p)
-	built[p.id] = {"state": "building", "stage": "stone", "done": 0, "wood": 0, "weak": weak, "stone": 0, "loose": not plan.on_wall(p)}
-	var job := {"part": p, "units": s, "reserved": 0, "next": 0, "due": s, "t": 0.0}
-	job.pos = _gate_pile(p)
-	job.pile = Node3D.new(); job.pile.position = job.pos; add_child(job.pile)
-	jobs.append(job)
-	if p.kind == "floodgate":   # first the cofferdam: earth from the mounds, carried up and heaped across the stream above it
-		built[p.id].stage = "dam"; built[p.id].dam = 0; built[p.id].stone = int(B().dam_units); job.units = int(B().dam_units); job.due = 0; _show_pile(job)
-		crew.wake()
-	else: _send(job, s, _quarry(), false)
-	ordered.emit(p.kind, s + gate_timber(p) + (int(B().dam_units) if p.kind == "floodgate" else 0), false)
-	dirty = true
+func _start(p: Array, weak: float) -> void:   # a stretch under way (or carrying on from where it stopped): its pile spot, its carts
+	var w: Dictionary = plan.walls[p[0]]; var k: int = p[1]; var s: Dictionary = w.segs[k]
+	var b: Dictionary = built.get(s.id, {})
+	if b.get("state", "") == "stopped": b.state = "building"; b.weak = maxf(float(b.weak), weak)
+	else: b = {"state": "building", "done": 0, "weak": weak, "stone": 0}; built[s.id] = b
+	b.ref = _book_row(s, "build", w, k)
+	_seg_job(w, k)
+	ordered.emit(); dirty = true
+
+
+func _start_gate(p: Dictionary, weak: float) -> void:   # the stone base first (a floodgate: its cofferdam before that); the pavilion's timber is sent for once it's up
+	var b: Dictionary = built.get(p.id, {})
+	if b.get("state", "") == "stopped": b.state = "building"; b.weak = maxf(float(b.weak), weak)
+	else:
+		b = {"state": "building", "stage": "stone", "done": 0, "wood": 0, "weak": weak, "stone": 0, "loose": not plan.on_wall(p)}; built[p.id] = b
+		if p.kind == "floodgate": b.stage = "dam"; b.dam = 0   # first the cofferdam: earth from the mounds, carried up and heaped across the stream above it
+	b.ref = _book_row(p, p.kind)
+	_part_job(p)
+	ordered.emit(); dirty = true
+
+
+func _book_row(d: Dictionary, kind: String, w := {}, k := -1) -> int:   # its row on the work list, as far on as it is
+	var ref := book.add(kind, NAMES[kind], "sections" if kind == "build" else "loads", _total(d, w, k))
+	book.find(ref).done = _done_of(built[d.id])
+	return ref
+
+
+func _seg_job(w: Dictionary, k: int) -> void:   # the work on a stretch from where its record says it's got to: the pile, and carts for the stone not there yet
+	var s: Dictionary = w.segs[k]; var b: Dictionary = built[s.id]; var units := units_of(w, k)
+	var job := {"wall": w, "seg": k, "ref": int(b.ref), "units": units, "reserved": 0, "next": int(b.done), "due": 0, "t": 0.0}
+	job.pos = _pile_pos(w, k); job.pile = Node3D.new(); job.pile.position = job.pos; add_child(job.pile); jobs.append(job); _show_pile(job)
+	var still := units - int(b.done) - int(b.stone)
+	if still > 0: job.due = still; _send(job, still, _quarry(), false)
+
+
+func _part_job(p: Dictionary) -> void:   # the same for a gate, tower or floodgate, at whatever stage it's at
+	var b: Dictionary = built[p.id]; var wood: bool = b.stage == "wood"
+	if b.stage == "dam":   # heaping the cofferdam: the earth's at hand, from the mounds
+		var jd := {"part": p, "ref": int(b.ref), "units": int(B().dam_units), "reserved": 0, "next": int(b.dam), "due": 0, "t": 0.0}
+		jd.pos = _gate_pile(p); jd.pile = Node3D.new(); jd.pile.position = jd.pos; add_child(jd.pile); jobs.append(jd); b.stone = int(B().dam_units) - int(b.dam); _show_pile(jd)
+		crew.wake(); return
+	var units := gate_timber(p) if wood else gate_stone(p); var done := int(b.wood if wood else b.done)
+	var job := {"part": p, "ref": int(b.ref), "units": units, "reserved": 0, "next": done, "due": 0, "t": 0.0}
+	job.pos = _gate_pile(p); job.pile = Node3D.new(); job.pile.position = job.pos; add_child(job.pile); jobs.append(job); _show_pile(job)
+	var still := units - done - int(b.stone)
+	if still > 0: job.due = still; _send(job, still, stores.yard_pos() if wood else _quarry(), wood)
+
+
+func cancel(ref: int) -> void:   # called off: what's up stays (stopped), the stone at the pile and on the carts goes back, and the rest is paid back
+	var job: Dictionary = {}
+	for j in jobs:
+		if int(j.ref) == ref: job = j
+	book.drop(ref)
+	if job.is_empty(): return
+	var b := _b(job); var d: Dictionary = job.part if job.has("part") else job.wall.segs[job.seg]
+	var w: Dictionary = {} if job.has("part") else job.wall; var k: int = -1 if job.has("part") else int(job.seg)
+	var left := clampf(1.0 - _done_of(b) / maxf(_total(d, w, k), 1.0), 0.0, 1.0)
+	var money := roundi((part_cost(d) if w.is_empty() else seg_cost(w, k)) * left); var timber := roundi((part_timber(d) if w.is_empty() else timber_need(w, k)) * left)
+	for c in carts.duplicate():
+		if is_same(c.job, job): (c.node as Node).queue_free(); carts.erase(c)
+	job.pile.queue_free(); jobs.erase(job)
+	b.stone = 0; b.erase("ref")
+	var what: String = String(NAMES["build" if w.is_empty() == false else d.kind]).split(" · ")[1]
+	if _done_of(b) == 0: built.erase(d.id)   # (nothing up yet: back to just the plan)
+	else: b.state = "stopped"
+	treasury.refund(money); stores.return_timber(timber)
+	notes.announce("Called off: %s. %s back%s.%s" % [what, ("%s냥" % Treasury.fmt(money)), (" and %d timber" % timber) if timber > 0 else "", " What's up stays; pick it and order it again (쌓기) to finish it, for the rest of the cost." if built.has(d.id) else ""])
+	dirty = true; changed.emit(); plan.redraw(); picks_changed.emit()
 
 
 func _send(job: Dictionary, n: int, from: Vector3, wood: bool) -> void:   # enough carts for n loads, a few seconds apart
@@ -442,8 +515,10 @@ func assign(w: Dictionary) -> bool:   # the nearest work with material waiting a
 	if best.is_empty(): return false
 	best.reserved += 1; var u: int = best.next; best.next += 1
 	crew.carry(w, best.pos, _unit_pos(best, u), func():   # a load off the pile…
+		if not jobs.any(func(j): return is_same(j, best)): return   # (called off on the way: the load goes back)
 		_b(best).stone -= 1; best.reserved -= 1; _show_pile(best),
 		func():   # …and into the work
+			if not jobs.any(func(j): return is_same(j, best)): return
 			if best.has("part"): _placed_gate(best)
 			else: _placed(best))
 	return true
@@ -471,7 +546,7 @@ func _foreman(key: String) -> void:
 func _placed(job: Dictionary) -> void:   # one more section of wall, its bank behind it
 	var b: Dictionary = built[job.wall.segs[job.seg].id]
 	b.done += 1; dirty = true; changed.emit()
-	unit_done.emit("build")
+	book.progress(int(job.ref))
 	if stores.earth() >= int(B().earth_per_unit): stores.take_earth(job.pos, int(B().earth_per_unit))
 	elif not told.has("bank"):
 		told.bank = true; notes.announce("⚠ Not enough earth for the bank behind the wall (내탁): it goes up without it. Dig more to get earth.", true)
@@ -489,7 +564,7 @@ func _placed(job: Dictionary) -> void:   # one more section of wall, its bank be
 func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into the base or body, or timber into the pavilion
 	var p: Dictionary = job.part; var b: Dictionary = built[p.id]; var tower: bool = p.kind == "tower"
 	dirty = true; changed.emit()
-	unit_done.emit(p.kind)
+	book.progress(int(job.ref))
 	if b.stage == "dam":   # one more basket of earth on the cofferdam
 		b.dam += 1; stores.take_earth(job.pos, int(B().dam_earth))
 		if int(b.dam) < int(job.units): return
@@ -528,6 +603,7 @@ func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into th
 
 
 func tick(dt: float) -> void:
+	book.tick()
 	for c in carts.duplicate(): _drive(c, dt)
 	for w in plan.walls:   # weak foundations: a crack, then maybe it comes down
 		for s in w.segs:
@@ -582,7 +658,7 @@ func dam_back(p: Dictionary) -> float:   # how far upstream of the floodgate the
 # ---------------------------------------------------------------- after a load: pick up what was still being built
 
 func rows() -> Array:   # Construction's lines for the work list: stone (and timber) at the work and on the carts; what's picked, not ordered
-	var out: Array = []
+	var out: Array = book.rows(cancel)
 	var at_piles := 0; var on_carts := 0; var wood_at := 0
 	for j in jobs:
 		if j.has("part") and state_of(j.part).stage == "wood": wood_at += int(state_of(j.part).stone)
@@ -596,7 +672,7 @@ func rows() -> Array:   # Construction's lines for the work list: stone (and tim
 func to_save() -> Dictionary:
 	var out := {}
 	for id in built: out[str(id)] = built[id]
-	return {"built": out}
+	return {"built": out, "build_orders": book.to_save()}
 
 
 func from_save(sv: Dictionary) -> void:   # the building records (a save from before 3.21 kept them in the plan: the plan hands those over), then the work under way
@@ -604,30 +680,20 @@ func from_save(sv: Dictionary) -> void:   # the building records (a save from be
 	if sv.has("built"):
 		for k in sv.built: built[int(k)] = sv.built[k]
 	else: built = plan.take_legacy_built()
+	book.from_save(sv.get("build_orders", []))
 	restore()
 
 
-func restore() -> void:
+func restore() -> void:   # (a loaded game) the work under way picks up where it was
 	for wi in plan.walls.size():
 		var w: Dictionary = plan.walls[wi]
 		for k in plan.seg_count(w):
 			var s: Dictionary = w.segs[k]
 			if not built.has(s.id) or built[s.id].state != "building": continue
-			var units := units_of(w, k)
-			var job := {"wall": w, "seg": k, "units": units, "reserved": 0, "next": int(built[s.id].done), "due": 0, "t": 0.0}
-			job.pos = _pile_pos(w, k); job.pile = Node3D.new(); job.pile.position = job.pos; add_child(job.pile); jobs.append(job); _show_pile(job)
-			var still := units - int(built[s.id].done) - int(built[s.id].stone)   # (stone that hadn't arrived yet: send the carts again)
-			if still > 0: job.due = still; _send(job, still, _quarry(), false)
+			if book.find(int(built[s.id].get("ref", 0))).is_empty(): built[s.id].ref = _book_row(s, "build", w, k)   # (a save from before 3.21: no row kept)
+			_seg_job(w, k)
 	for p in plan.parts:
 		if not built.has(p.id) or built[p.id].state != "building": continue
-		var b: Dictionary = built[p.id]; var wood: bool = b.stage == "wood"
-		if b.stage == "dam":   # (still heaping the cofferdam: the earth's at hand)
-			var jd := {"part": p, "units": int(B().dam_units), "reserved": 0, "next": int(b.dam), "due": 0, "t": 0.0}
-			jd.pos = _gate_pile(p); jd.pile = Node3D.new(); jd.pile.position = jd.pos; add_child(jd.pile); jobs.append(jd); b.stone = int(B().dam_units) - int(b.dam); _show_pile(jd)
-			continue
-		var units := gate_timber(p) if wood else gate_stone(p); var done := int(b.wood if wood else b.done)   # (a gate or a tower)
-		var job := {"part": p, "units": units, "reserved": 0, "next": done, "due": 0, "t": 0.0}
-		job.pos = _gate_pile(p); job.pile = Node3D.new(); job.pile.position = job.pos; add_child(job.pile); jobs.append(job); _show_pile(job)
-		var still := units - done - int(b.stone)
-		if still > 0: job.due = still; _send(job, still, stores.yard_pos() if wood else _quarry(), wood)
+		if book.find(int(built[p.id].get("ref", 0))).is_empty(): built[p.id].ref = _book_row(p, p.kind)
+		_part_job(p)
 	dirty = true

@@ -172,7 +172,7 @@ func _work(w: Dictionary, dt: float) -> void:   # the job at hand; logs go on th
 		"haul":   # loaded: to the yard
 			if walk(w, stores.yard_pos() + Vector3(randf_range(-2, 2), 0, 2.6), dt):
 				stores.deliver(int(w.logs)); changed.emit(); w.logs = 0; n.get_node("jige").visible = false; w.state = "pick"
-				_drop_empty_piles()
+				drop_empty_piles()
 				if stores.piles.is_empty() and logs_carried() == 0: notes.announce("✓ All the logs are in the yard: timber %d." % stores.timber())
 		"team_go":   # to their place round the 달구
 			var t: Dictionary = w.team
@@ -196,7 +196,7 @@ func _work(w: Dictionary, dt: float) -> void:   # the job at hand; logs go on th
 			if walk(w, w.home, dt): w.state = "idle"
 
 
-func _drop_empty_piles() -> void:
+func drop_empty_piles() -> void:
 	for p in stores.piles.duplicate():
 		if int(p.logs) <= 0 and int(p.reserved) <= 0 and not workers.any(func(w): return w.get("pile", {}) == p and w.state in ["stack", "fetch"]):
 			stores.remove_pile(p)
