@@ -12,6 +12,7 @@ signal changed                             # the plan changed: something to save
 
 const TalkBox = preload("res://gui/talk_box.gd")
 const PlanningView = preload("res://missions/fortress/planning_view.gd")
+const PlanningPanel = preload("res://missions/fortress/planning_panel.gd")
 const Construction = preload("res://missions/fortress/construction.gd")
 var construction: Construction   # what's being built (set once it's up): what's locked, what's picked
 var S: Dictionary               # the site's lines and numbers (site.json)
@@ -47,8 +48,7 @@ var gate_end := {}             # {wall, pt}: the gate tool tapped an open wall's
 var press_at := Vector2.ZERO
 var moved := false
 var bar: Control
-var panel: PanelContainer
-var panel_box: VBoxContainer
+var panel: PlanningPanel        # the settings of whatever you've tapped (planning_panel.gd)
 var info_l: Label
 var tool_bs := {}
 var mode_b: Button
@@ -81,8 +81,7 @@ func setup(cl: Control, work_tools: Control, lines: Dictionary, talk_box: TalkBo
 	info_l = Label.new(); info_l.add_theme_font_size_override("font_size", 17); info_l.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82))
 	info_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); info_l.add_theme_constant_override("outline_size", 4); bar.add_child(info_l)
 	# the settings panel: whatever you've tapped
-	panel = PanelContainer.new(); panel.add_theme_stylebox_override("panel", sb.call("tag.png", 10, Vector4(16, 10, 16, 12))); panel.visible = false; cl.add_child(panel)
-	panel_box = VBoxContainer.new(); panel_box.add_theme_constant_override("separation", 6); panel.add_child(panel_box)
+	panel = PlanningPanel.new(); panel.setup(self, sb, font); cl.add_child(panel)
 	_marks(); redraw()
 
 
@@ -262,7 +261,7 @@ func _release(at: Vector2) -> void:
 					_save_undo(); var w: Dictionary = walls[s.wall]; var p: Variant = _world(at)
 					if p != null:
 						w.pts.insert(s.seg + 1, p); w.segs.insert(s.seg + 1, _copy_seg(w.segs[s.seg]))
-						sel = {"wall": s.wall, "seg": s.seg}; redraw(); _changed(); _panel(); return
+						sel = {"wall": s.wall, "seg": s.seg}; redraw(); _changed(); panel.refresh(); return
 			_select(at)
 
 
@@ -282,11 +281,11 @@ func _finish_sketch() -> void:   # the finger's path becomes a wall: simplified 
 		if (w.pts[w.pts.size() - 1] as Vector2).distance_to(pts[0]) < 0.01:
 			for k in range(1, pts.size()): w.pts.append(pts[k]); w.segs.append(_copy_seg(w.segs[w.segs.size() - 1]))
 			if (w.pts[0] as Vector2).distance_to(w.pts[w.pts.size() - 1]) < 0.01 and w.pts.size() > 3: w.pts.pop_back(); w.closed = true; w.segs.resize(w.pts.size()); w.segs[w.pts.size() - 1] = _copy_seg(w.segs[0])
-			sel = {"wall": walls.find(w), "seg": w.segs.size() - 1 if not w.closed else 0}; redraw(); _changed(); _panel(); return
+			sel = {"wall": walls.find(w), "seg": w.segs.size() - 1 if not w.closed else 0}; redraw(); _changed(); panel.refresh(); return
 	var segs: Array = []
 	for k in (pts.size() if closed else pts.size() - 1): segs.append(_copy_seg(DEFAULT))
 	walls.append({"id": _new_id(), "pts": pts, "closed": closed, "segs": segs})
-	sel = {"wall": walls.size() - 1, "seg": 0}; redraw(); _changed(); _panel()
+	sel = {"wall": walls.size() - 1, "seg": 0}; redraw(); _changed(); panel.refresh()
 
 
 func _gate_end(at: Vector2) -> bool:   # the gate tool on an open wall's end: the first end, then the one across the gap (true: it was a wall end)
@@ -323,7 +322,7 @@ func _gap_gate(a: Dictionary, b: Dictionary) -> void:   # a gate across the gap 
 	parts.append({"id": _new_id(), "kind": "gate", "x": mid.x, "z": mid.y, "size": clampf(gap / Construction.GATE_L, Construction.SIZES.x, Construction.SIZES.y), "mat": "stone", "king": false})
 	if construction != null: construction.drop_picks()   # (walls changed places in the list)
 	notes.announce("A gate across the gap, %d m wide: the walls join through it." % roundi(gap / Q), false, "gate_gap")
-	sel = {"part": parts.size() - 1}; redraw(); _changed(); _panel()
+	sel = {"part": parts.size() - 1}; redraw(); _changed(); panel.refresh()
 
 
 func _place(kind: String, at: Vector2) -> void:   # tapped on a wall: it sits in the middle of the wall, right there; anywhere else: where you tapped
@@ -331,7 +330,7 @@ func _place(kind: String, at: Vector2) -> void:   # tapped on a wall: it sits in
 	if p == null: return
 	var s := hit_seg(at)
 	if s.is_empty() and not sel.is_empty():   # (something's selected: a tap on empty ground just closes its panel)
-		sel = {}; redraw(); _panel(); return
+		sel = {}; redraw(); panel.refresh(); return
 	if kind == "floodgate":   # near where a wall crosses the stream: it goes right over the water
 		var best: Variant = null; var bd: float = maxf(15.0, 50.0 * view.m_per_px())
 		for h in _crosses_stream():
@@ -344,7 +343,7 @@ func _place(kind: String, at: Vector2) -> void:   # tapped on a wall: it sits in
 	parts.append({"id": _new_id(), "kind": kind, "x": p.x, "z": p.y, "size": 1.0, "mat": "stone", "king": false})
 	if kind == "tower": parts.back().merge(TOWER.duplicate())
 	if kind == "floodgate": parts.back().merge(FLOOD.duplicate())
-	sel = {"part": parts.size() - 1}; redraw(); _changed(); _panel()
+	sel = {"part": parts.size() - 1}; redraw(); _changed(); panel.refresh()
 
 
 func _delete_at(at: Vector2) -> void:   # a part (not the King's gates), a point, or a whole wall
@@ -359,15 +358,15 @@ func _delete_at(at: Vector2) -> void:   # a part (not the King's gates), a point
 		if w.segs.size() > 0: w.segs.remove_at(mini(h.pt, w.segs.size() - 1))
 		if w.pts.size() < 2 or (w.closed and w.pts.size() < 3): walls.erase(w)
 		elif w.closed and w.segs.size() != w.pts.size(): w.segs.resize(w.pts.size())
-		sel = {}; redraw(); _changed(); _panel(); return
+		sel = {}; redraw(); _changed(); panel.refresh(); return
 	var pi := hit_part(at)
 	if pi >= 0:
 		if parts[pi].king: return   # (the King's gates stay)
-		_save_undo(); parts.remove_at(pi); sel = {}; redraw(); _changed(); _panel(); return
+		_save_undo(); parts.remove_at(pi); sel = {}; redraw(); _changed(); panel.refresh(); return
 	var s := hit_seg(at)
 	if not s.is_empty():
 		if _refuse_wall(walls[s.wall]): return
-		_save_undo(); walls.remove_at(s.wall); sel = {}; redraw(); _changed(); _panel()
+		_save_undo(); walls.remove_at(s.wall); sel = {}; redraw(); _changed(); panel.refresh()
 
 
 func _select(at: Vector2) -> void:
@@ -376,7 +375,7 @@ func _select(at: Vector2) -> void:
 	else:
 		var s := hit_seg(at)
 		sel = s if not s.is_empty() else {}
-	redraw(); _panel()
+	redraw(); panel.refresh()
 
 
 func _save_undo(same_setting := "") -> void:   # same_setting: pressing + or − again on one setting of one thing is still the one change
@@ -416,7 +415,7 @@ func _undo() -> void:   # the plan goes back a step; the building doesn't: what'
 		if locked(now_p[id]): ps.append(now_p[id])
 	walls = ws; parts = ps; sel = {}
 	construction.drop_picks()   # (picks point at walls and parts by place in the list: start them over)
-	redraw(); _changed(); _panel()
+	redraw(); _changed(); panel.refresh()
 
 
 func _new_id() -> int:
@@ -450,118 +449,37 @@ func _changed() -> void:
 	changed.emit(); _info()
 
 
-# ---------------------------------------------------------------- the settings panel
+# ---------------------------------------------------------------- settings (the panel, planning_panel.gd, shows them)
 
-func _panel() -> void:
-	for c in panel_box.get_children(): c.queue_free()
-	panel.visible = not sel.is_empty() and on and view.map_view
-	if not panel.visible: return
-	if sel.has("part"): _part_panel(parts[sel.part]); return
-	var w: Dictionary = walls[sel.wall]; var s: Dictionary = w.segs[sel.seg]
-	_title("성벽 · wall  (%s)" % ("한 바퀴 · loop" if w.closed else "%d개 구간 · stretches" % seg_count(w)))
-	_line("길이 · length: 이 구간 %d m · 전체 %d m" % [roundi(seg_len(w, sel.seg) / Q), roundi(_wall_len(w) / Q)])
-	_stepper("높이 · height", s, "h", 3, 9, "m")
-	_stepper("두께 · thickness", s, "t", 3, 10, "m")
-	_options("재료 · material", s, "mat", [["돌", "stone", "stone"], ["벽돌", "brick", "brick"], ["돌+벽돌", "both", "both"]])
-	if s.mat != "stone": _options("벽돌 무늬 · brick pattern", s, "pattern", [["一", "rows", 0], ["井", "cross", 1], ["人", "herringbone", 2]])
-	_options("여장 · parapet", s, "parapet", [["없음", "none", "none"], ["바깥", "outside", "out"], ["양쪽", "both", "both"]])
-	if s.parapet != "none": _stepper("총안 간격 · gun-hole spacing", s, "gap", 2, 6, "m")
-	var sc := Button.new(); sc.text = "적용: 성벽 전체 · applies to the whole wall" if scope_all else "적용: 이 구간만 · applies to this stretch"
-	sc.add_theme_font_size_override("font_size", 16); sc.pressed.connect(func(): scope_all = not scope_all; _panel()); panel_box.add_child(sc)
-	_line("예상 비용 · estimate: %s냥" % Treasury.fmt(roundi(_wall_cost(w))))
+func deselect() -> void:   # nothing picked: the panel closes
+	sel = {}; redraw(); panel.refresh()
 
 
-func _part_panel(p: Dictionary) -> void:
-	var kinds := {"gate": "문 · gate", "tower": "망루 · watchtower", "floodgate": "수문 · floodgate", "market": "장터 · market"}
-	_title(("%s · %s" % [p.ko, p.en]) if p.king else kinds[p.kind])
-	if p.king: _line("전하께서 정하신 자리 · placed by the King")
-	if p.kind == "market": _line("성 안 · inside the walls" if inside_walls(Vector2(p.x, p.z)) else "성 밖 · outside the walls: the King wants it inside")
-	else: _line("성벽에 붙음 · on a wall" if on_wall(p) else "성벽에 안 붙음: 무너짐 · not on a wall: it will fall")
-	var base: float = {"gate": Construction.GATE_L, "tower": Construction.TOWER_L, "floodgate": Construction.PASSAGE, "market": Construction.MARKET_L}[p.kind] / Q   # real metres at size 1
-	_stepper_m("너비 · width" if p.kind != "floodgate" else "물길 너비 · passage width", p, base)
-	if p.kind != "market": _options("재료 · material", p, "mat", [["돌", "stone", "stone"], ["벽돌", "brick", "brick"]])   # (a market's stalls are timber)
-	if p.kind == "tower":   # the watchtower's own settings (the user's list: height, material, windows, embrasures, a pavilion on top)
-		_stepper("높이 · height", p, "h", 5, 14, "m")
-		_stepper("총안 · gun holes (a face)", p, "guns", 0, 6, "")
-		_stepper("창 · windows (a face)", p, "win", 0, 3, "")
-		if float(p.win) > 0: _options("창 위 · window tops", p, "win_top", [["아치", "arch", "arch"], ["평평", "flat", "flat"]])
-		_options("누각 · pavilion on top", p, "roof", [["있음", "yes", "yes"], ["없음", "none", "no"]])
-	if p.kind == "floodgate":   # the user's list: frequency (how many you place), size, shape
-		_stepper("물길 · water passages", p, "arches", 3, 9, "")
-		_options("물길 위 · passage tops", p, "top", [["홍예", "arch", "arch"], ["평평", "flat", "flat"]])
-		_options("쇠창살 · iron grates", p, "grates", [["있음", "yes", "yes"], ["없음", "none", "no"]])
-		_options("누각 · pavilion on top", p, "roof", [["있음", "yes", "yes"], ["없음", "none", "no"]])
-	_line("예상 비용 · estimate: %s냥" % Treasury.fmt(part_cost(p)))
+func toggle_scope() -> void:   # settings change the whole wall, or just the stretch
+	scope_all = not scope_all; panel.refresh()
 
 
-func _title(t: String) -> void:   # the heading, and ✕ to close the panel
-	var row := HBoxContainer.new(); panel_box.add_child(row)
-	var l := Label.new(); l.text = t; l.add_theme_font_size_override("font_size", 22); l.add_theme_font_override("font", font); l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12))
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(l)
-	var x := Button.new(); x.text = "✕"; x.custom_minimum_size = Vector2(56, 48); x.add_theme_font_size_override("font_size", 24); row.add_child(x)
-	x.pressed.connect(func(): sel = {}; redraw(); _panel())
-
-
-func _line(t: String) -> void:
-	var l := Label.new(); l.text = t; l.add_theme_font_size_override("font_size", 17); l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); panel_box.add_child(l)
-
-
-func _stepper(name: String, d: Dictionary, key: String, lo: float, hi: float, unit: String, step := 1.0) -> void:
-	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); panel_box.add_child(row)
-	var l := Label.new(); l.text = name; l.custom_minimum_size.x = 210; l.add_theme_font_size_override("font_size", 17); l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); row.add_child(l)
-	for sgn in [-1, 1]:
-		var b := Button.new(); b.text = "−" if sgn < 0 else "+"; b.custom_minimum_size = Vector2(52, 44); b.add_theme_font_size_override("font_size", 24)
-		b.pressed.connect(func(): _apply_set(d, key, clampf(float(d[key]) + sgn * step, lo, hi)))
-		row.add_child(b)
-		if sgn < 0:
-			var x := snappedf(float(d[key]), 0.1)
-			var v := Label.new(); v.text = ("%d %s" % [int(x), unit] if is_equal_approx(x, roundf(x)) else "%s %s" % [str(x), unit]).strip_edges(); v.custom_minimum_size.x = 70; v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			v.add_theme_font_size_override("font_size", 20); v.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); row.add_child(v)
-
-
-func _stepper_m(name: String, p: Dictionary, base: float) -> void:   # a part's size, in real metres (it's kept as × its usual size): 2 m a press
-	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); panel_box.add_child(row)
-	var l := Label.new(); l.text = name; l.custom_minimum_size.x = 210; l.add_theme_font_size_override("font_size", 17); l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); row.add_child(l)
-	var lo := ceilf(base * Construction.SIZES.x); var hi := floorf(base * Construction.SIZES.y)
-	for sgn in [-1, 1]:
-		var b := Button.new(); b.text = "−" if sgn < 0 else "+"; b.custom_minimum_size = Vector2(52, 44); b.add_theme_font_size_override("font_size", 24)
-		b.pressed.connect(func(): _apply_set(p, "size", clampf(roundf(float(p.size) * base) + sgn * 2.0, lo, hi) / base))
-		row.add_child(b)
-		if sgn < 0:
-			var v := Label.new(); v.text = "%d m" % roundi(float(p.size) * base); v.custom_minimum_size.x = 70; v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			v.add_theme_font_size_override("font_size", 20); v.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); row.add_child(v)
-
-
-func _options(name: String, d: Dictionary, key: String, opts: Array) -> void:   # [korean, english, value]: on one row with its name
-	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 6); panel_box.add_child(row)
-	var l := Label.new(); l.text = name; l.custom_minimum_size.x = 210; l.add_theme_font_size_override("font_size", 17); l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); row.add_child(l)
-	for o in opts:
-		var b := Button.new(); b.text = "%s\n%s" % [o[0], o[1]]; b.custom_minimum_size = Vector2(104, 52); b.add_theme_font_size_override("font_size", 15)
-		if d[key] == o[2]: b.modulate = Color(1.3, 1.15, 0.6)
-		b.pressed.connect(func(): _apply_set(d, key, o[2])); row.add_child(b)
-
-
-func _apply_set(d: Dictionary, key: String, v: Variant) -> void:   # one stretch, or the whole wall (the stretches not built yet)
+func apply_set(d: Dictionary, key: String, v: Variant) -> void:   # one stretch, or the whole wall (the stretches not built yet)
 	var all := sel.has("wall") and scope_all
 	if (all and walls[sel.wall].segs.all(locked)) or (not all and locked(d)):
-		notes.announce("That's being built (or built): its settings stay as they are.", true); _panel(); return
+		notes.announce("That's being built (or built): its settings stay as they are.", true); panel.refresh(); return
 	_save_undo("%s %s %s" % [d.get("id", -1), key, all])
 	if all:
 		for s in walls[sel.wall].segs:
 			if not locked(s): s[key] = v
 	else: d[key] = v
-	redraw(); _changed(); _panel()
+	redraw(); _changed(); panel.refresh()
 
 
 # ---------------------------------------------------------------- what it costs, what's wrong with it
 
-func _wall_len(w: Dictionary) -> float:
+func wall_len(w: Dictionary) -> float:
 	var t := 0.0
 	for k in seg_count(w): t += seg_len(w, k)
 	return t
 
 
-func _wall_cost(w: Dictionary) -> float:   # real metres × height × thickness × the material's rate
+func wall_cost(w: Dictionary) -> float:   # real metres × height × thickness × the material's rate
 	var c: Dictionary = S.plan.cost; var t := 0.0
 	for k in seg_count(w):
 		var s: Dictionary = w.segs[k]; t += seg_len(w, k) / Q * float(s.h) * float(s.t) * float(c[s.mat])
@@ -580,7 +498,7 @@ func part_cost(p: Dictionary) -> int:   # a gate (the King's north and south one
 
 func total_cost() -> int:
 	var t := 0.0
-	for w in walls: t += _wall_cost(w)
+	for w in walls: t += wall_cost(w)
 	for p in parts: t += part_cost(p)
 	return roundi(t)
 
@@ -588,7 +506,7 @@ func total_cost() -> int:
 func _info() -> void:
 	if info_l == null: return
 	var n := 0.0
-	for w in walls: n += _wall_len(w)
+	for w in walls: n += wall_len(w)
 	info_l.text = "성벽 %d m (실제) · 문 %d\n예상 %s냥\nwall %d m, %d gates · estimate" % [roundi(n / Q), parts.filter(func(p): return p.kind == "gate").size(), Treasury.fmt(total_cost()), roundi(n / Q), parts.filter(func(p): return p.kind == "gate").size()]   # (the King's gates count from the start)
 
 

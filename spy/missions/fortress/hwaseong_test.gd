@@ -505,17 +505,17 @@ func _run_test() -> void:
 	_check(plan.sel.get("wall", -1) == 0 and plan.panel.visible, "tap a stretch of wall: its settings")
 	await _shot("hwaseong_plan_panel")
 	var h0 := int(w0.segs[plan.sel.seg].h)
-	plan._apply_set(w0.segs[plan.sel.seg], "h", h0 + 2); plan._apply_set(w0.segs[plan.sel.seg], "mat", "brick"); plan._apply_set(w0.segs[plan.sel.seg], "parapet", "both")
+	plan.apply_set(w0.segs[plan.sel.seg], "h", h0 + 2); plan.apply_set(w0.segs[plan.sel.seg], "mat", "brick"); plan.apply_set(w0.segs[plan.sel.seg], "parapet", "both")
 	_check(int(w0.segs[plan.sel.seg].h) == h0 + 2 and w0.segs[plan.sel.seg].mat == "brick" and w0.segs.filter(func(x): return x.mat == "brick").size() == 1, "height, material, parapet: just this stretch")
-	plan.scope_all = true; plan._apply_set(w0.segs[plan.sel.seg], "t", 8); plan.scope_all = false
+	plan.scope_all = true; plan.apply_set(w0.segs[plan.sel.seg], "t", 8); plan.scope_all = false
 	_check(w0.segs.all(func(x): return int(x.t) == 8), "or the whole wall at once")
-	plan._apply_set(w0.segs[plan.sel.seg], "h", 9); plan._apply_set(w0.segs[plan.sel.seg], "t", 3)
+	plan.apply_set(w0.segs[plan.sel.seg], "h", 9); plan.apply_set(w0.segs[plan.sel.seg], "t", 3)
 	_check(plan.problems().has(S.plan.review.thin), "tall and thin: the stonemason says it'll fall over")
 	plan._undo(); plan._undo()
 	_check(plan.problems().has(S.plan.review.thin) == false, "되돌리기: undo")
 	w0 = plan.walls[0]
 	var sk := 0; var hs := int(w0.segs[sk].h); var ts := int(w0.segs[sk].t)
-	plan._apply_set(w0.segs[sk], "t", ts - 1); for k in 3: plan._apply_set(w0.segs[sk], "h", hs - 1 - k)
+	plan.apply_set(w0.segs[sk], "t", ts - 1); for k in 3: plan.apply_set(w0.segs[sk], "h", hs - 1 - k)
 	plan._undo(); w0 = plan.walls[0]
 	_check(int(w0.segs[sk].h) == hs and int(w0.segs[sk].t) == ts - 1, "pressing − three times on the height is one change: one undo takes it all back, not the thickness before it")
 	plan._undo(); w0 = plan.walls[0]
@@ -537,7 +537,7 @@ func _run_test() -> void:
 	await _tap_world(gq + Vector2(4, 0))
 	var gg: Dictionary = plan.parts.back(); var gw := roundi(float(gg.size) * Construction.GATE_L / Ground.Q)
 	_check(plan.walls.size() == nw0 + 1 and gg.kind == "gate" and plan.on_wall(gg) and Vector2(gg.x, gg.z).distance_to(gq) < 0.5 and gw == 32, "then the other end: a gate fills the gap (%d m) and the two walls join through it" % gw)
-	_check(plan.panel.visible and plan.panel_box.find_children("*", "Label", true, false).any(func(l): return l.text == "32 m"), "its panel gives its width in metres (32 m), not × a size")
+	_check(plan.panel.visible and plan.panel.box.find_children("*", "Label", true, false).any(func(l): return l.text == "32 m"), "its panel gives its width in metres (32 m), not × a size")
 	await _tap_world(gq + Vector2(-30, 0)); await _tap_world(gq + Vector2(30, 0))
 	_check(plan.parts.back() == gg and plan.walls.size() == nw0 + 1, "a gap wider than a gate can span (60 m): no gate")
 	plan._undo(); plan._undo(); plan._undo()
@@ -632,9 +632,9 @@ func _run_test() -> void:
 	_check(plan.walls.any(func(x): return is_same(x, wl)), "or deleted")
 	plan.tool = ptool
 	plan.sel = {"wall": plan.walls.find(wl), "seg": 0}; var lh := int(wl.segs[0].h); var lt2 := int(wl.segs[2].t)
-	plan._apply_set(wl.segs[0], "h", lh + 3)
+	plan.apply_set(wl.segs[0], "h", lh + 3)
 	_check(int(wl.segs[0].h) == lh and t_note_shown("That's being built (or built): its settings stay"), "a stretch being built: its height can't change (the stone wall would change with it)")
-	plan.scope_all = true; plan._apply_set(wl.segs[0], "t", lt2 + 2); plan.scope_all = false
+	plan.scope_all = true; plan.apply_set(wl.segs[0], "t", lt2 + 2); plan.scope_all = false
 	_check(int(wl.segs[0].t) != lt2 + 2 and int(wl.segs[1].t) != lt2 + 2 and int(wl.segs[2].t) == lt2 + 2, "the whole wall at once: only the stretch not built changes")
 	var lb0: Dictionary = t_b(wl.segs[0]); var walls0: Array = plan.walls.duplicate()
 	plan._undo()
@@ -721,13 +721,13 @@ func _run_test() -> void:
 	plan.parts.append({"id": plan._new_id(), "kind": "tower", "x": tq1.x, "z": tq1.y, "size": 1.0, "mat": "stone", "king": false}); var t1: Dictionary = plan.parts.back(); t1.merge(plan.TOWER.duplicate())
 	plan.parts.append({"id": plan._new_id(), "kind": "tower", "x": tq2.x, "z": tq2.y, "size": 1.0, "mat": "brick", "king": false}); var t2: Dictionary = plan.parts.back(); t2.merge(plan.TOWER.duplicate())
 	t1.win = 2.0; t1.h = 9.0; t2.win = 2.0; t2.win_top = "flat"; t2.roof = "no"
-	for c in plan.panel_box.get_children(): c.free()
-	plan._part_panel(t1)
+	for c in plan.panel.box.get_children(): c.free()
+	plan.panel._part_panel(t1)
 	var texts := ""
-	for c in plan.panel_box.find_children("*", "", true, false):
+	for c in plan.panel.box.find_children("*", "", true, false):
 		if c is Label or c is Button: texts += c.text + " | "
 	_check(texts.contains("높이") and texts.contains("총안") and texts.contains("창 · windows") and texts.contains("창 위") and texts.contains("누각"), "a watchtower's settings: height, gun holes, windows, arched or flat window tops, a pavilion on top")
-	for c in plan.panel_box.get_children(): c.free()
+	for c in plan.panel.box.get_children(): c.free()
 	t1.h = 4.0
 	_check(plan.problems().has(S.plan.review.tower_low), "a watchtower lower than the wall: the stonemason says you can't see over it")
 	t1.h = 9.0
@@ -789,12 +789,12 @@ func _run_test() -> void:
 	var fgs: Array = plan.parts.filter(func(p): return p.kind == "floodgate")
 	var f1: Dictionary = fgs[0]; var f2: Dictionary = fgs[1]
 	f2.top = "flat"; f2.grates = "no"; f2.roof = "no"
-	for c in plan.panel_box.get_children(): c.free()
-	plan._part_panel(f1)
+	for c in plan.panel.box.get_children(): c.free()
+	plan.panel._part_panel(f1)
 	var ftexts := ""
-	for c in plan.panel_box.find_children("*", "", true, false):
+	for c in plan.panel.box.find_children("*", "", true, false):
 		if c is Label or c is Button: ftexts += c.text + " | "
-	for c in plan.panel_box.get_children(): c.free()
+	for c in plan.panel.box.get_children(): c.free()
 	_check(ftexts.contains("물길 · water passages") and ftexts.contains("홍예") and ftexts.contains("쇠창살") and ftexts.contains("누각"), "a floodgate's settings: how many passages, arched or flat, iron grates, a pavilion")
 	_check(plan.problems().has(S.plan.review.no_grates) and plan.problems().has(S.plan.review.flood_flat) and not plan.problems().has(S.plan.review.stream), "no grates and flat tops: the stonemason warns about both (and the crossings are covered)")
 	t_set_money(2000000); t_set_timber(200)
@@ -1002,7 +1002,7 @@ func _plea_check() -> void:
 ## progress on the phone survives.
 func _fortress_price_check() -> void:   # the whole of Hwaseong built properly costs about what the King gave (870,000냥), never more: 5,744 m of 5 m stone wall 6 m thick, its ground cleared, dug and packed, 4 gates (2 big), 2 floodgates, 12 watchtowers
 	var L := 5744.0; var fp: Dictionary = plan.footprint(); var len_now := 0.0
-	for w in plan.walls: len_now += plan._wall_len(w) / Ground.Q
+	for w in plan.walls: len_now += plan.wall_len(w) / Ground.Q
 	var per_cell := 0.0; var c: Dictionary = S.cost
 	for i in fp:
 		if ground.has_pine(i): per_cell += int(c.trees)
