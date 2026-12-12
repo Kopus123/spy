@@ -1,0 +1,113 @@
+{
+ "_about": "(tests only) one worked line with its facts and test letters, so the relay and the checker are tested before the user's lines are in; the real lines are in letters.json, from the user's doc. Never shown in the game.",
+ "lines": [
+  {
+   "id": "packing",
+   "who": "석수 · the stonemason",
+   "when": "cracked",
+   "ko": "",
+   "means": "That's why we pound the earth in thin layers, a hand deep at a time, and keep pounding each layer until the rammer bounces back.",
+   "words": {},
+   "gain": [
+    1800,
+    "The Boston customs house footings went in your way. The inspector passed them first time, and we've got the next contract."
+   ],
+   "facts": [
+    {
+     "name": "pound",
+     "counts": [
+      "pound",
+      "ram",
+      "tamp",
+      "beat",
+      "stamp",
+      "pack",
+      "compact",
+      "hammer",
+      "pummel"
+     ],
+     "against": [
+      "pour",
+      "dump",
+      "loose"
+     ],
+     "ask": "What did they do to the earth?",
+     "loss": [
+      1500,
+      "We just shovelled the Hartford footings full and smoothed them over. Soft as bread: we dug it all out again."
+     ]
+    },
+    {
+     "name": "thin layers",
+     "counts": [
+      "thin layer",
+      "layer",
+      "hand deep",
+      "few inch",
+      "little at a time",
+      "bit by bit",
+      "bit at a time",
+      "inch at a time"
+     ],
+     "against": [
+      "thick layer",
+      "all at once",
+      "one go",
+      "one layer",
+      "deep layer",
+      "foot deep",
+      "at one time"
+     ],
+     "ask": "How much earth did they put in at a time?",
+     "loss": [
+      2400,
+      "We rammed the Hartford bank's footings in one deep fill, like you wrote. It settled two inches by spring, and we're paying to shore it up."
+     ]
+    },
+    {
+     "name": "until it bounces",
+     "counts": [
+      "bounce",
+      "spring back",
+      "rebound",
+      "until hard",
+      "until solid",
+      "until firm",
+      "rock hard"
+     ],
+     "against": [
+      "few times",
+      "once",
+      "lightly",
+      "gently",
+      "couple of times"
+     ],
+     "ask": "How long did they pound each layer?",
+     "loss": [
+      1200,
+      "We gave each layer a few blows and moved on. The cellar floor sank at one corner."
+     ]
+    }
+   ],
+   "right": [
+    "The mason says they pound the earth in thin layers, a hand deep at a time, and keep ramming each layer until the rammer bounces back.",
+    "They tamp the soil a few inches at a time and beat every layer till it's rock hard.",
+    "Pack the dirt in thin layers. Keep hammering each one until the tool springs back."
+   ],
+   "wrong": [
+    [
+     "They pound the earth in one thick layer until it bounces back.",
+     "thin layers"
+    ],
+    [
+     "They lay the earth a hand deep at a time and pound each layer a few times.",
+     "until it bounces"
+    ],
+    [
+     "They don't pound the earth; they lay it in thin layers until it's hard.",
+     "pound"
+    ]
+   ]
+  }
+ ]
+}

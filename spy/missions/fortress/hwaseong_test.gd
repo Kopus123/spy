@@ -104,6 +104,9 @@ func _run_test() -> void:
 	get_window().position = Vector2i(-3000, 60)
 	await get_tree().process_frame
 	print("== hwaseong")
+	var real: Array = letters.lines
+	_check(not real.is_empty() and real.all(func(l): return l.when in Letters.EVENTS), "the doc's %d lines each come on an event the site announces" % real.size())
+	letters.use(JSON.parse_string(FileAccess.get_file_as_string("res://missions/fortress/test_saves/letters_example.json")).lines, S.gloss)   # (a worked line with its facts, until the user's are in)
 	for v in ["start", "map"]:
 		if v == "map": view.toggle_map()
 		for k in 5: await get_tree().process_frame
@@ -871,6 +874,10 @@ func _letters_check() -> void:
 	_check(bad.is_empty(), "every line's test letters from the doc read as they should (%d lines)%s" % [letters.lines.size(), "" if bad.is_empty() else ": " + "; ".join(bad.slice(0, 4))])
 	_check(LetterCheck.check("They did not pound it, and never in thin layers.", letters.line("packing").facts) == {"pound": "wrong", "thin layers": "wrong", "until it bounces": "missing"}, "not and never turn a fact round; a fact not mentioned is missing, not wrong")
 	_check(letters.said.has("packing") and letters.waiting.has("packing"), "when the wall cracked, the stonemason told you how the earth should be packed (waiting for your letter)")
+	var ph := {"id": "ph", "who": "석수 · the stonemason", "when": "fell_loose", "ko": "", "means": "", "words": {}, "facts": []}
+	letters.lines.append(ph); letters.heard("fell_loose"); await get_tree().process_frame
+	_check(box.visible and box.ko_text.contains("line to come") and not letters.waiting.has("ph"), "a line not written yet: said as a placeholder in brackets, and it's in no letter")
+	box.skip(); letters.lines.erase(ph)
 	_check(letter_b.text.begins_with("편지 1"), "the letter button says one thing is waiting to be told")
 	var was := letters.dollars
 	await _finger(letter_b)

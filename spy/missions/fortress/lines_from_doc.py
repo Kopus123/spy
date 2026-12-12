@@ -5,7 +5,8 @@ checker's facts and test letters sit under it. This turns it into data; never ed
 
     python spy/missions/fortress/lines_from_doc.py [the exported .md]
 
-With no file it takes the newest "화성 · Lines to relay*.md" in Downloads (the doc's ⋯ → Export → Markdown).
+A line with no facts (a placeholder, or Korean written but facts not added yet) is said in the game but isn't
+in any letter. With no file it takes the newest "화성 · Lines to relay*.md" in Downloads (the doc's ⋯ → Export → Markdown).
 It stops on anything it can't read (a missing field, a When that isn't an event, a wrong letter naming no fact), and
 lists Korean words with no meaning yet (not in site.json's glosses or the line's New words).
 """
@@ -50,8 +51,14 @@ def read(md):
             elif re.match(r"^\s+- ", raw) and cur:
                 fields[cur]["items"].append(unescape(re.sub(r"^\s+- ", "", raw)))
         where = f"line '{name}'"
-        for f in ["who", "when", "means", "facts"]:
-            if f not in fields or not (fields[f]["text"] or fields[f]["items"]): sys.exit(f"{where}: '{f.title()}:' is missing or empty")
+        for f in ["who", "when"]:
+            if f not in fields or not fields[f]["text"]: sys.exit(f"{where}: '{f.title()}:' is missing or empty")
+        ko = fields.get("korean", {"text": ""})["text"]; means = fields.get("means", {"text": ""})["text"]
+        if not means and fields.get("facts", {"items": []})["items"]: sys.exit(f"{where}: facts but no 'Means:'")
+        if not fields.get("facts", {"items": []})["items"]:   # a placeholder, or written but its facts not added yet: said, not in any letter
+            out.append({"id": name, "who": fields["who"]["text"], "when": fields["when"]["text"], "ko": ko, "means": means, "words": {}, "facts": []})
+            if out[-1]["when"] not in events: sys.exit(f"{where}: When: {out[-1]['when']!r} isn't one of the events in the doc's table ({', '.join(sorted(events))})")
+            continue
         when = fields["when"]["text"]
         if when not in events: sys.exit(f"{where}: When: {when!r} isn't one of the events in the doc's table ({', '.join(sorted(events))})")
         nw = fields.get("new words", {"text": "", "items": []})
@@ -97,14 +104,15 @@ def main():
     lines = read(src.read_text(encoding="utf8"))
     gloss = json.loads((HERE / "site.json").read_text(encoding="utf8")).get("gloss", {})
     data = {"_about": "GENERATED from the doc '화성 · Lines to relay' by lines_from_doc.py: don't edit; change the doc and run it again. "
-                      "Each line: who says it, when (a site event), the Korean (empty: the game shows the meaning in brackets), its meaning, "
+                      "Each line: who says it, when (a site event), the Korean (empty: a placeholder, shown in brackets), its meaning, "
                       "new words' meanings, what the firm gains if your letter gets every fact right, the facts (words that count for and "
-                      "against, your partner's question if it's left out, what it costs if wrong), and test letters (letters_test in hwaseong_test.gd).",
+                      "against, your partner's question if it's left out, what it costs if wrong), and test letters (tested by _letters_check in hwaseong_test.gd). No facts: said, but in no letter.",
             "lines": lines}
     OUT.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
     print(f"{len(lines)} lines from {src.name} → {OUT.name}")
     for l in lines:
-        if not l["ko"]: print(f"  {l['id']}: no Korean yet (the game shows the meaning in brackets)")
+        if not l["ko"]: print(f"  {l['id']}: placeholder (no Korean yet)")
+        elif not l["facts"]: print(f"  {l['id']}: written, its facts and test letters still to add (said, not in any letter yet)")
         missing = [w for w in words_of(l["ko"]) if w and w not in gloss and w not in l["words"]]
         if missing: print(f"  {l['id']}: words with no meaning yet: {', '.join(missing)}")
 

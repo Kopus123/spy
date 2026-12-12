@@ -35,9 +35,13 @@ var gloss := {}                             # the site's glosses and every line'
 
 func setup(talk_box: TalkBox, site_notes: Notes, site_gloss: Dictionary) -> void:
 	box = talk_box; notes = site_notes
-	gloss = site_gloss.duplicate()
-	for l in lines: gloss.merge(l.get("words", {}))
+	use(lines, site_gloss)
 	box.closed.connect(_say_next)
+
+
+func use(the_lines: Array, site_gloss: Dictionary) -> void:   # the lines to say (the tests use a worked example instead of the doc's)
+	lines = the_lines; gloss = site_gloss.duplicate()
+	for l in lines: gloss.merge(l.get("words", {}))
 
 
 func line(id: String) -> Dictionary:
@@ -49,7 +53,9 @@ func line(id: String) -> Dictionary:
 func heard(event: String) -> void:   # something happened on site: the next line for it, if any is left, is said to you
 	for l in lines:
 		if l.when == event and not said.has(l.id):
-			said[l.id] = true; waiting.append(l.id); to_say.append(l.id); changed.emit()
+			said[l.id] = true; to_say.append(l.id)
+			if not l.facts.is_empty(): waiting.append(l.id)   # (a placeholder, or a line whose facts aren't in yet: said, but in no letter)
+			changed.emit()
 			_say_next.call_deferred()   # (after whatever the foreman says about it)
 			return
 
@@ -57,8 +63,9 @@ func heard(event: String) -> void:   # something happened on site: the next line
 func _say_next() -> void:
 	if to_say.is_empty() or box.visible: return
 	var l := line(to_say.pop_front())
-	var ko: String = l.ko if String(l.ko) != "" else "(%s)" % l.means   # (no Korean written yet: its meaning, in brackets)
+	var ko: String = l.ko if String(l.ko) != "" else "[ line to come ]"   # (a placeholder: the user hasn't written it yet)
 	box.say([{"who": l.who, "ko": ko}], "", gloss, Callable())
+	if l.facts.is_empty(): return
 	var who: String = String(l.who).split(" · ")[-1]
 	notes.announce("%s told you how it's done, in Korean. Josiah will want it: write to him (편지 · letter)." % (who.left(1).to_upper() + who.substr(1)))
 

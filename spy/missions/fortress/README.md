@@ -43,7 +43,7 @@ it loads with nothing lost, its records move to Construction, and the converted 
 ## Data
 `site.json`: every line the foreman, the stonemason and you say, the glosses, the costs, and the tuning numbers
 (crew size, speeds, work times, how long unpacked walls take to crack and fall). `court.json`: the council.
-`hwaseong.json`: the terrain, made by `tools/hwaseong_terrain.py` from the repo root. `letters.json`: the relay's lines, GENERATED from the user's doc "화성 · Lines to relay" by `lines_from_doc.py` (the doc's ⋯ → Export → Markdown, then `python spy/missions/fortress/lines_from_doc.py`); never edit it by hand. The user writes the Korean; the facts and test letters under each line are ours.
+`hwaseong.json`: the terrain, made by `tools/hwaseong_terrain.py` from the repo root. `letters.json`: the relay's lines, GENERATED from the user's doc "화성 · Lines to relay" by `lines_from_doc.py` (the doc's ⋯ → Export → Markdown, then `python spy/missions/fortress/lines_from_doc.py`); never edit it by hand. The user writes the Korean and its meaning (never give them English sentences to translate); the facts and test letters under each line are ours, added once a line is written. Until then a line is a placeholder: said in brackets, in no letter. The tests use `test_saves/letters_example.json`, one worked line.
 
 ## Keeping the shape
 `tools/check_structure.py` runs before every test (`python tools/spy.py test ...`). It fails the tests if a
