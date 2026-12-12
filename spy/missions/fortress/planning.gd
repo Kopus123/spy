@@ -33,8 +33,8 @@ const Groundworks = preload("res://missions/fortress/groundworks.gd")
 var groundworks: Groundworks     # marking the trench (set before setup)
 var stores: Node3D              # timber, earth (set before setup)
 var walls: Array = []          # {pts: [Vector2], closed: bool, segs: [settings]}: settings per stretch (pts[k] → pts[k+1])
-var parts: Array = []          # {kind: gate / tower / floodgate, x, z, size, mat, king: bool, key, ko}
-var tool := ""                 # "", wall, gate, tower, floodgate, delete
+var parts: Array = []          # {kind: gate / tower / floodgate / market, x, z, size, mat, king: bool, key, ko}
+var tool := ""                 # "", wall, gate, tower, floodgate, market, delete
 var sel := {}                  # {wall, seg} or {part}
 var scope_all := false         # settings change the whole wall, not just the stretch
 var history: Array = []        # undo
@@ -71,8 +71,8 @@ func setup(cl: Control, work_tools: Control, lines: Dictionary, talk_box: TalkBo
 	var bg := Panel.new(); var st := StyleBoxTexture.new(); st.texture = load("res://ui/dlg_frame.jpg")
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]: st.set_texture_margin(side, 40)
 	bg.add_theme_stylebox_override("panel", st); bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; bar.add_child(bg)
-	var names := {"wall": "성벽\nwall", "gate": "문\ngate", "tower": "망루\ntower", "floodgate": "수문\nfloodgate", "delete": "지우기\ndelete"}
-	for k in ["wall", "gate", "tower", "floodgate", "delete"]:
+	var names := {"wall": "성벽\nwall", "gate": "문\ngate", "tower": "망루\ntower", "floodgate": "수문\nfloodgate", "market": "장터\nmarket", "delete": "지우기\ndelete"}
+	for k in ["wall", "gate", "tower", "floodgate", "market", "delete"]:
 		var b: Button = button.call(bar, names[k], 21, Vector2(120, 96)); tool_bs[k] = b
 		b.pressed.connect(func(): tool = "" if tool == k else k; _marks())
 	var undo: Button = button.call(bar, "되돌리기\nundo", 20, Vector2(120, 96)); undo.pressed.connect(_undo); tool_bs["_undo"] = undo
@@ -90,7 +90,7 @@ func layout(r: Vector2) -> void:
 	mode_b.position = Vector2(8, r.y - 108)
 	bar.position = Vector2(0, r.y - 120); bar.size = Vector2(r.x, 120)
 	var x := 128.0
-	for k in ["wall", "gate", "tower", "floodgate", "delete", "_undo"]: tool_bs[k].position = Vector2(x, 12); x += 126
+	for k in ["wall", "gate", "tower", "floodgate", "market", "delete", "_undo"]: tool_bs[k].position = Vector2(x, 12); x += 126
 	tool_bs["_review"].position = Vector2(x, 12); x += 140
 	info_l.position = Vector2(x, 12)
 	panel.position = Vector2(16, 14)   # (at the top: tall settings stay clear of the tool bar)
@@ -252,7 +252,7 @@ func _release(at: Vector2) -> void:
 	match tool:
 		"gate":
 			if not _gate_end(at): _place(tool, at)
-		"tower", "floodgate": _place(tool, at)
+		"tower", "floodgate", "market": _place(tool, at)
 		"delete": _delete_at(at)
 		_:
 			if tool == "wall":   # tap on the line: a new point there
@@ -337,7 +337,7 @@ func _place(kind: String, at: Vector2) -> void:   # tapped on a wall: it sits in
 		for h in _crosses_stream():
 			if (h as Vector2).distance_to(p) < bd: bd = (h as Vector2).distance_to(p); best = h
 		if best != null: p = best; s = {}
-	if not s.is_empty():
+	if not s.is_empty() and kind != "market":   # (onto the wall; a market stands on its own, inside)
 		var e := seg_ends(walls[s.wall], s.seg); var a: Vector2 = e[0]; var b: Vector2 = e[1]
 		var t := clampf(((p as Vector2) - a).dot(b - a) / maxf((b - a).length_squared(), 0.0001), 0, 1); p = a + (b - a) * t
 	_save_undo()
@@ -472,13 +472,14 @@ func _panel() -> void:
 
 
 func _part_panel(p: Dictionary) -> void:
-	var kinds := {"gate": "문 · gate", "tower": "망루 · watchtower", "floodgate": "수문 · floodgate"}
+	var kinds := {"gate": "문 · gate", "tower": "망루 · watchtower", "floodgate": "수문 · floodgate", "market": "장터 · market"}
 	_title(("%s · %s" % [p.ko, p.en]) if p.king else kinds[p.kind])
 	if p.king: _line("전하께서 정하신 자리 · placed by the King")
-	_line("성벽에 붙음 · on a wall" if on_wall(p) else "성벽에 안 붙음: 무너짐 · not on a wall: it will fall")
-	var base: float = {"gate": Construction.GATE_L, "tower": Construction.TOWER_L, "floodgate": Construction.PASSAGE}[p.kind] / Q   # real metres at size 1
+	if p.kind == "market": _line("성 안 · inside the walls" if inside_walls(Vector2(p.x, p.z)) else "성 밖 · outside the walls: the King wants it inside")
+	else: _line("성벽에 붙음 · on a wall" if on_wall(p) else "성벽에 안 붙음: 무너짐 · not on a wall: it will fall")
+	var base: float = {"gate": Construction.GATE_L, "tower": Construction.TOWER_L, "floodgate": Construction.PASSAGE, "market": Construction.MARKET_L}[p.kind] / Q   # real metres at size 1
 	_stepper_m("너비 · width" if p.kind != "floodgate" else "물길 너비 · passage width", p, base)
-	_options("재료 · material", p, "mat", [["돌", "stone", "stone"], ["벽돌", "brick", "brick"]])
+	if p.kind != "market": _options("재료 · material", p, "mat", [["돌", "stone", "stone"], ["벽돌", "brick", "brick"]])   # (a market's stalls are timber)
 	if p.kind == "tower":   # the watchtower's own settings (the user's list: height, material, windows, embrasures, a pavilion on top)
 		_stepper("높이 · height", p, "h", 5, 14, "m")
 		_stepper("총안 · gun holes (a face)", p, "guns", 0, 6, "")
@@ -572,6 +573,7 @@ func part_cost(p: Dictionary) -> int:   # a gate (the King's north and south one
 	match p.kind:
 		"gate": return roundi(float(c.gate_big if p.get("king", false) and p.get("key", "") in ["north", "south"] else c.gate) * sz)
 		"floodgate": return roundi(float(c.floodgate) * sz * float(p.get("arches", 5.0)) / 5.0 + float(c.flood_grate) * float(p.get("arches", 5.0)) * sz * (1.0 if p.get("grates", "yes") == "yes" else 0.0) + (float(c.flood_roof) * sz if p.get("roof", "yes") == "yes" else 0.0))
+		"market": return roundi(float(c.market) * sz * sz)   # (its area: wider is deeper too)
 		"tower": return roundi(float(c.tower) * sz * float(p.get("h", 8.0)) / 8.0 + float(c.tower_window) * float(p.get("win", 0.0)) * 3 * sz + (float(c.tower_roof) * sz if p.get("roof", "yes") == "yes" else 0.0))
 	return roundi(float(c[p.kind]) * sz)
 
@@ -606,6 +608,21 @@ func seg_near(q: Vector2) -> Dictionary:   # the stretch a part sits on (its set
 			var e := seg_ends(w, k); var d := dist_seg(q, e[0], e[1])
 			if d < bd: bd = d; best = w.segs[k]
 	return best
+
+
+func loose(p: Dictionary) -> bool:   # a part that needs a wall and has none (it falls): not a market, which stands on its own
+	return p.kind != "market" and not on_wall(p)
+
+
+func inside_walls(q: Vector2) -> bool:   # inside a closed ring of wall (the King's market must be)
+	for w in walls:
+		if not w.closed or w.pts.size() < 3: continue
+		var inside := false; var n: int = w.pts.size()
+		for i in n:
+			var a: Vector2 = w.pts[i]; var b: Vector2 = w.pts[(i + 1) % n]
+			if (a.y > q.y) != (b.y > q.y) and q.x < a.x + (q.y - a.y) / (b.y - a.y) * (b.x - a.x): inside = not inside
+		if inside: return true
+	return false
 
 
 func on_wall(p: Dictionary) -> bool:   # a part touching some wall
@@ -697,7 +714,7 @@ func problem_list() -> Array:   # [english, korean]
 	var R: Dictionary = S.plan.review; var out: Array = []
 	if walls.is_empty(): return [["no walls drawn yet", R.no_walls]]
 	if not _has_loop(): out.append(["the walls don't go all the way round (the King asked for a loop)", R.no_loop])
-	if parts.any(func(p): return not p.king and not on_wall(p)): out.append(["a part stands on its own, off the walls: it would fall", R.part_loose])
+	if parts.any(func(p): return not p.king and loose(p)): out.append(["a part stands on its own, off the walls: it would fall", R.part_loose])
 	var cross := _crosses_stream()
 	if cross.any(func(h): return not has_floodgate_at(h)): out.append(["no floodgate where the wall crosses the stream", R.stream])   # (its arches have to span the water)
 	if parts.any(func(p): return p.kind == "floodgate" and p.get("grates", "yes") != "yes"): out.append(["a floodgate has no iron grates: enemies could come in along the stream", R.no_grates])

@@ -16,7 +16,7 @@ const LetterCheck = preload("res://missions/fortress/letter_check.gd")
 const TalkBox = preload("res://gui/talk_box.gd")
 const Notes = preload("res://missions/fortress/notes.gd")
 const EVENTS := ["cleared", "burned", "dug", "packed", "flooded", "dammed", "wall_built", "gate_built", "tower_built",
-	"floodgate_built", "cracked", "cracked_openings", "fell", "fell_loose", "washed_out"]   # (what the jobs announce; the doc's When: table lists the same)
+	"floodgate_built", "market_built", "cracked", "cracked_openings", "fell", "fell_loose", "washed_out"]   # (what the jobs announce; the doc's When: table lists the same)
 const START := 20000                        # the firm's money in America, in dollars
 const KEEP := 12                            # letters kept
 

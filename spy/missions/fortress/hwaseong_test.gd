@@ -870,11 +870,55 @@ func _run_test() -> void:
 	_check(copy2.plan.walls.size() == plan.walls.size() and copy2.plan.walls[0].pts.size() == plan.walls[0].pts.size() and copy2.plan.parts.size() == plan.parts.size() and copy2.plan.walls[0].closed, "the plan is saved: walls, their settings, the parts")
 	copy2.queue_free(); await get_tree().process_frame
 	view.toggle_map()
+	await _market_check()
 	await _letters_check()
 	await _plea_check()
 	await _old_save_check()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
+
+
+# ---------------------------------------------------------------- the King's market
+## Planned inside the ring; it needs no trench, only cleared ground; ordered on its own with 짓다 (a building), not 쌓다;
+## footing stones from the quarry, then timber stalls from the yard; it stands on its own and never falls.
+func _market_check() -> void:
+	var w0: Dictionary = plan.walls[0]; var mid := Vector2.ZERO
+	for q in w0.pts: mid += q
+	mid /= w0.pts.size()
+	_check(w0.closed and plan.inside_walls(mid) and not plan.inside_walls(mid + Vector2(5000, 0)), "inside the ring of wall, or not")
+	var loose_before := plan.problem_list().filter(func(pr): return String(pr[0]).contains("on its own")).size()
+	plan.parts.append({"id": plan._new_id(), "kind": "market", "x": mid.x, "z": mid.y, "size": 1.0, "mat": "stone", "king": false})
+	var m: Dictionary = plan.parts.back(); plan.redraw()
+	_check(not plan.loose(m) and plan.part_cost(m) == int(S.plan.cost.market) and plan.problem_list().filter(func(pr): return String(pr[0]).contains("on its own")).size() == loose_before, "장터: a market stands on its own (not a part off the walls), %s냥" % Treasury.fmt(plan.part_cost(m)))
+	var cells: Array = construction.part_cells(m)
+	if not cells.any(func(i): return ground.has_plants(i)): ground.set_cell(cells[0], "b")   # (brush on it, to see it refused)
+	t_set_money(300000); t_set_timber(200)
+	construction.selected.clear(); construction.psel.clear(); construction.psel.append(m)
+	await _finger(work.order_b); await _finger(box.choice("짓다")); await get_tree().process_frame; await _finger(box.choice("지어라"))
+	while box.visible: await _finger(box.next_b)
+	_check(not t_built(m) and t_note_shown("The market can't be built yet"), "brush where it goes: it can't be built until it's cleared")
+	for i in cells:
+		if ground.has_plants(i): ground.remove_plant(i)
+	construction.selected.append([0, 0])
+	await _finger(work.order_b)
+	_check(t_note_shown("Order the market on its own") and not box.visible, "picked with a stretch of wall: order it on its own (walls are 쌓다, a market 짓다)")
+	construction.selected.clear()
+	await _finger(work.order_b)
+	_check(box.choice("짓다") != null and box.choice("쌓다") != null, "장터를 ___: 짓다 (build a building), or 쌓다 (stack)")
+	await _finger(box.choice("짓다")); await get_tree().process_frame; await _finger(box.choice("지어라"))
+	while box.visible: await _finger(box.next_b)
+	_check(t_built(m) and t_b(m).stage == "stone" and not t_b(m).loose, "지어라: footing stones come by ox cart")
+	for k in 40000:
+		_process(TICK)
+		if talk_box_open(): box.skip()
+		if t_b(m).state == "done": break
+	_check(t_b(m).state == "done" and int(t_b(m).wood) == construction.gate_timber(m), "then timber stalls from the yard: the market is built")
+	if view.map_view: view.toggle_map()
+	view.player.position = Vector3(mid.x + 6, 0, mid.y + 6); view.target = Vector3(mid.x, 0, mid.y); view.yaw = 0.8; view.pitch = -0.5; view.dist = 14.0; view.place_camera()
+	await get_tree().process_frame; await _shot("hwaseong_market")
+	view.toggle_map()
+	for k in 300: _process(TICK)
+	_check(t_b(m).state == "done", "and it stands: no wall needed, nothing to fall")
 
 
 # ---------------------------------------------------------------- letters to Josiah

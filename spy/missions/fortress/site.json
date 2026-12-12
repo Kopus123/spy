@@ -211,6 +211,42 @@
    ],
    "frame_gate": "성문을 ___",
    "frame_both": "성벽과 성문을 ___"
+  },
+  "raise": {
+   "frame": "장터를 ___",
+   "right": {
+    "stem": "짓다",
+    "en": "build (a building)",
+    "forms": [
+     "지어라",
+     "지으세요",
+     "지으십시오"
+    ]
+   },
+   "wrong": [
+    {
+     "stem": "쌓다",
+     "en": "build up (stack)",
+     "forms": [
+      "쌓아라",
+      "쌓으세요",
+      "쌓으십시오"
+     ],
+     "kind": "waste",
+     "says": "나리, 돌을 이리저리 옮기기만 했습니다."
+    },
+    {
+     "stem": "허물다",
+     "en": "tear down",
+     "forms": [
+      "허물어라",
+      "허무세요",
+      "허무십시오"
+     ],
+     "kind": "waste",
+     "says": "나리, 허물 것이 아직 없는데요… 품삯만 나갔습니다."
+    }
+   ]
   }
  },
  "ask_verb": "What should the workers do?",
@@ -409,6 +445,11 @@
   "이어": "connect",
   "손가락으로": "with your finger",
   "성벽을": "the wall",
+  "장터를": "the market",
+  "짓다": "build (a building)",
+  "지어라": "build (to workers)",
+  "지으세요": "build (polite)",
+  "지으십시오": "build (formal)",
   "그리시면": "if you draw",
   "됩니다": "that's it / it works",
   "점을": "the points",
@@ -633,6 +674,7 @@
    "floodgate": 15000,
    "tower_window": 200,
    "tower_roof": 1500,
+   "market": 12000,
    "flood_grate": 400,
    "flood_roof": 3000
   }
@@ -653,6 +695,8 @@
   "pick_hint": "Tap stretches of your planned wall, gates, watchtowers or floodgates to pick them, then 명령하기.",
   "brick_units_per_timber": 4,
   "gate_stone": 20,
+  "market_stone": 4,
+  "market_timber": 16,
   "gate_ong": 14,
   "gate_timber": 10,
   "gate_timber_big": 6,
@@ -671,7 +715,8 @@
    "wall": "성벽",
    "gate": "성문",
    "tower": "망루",
-   "floodgate": "수문"
+   "floodgate": "수문",
+   "market": "장터"
   },
   "tower_body": "나리, 망루 몸체를 다 쌓았습니다. 이제 누각을 올립니다.",
   "tower_done": "나리, 망루를 다 세웠습니다!",

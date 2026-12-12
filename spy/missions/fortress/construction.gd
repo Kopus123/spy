@@ -54,7 +54,7 @@ func setup(p: Node3D, lines: Dictionary, talk_box: TalkBox, material: Callable, 
 	plan = p; S = lines; box = talk_box; mat = material; blk = box_fn
 	meshes = ConstructionMeshes.new(); meshes.name = "Meshes"; add_child(meshes); meshes.setup(self)
 	book.notes = notes
-	book.finished.connect(func(kind: String, _burn: bool): happened.emit({"build": "wall_built", "gate": "gate_built", "tower": "tower_built", "floodgate": "floodgate_built"}.get(kind, kind)))
+	book.finished.connect(func(kind: String, _burn: bool): happened.emit({"build": "wall_built", "gate": "gate_built", "tower": "tower_built", "floodgate": "floodgate_built", "market": "market_built"}.get(kind, kind)))
 
 
 func B() -> Dictionary:
@@ -126,6 +126,7 @@ func picks_text() -> String:   # "2구간 + 문 1 + 망루 2"
 	if _count("gate") > 0: t.append("문 %d" % _count("gate"))
 	if _count("tower") > 0: t.append("망루 %d" % _count("tower"))
 	if _count("floodgate") > 0: t.append("수문 %d" % _count("floodgate"))
+	if _count("market") > 0: t.append("장터 %d" % _count("market"))
 	return " + ".join(t)
 
 
@@ -135,6 +136,7 @@ func picks_en() -> String:
 	if _count("gate") > 0: t.append("%d gate%s" % [_count("gate"), "" if _count("gate") == 1 else "s"])
 	if _count("tower") > 0: t.append("%d watchtower%s" % [_count("tower"), "" if _count("tower") == 1 else "s"])
 	if _count("floodgate") > 0: t.append("%d floodgate%s" % [_count("floodgate"), "" if _count("floodgate") == 1 else "s"])
+	if _count("market") > 0: t.append("the market")
 	return " and ".join(t)
 
 
@@ -151,7 +153,7 @@ func toggle_pick(at: Vector2) -> void:   # tap a gate or a stretch: picked / not
 	if pi >= 0:
 		var p: Dictionary = plan.parts[pi]
 		if plan.only_a_spot(p): notes.announce("That's where the King wants %s. Run a wall through it first; then the gate can be built." % p.ko); return
-		if built.has(p.id) and built[p.id].state in ["building", "done", "cracked"]: notes.announce("That %s is already %s." % [{"gate": "gate", "tower": "watchtower", "floodgate": "floodgate"}[p.kind], "being built" if built[p.id].state == "building" else "built"]); return
+		if built.has(p.id) and built[p.id].state in ["building", "done", "cracked"]: notes.announce("That %s is already %s." % [{"gate": "gate", "tower": "watchtower", "floodgate": "floodgate", "market": "market"}[p.kind], "being built" if built[p.id].state == "building" else "built"]); return
 		if psel.has(p): psel.erase(p)
 		else: psel.append(p)
 		plan.redraw(); picks_changed.emit(); return
@@ -185,7 +187,8 @@ func is_big(p: Dictionary) -> bool:   # 장안문 and 팔달문: two-storey pavi
 	return p.get("king", false) and p.get("key", "") in ["north", "south"]
 
 
-func gate_stone(p: Dictionary) -> int:   # stone loads: a gate's base (and the urn wall); a tower's body, more the taller it is
+func gate_stone(p: Dictionary) -> int:   # stone loads: a gate's base (and the urn wall); a tower's body, more the taller it is; a market's footing stones
+	if p.kind == "market": return maxi(2, roundi(float(B().market_stone) * float(p.size) * float(p.size)))
 	if p.kind == "tower": return maxi(4, roundi(float(B().tower_stone) * float(p.size) * float(p.get("h", 8.0)) / 8.0))
 	if p.kind == "floodgate": return maxi(6, roundi(float(B().flood_stone) * float(p.size) * float(p.get("arches", 5.0)) / 5.0))
 	return gate_base(p) + (roundi(float(B().gate_ong) * float(p.size)) if is_big(p) else 0)
@@ -197,6 +200,7 @@ func gate_base(p: Dictionary) -> int:
 
 
 func gate_timber(p: Dictionary) -> int:   # timber carted to it once the stone's up: a gate's pavilion and doors; a tower's pavilion (if it has one)
+	if p.kind == "market": return roundi(float(B().market_timber) * float(p.size) * float(p.size))   # (its stalls)
 	if p.kind in ["tower", "floodgate"]: return roundi(float(B()[p.kind + "_timber"]) * float(p.size)) if p.get("roof", "yes") == "yes" else 0
 	return roundi((float(B().gate_timber) + (float(B().gate_timber_big) if is_big(p) else 0.0)) * float(p.size))
 
@@ -236,6 +240,8 @@ const GATE_L := 4.8             # a gate's length along the wall at size 1 (game
 const TOWER_L := 3.0            # a watchtower's, along the wall
 const PASSAGE := 1.3            # a floodgate passage's width
 const SIZES := Vector2(0.6, 2.0)   # the smallest and largest a part can be (× those)
+const MARKET_L := 10.0          # the King's market (장터) at size 1: a square 40 m by 24 m real, two rows of stalls along a street
+const MARKET_D := 6.0
 
 
 func gate_dims(p: Dictionary) -> Dictionary:   # game metres; heights as shaped (Construction's meshes bring them to scale). L along the wall, D across it (the passage runs across)
@@ -254,6 +260,7 @@ func part_rect(p: Dictionary) -> Array:   # [centre, along the wall, length alon
 		var D := 2.8 * sz; var out := -inner_at(q, dir)
 		return [q + out * (D / 2 - wall_t(q) / 2), dir, TOWER_L * sz, D]
 	if p.kind == "floodgate": return [q, dir, plan.flood_span(p), 3.0 * sz]
+	if p.kind == "market": return [q, Vector2(1, 0), MARKET_L * sz, MARKET_D * sz]   # (square to the land, not to a wall)
 	var g := gate_dims(p)
 	return [q, dir, float(g.L), float(g.D)]
 
@@ -269,8 +276,11 @@ func part_cells(p: Dictionary) -> Array:   # the ground under a gate's base or a
 	return out
 
 
-func order() -> void:   # the order in Korean: the verb, then the ending
+func order() -> void:   # the order in Korean: the verb, then the ending (walls are stacked, 쌓다; a market is built, 짓다: ordered on its own)
 	if not has_picks(): notes.announce(B().pick_hint, true); return
+	if _count("market") > 0:
+		if psel.size() > 1 or not selected.is_empty(): notes.announce("Order the market on its own: walls and gates are stacked (쌓다), but a market is built (짓다).", true); return
+		order_talk.ask(S.jobs.raise, S.jobs.raise.frame, _give); return
 	order_talk.ask(S.jobs.build, _frame(), _give)
 
 
@@ -311,14 +321,19 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 		for p in selected:
 			var w: Dictionary = plan.walls[p[0]]
 			if plan.seg_crossings(w, p[1]).any(func(h): return not plan.has_floodgate_at(h)): across = true
+		var unclear := 0
 		for p in psel:
+			if p.kind == "market":   # no trench: the ground only has to be cleared of trees and brush
+				if part_cells(p).any(func(i): return ground.has_plants(i)): unclear += 1; continue
+				ok.append({"part": p, "weak": 0.0}); timber += roundi(part_timber(p) * left_of(p)); total += roundi(part_cost(p) * left_of(p)); continue
 			var weak := 0.0 if p.kind == "floodgate" else _dug(part_cells(p))   # (a floodgate stands in the water: its footings are dug inside the dam)
 			if p.kind == "floodgate": dam_earth += int(B().dam_units) * int(B().dam_earth)
 			if weak < 0: no_trench += 1; continue
 			if weak > float(B().unpacked_warn): weak_any = true
-			if not plan.on_wall(p): loose = true
+			if plan.loose(p): loose = true
 			var tb := roundi(part_timber(p) * left_of(p)); var mn := roundi(part_cost(p) * left_of(p))
 			ok.append({"part": p, "weak": weak}); timber += tb; total += mn
+		if unclear > 0: notes.announce("The market can't be built yet: trees or brush still stand where it goes. Clear it first (베기).", true)
 		if no_trench > 0:
 			lines.append({"who": F, "ko": B().need_trench})
 			notes.announce("%d can't be built yet: the ground under it isn't dug. Mark the trench with 검토 → 이대로 파기, then dig (and pack)." % no_trench, true)
@@ -336,7 +351,7 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 			if weak_any: lines.append({"who": F, "ko": B().weak_warn})
 			if across: lines.append({"who": F, "ko": S.plan.review.stream}); notes.announce("⚠ That wall crosses the stream with no floodgate planned there: the water will back up and wash it out. Place a floodgate (설계 → 수문) where it crosses.", true)
 			if dam_earth > 0: lines.append({"who": F, "ko": B().flood_dam})
-			if loose: lines.append({"who": F, "ko": B().gate_loose if ok.any(func(o): return o.has("part") and o.part.kind == "gate" and not plan.on_wall(o.part)) else B().tower_loose})
+			if loose: lines.append({"who": F, "ko": B().gate_loose if ok.any(func(o): return o.has("part") and o.part.kind == "gate" and plan.loose(o.part)) else B().tower_loose})
 			for o in ok:
 				if o.has("part"): _start_gate(o.part, o.weak)
 				else: _start(o.pick, o.weak)
@@ -345,9 +360,11 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 			if walls > 0: what.append("%d stretch%s of wall" % [walls, "" if walls == 1 else "es"])
 			if ng > 0: what.append("%d gate%s" % [ng, "" if ng == 1 else "s"])
 			var nf := ok.filter(func(o): return o.has("part") and o.part.kind == "floodgate").size(); nt -= nf
+			var nm := ok.filter(func(o): return o.has("part") and o.part.kind == "market").size(); nt -= nm
+			if nm > 0: what.append("the market")
 			if nt > 0: what.append("%d watchtower%s" % [nt, "" if nt == 1 else "s"])
 			if nf > 0: what.append("%d floodgate%s (the crew dams the stream first, with %d 흙)" % [nf, "" if nf == 1 else "s", dam_earth])
-			notes.announce("Ordered: building %s. Paid %s냥%s. Ox carts are bringing stone from the quarry%s." % [" and ".join(what), Treasury.fmt(total), (", %d timber" % timber) if timber > 0 else "", "; timber for the pavilions comes from the yard once the stone is up" if ok.any(func(o): return o.has("part") and gate_timber(o.part) > 0) else ""])
+			notes.announce("Ordered: building %s. Paid %s냥%s. Ox carts are bringing stone from the quarry%s." % [" and ".join(what), Treasury.fmt(total), (", %d timber" % timber) if timber > 0 else "", "; timber for the pavilions and stalls comes from the yard once the stone is up" if ok.any(func(o): return o.has("part") and gate_timber(o.part) > 0) else ""])
 			if weak_any: notes.announce("⚠ Some of the ground under it was never packed (다지기). It will crack there later, and may fall.", true)
 			if loose: notes.announce("⚠ Something that isn't on a wall stands on its own: once it's up, it falls.", true)
 			selected = selected.filter(func(p): return not ok.any(func(o): return o.get("pick", []) == p))
@@ -355,7 +372,7 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 	plan.redraw(); picks_changed.emit()
 
 
-const NAMES := {"build": "쌓기 · building the wall", "gate": "문 · building a gate", "tower": "망루 · building a watchtower", "floodgate": "수문 · building a floodgate"}
+const NAMES := {"build": "쌓기 · building the wall", "gate": "문 · building a gate", "tower": "망루 · building a watchtower", "floodgate": "수문 · building a floodgate", "market": "장터 · building the market"}
 
 
 func _start(p: Array, weak: float) -> void:   # a stretch under way (or carrying on from where it stopped): its pile spot, its carts
@@ -372,7 +389,7 @@ func _start_gate(p: Dictionary, weak: float) -> void:   # the stone base first (
 	var b: Dictionary = built.get(p.id, {})
 	if b.get("state", "") == "stopped": b.state = "building"; b.weak = maxf(float(b.weak), weak)
 	else:
-		b = {"state": "building", "stage": "stone", "done": 0, "wood": 0, "weak": weak, "stone": 0, "loose": not plan.on_wall(p)}; built[p.id] = b
+		b = {"state": "building", "stage": "stone", "done": 0, "wood": 0, "weak": weak, "stone": 0, "loose": plan.loose(p)}; built[p.id] = b
 		if p.kind == "floodgate": b.stage = "dam"; b.dam = 0   # first the cofferdam: earth from the mounds, carried up and heaped across the stream above it
 	b.ref = _book_row(p, p.kind)
 	_part_job(p)
@@ -604,8 +621,8 @@ func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into th
 		if gate_timber(p) > 0:   # the stone's up: timber for the pavilion, from the yard
 			b.stage = "wood"; job.units = gate_timber(p); job.next = 0; job.reserved = 0; job.due = job.units; b.stone = 0; _show_pile(job)
 			_send(job, job.units, stores.yard_pos(), true)
-			notes.announce({"tower": "✓ The tower's stone body is up. Ox carts bring timber from the yard for the pavilion on top (누각).", "gate": "✓ The gate's stone base and arch are up. Ox carts bring timber from the yard for the gate pavilion (문루).", "floodgate": "✓ The floodgate's piers and arches are up. Ox carts bring timber from the yard for the pavilion on top (누각)."}[p.kind])
-			_foreman({"tower": "tower_body", "gate": "gate_arch", "floodgate": "flood_arch"}[p.kind])
+			notes.announce({"market": "✓ The market's footing stones are laid. Ox carts bring timber from the yard for the stalls.", "tower": "✓ The tower's stone body is up. Ox carts bring timber from the yard for the pavilion on top (누각).", "gate": "✓ The gate's stone base and arch are up. Ox carts bring timber from the yard for the gate pavilion (문루).", "floodgate": "✓ The floodgate's piers and arches are up. Ox carts bring timber from the yard for the pavilion on top (누각)."}[p.kind])
+			if p.kind != "market": _foreman({"tower": "tower_body", "gate": "gate_arch", "floodgate": "flood_arch"}[p.kind])
 			return
 	else:
 		b.wood += 1
@@ -618,6 +635,7 @@ func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into th
 		if tower and float(p.get("win", 0.0)) > 0 and p.get("win_top", "arch") == "flat" and not b.has("crack_in"): b.crack_in = float(B().flat_crack_after); b.why = "flat"   # (wide openings with no arch: the stone over them gives)
 		if p.kind == "floodgate" and p.get("top", "arch") == "flat" and not b.has("crack_in"): b.crack_in = float(B().flat_crack_after); b.why = "flat"
 	_watch(p, {}, -1, p.kind)
+	if p.kind == "market": notes.announce("✓ The market is built: its stalls stand along the street."); plan.redraw(); return
 	if p.kind == "floodgate":
 		b.dam_gone = true   # (the dam's taken down: the stream runs through the passages again)
 		notes.announce("✓ Floodgate built%s. The cofferdam's taken down and the stream runs through its passages." % (" with its pavilion" if gate_timber(p) > 0 else ""))

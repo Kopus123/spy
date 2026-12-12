@@ -87,7 +87,7 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 	for i in plan.parts.size():   # parts: a gate is a block with a passage, a tower a taller block, a floodgate a low block of arches
 		var p: Dictionary = plan.parts[i]; var c := Vector3(p.x, plan.ground.height_at(p.x, p.z) - 0.2, p.z)
 		if plan.locked(p): continue   # (being built, or built: the real thing stands there)
-		var col := Color(1, 0.85, 0.3, 0.5) if plan.sel.get("part", -1) == i else (Color(1, 0.55, 0.1, 0.5) if plan.construction != null and plan.construction.is_picked_part(p) else (Color(0.5, 0.72, 1.0, 0.3) if plan.on_wall(p) else (Color(0.9, 0.88, 0.8, 0.22) if plan.only_a_spot(p) else Color(0.95, 0.2, 0.15, 0.5))))
+		var col := Color(1, 0.85, 0.3, 0.5) if plan.sel.get("part", -1) == i else (Color(1, 0.55, 0.1, 0.5) if plan.construction != null and plan.construction.is_picked_part(p) else (Color(0.5, 0.72, 1.0, 0.3) if not plan.loose(p) else (Color(0.9, 0.88, 0.8, 0.22) if plan.only_a_spot(p) else Color(0.95, 0.2, 0.15, 0.5))))
 		var sz := float(p.size)
 		var dir := plan.wall_dir_near(Vector2(p.x, p.z))
 		match p.kind:
@@ -103,6 +103,10 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 				var n := int(p.get("arches", 5.0)); var span := plan.flood_span(p); var d3 := Vector3(dir.x, 0, dir.y)
 				for q in n + 1: _box(st, c + d3 * (-span / 2 + 0.275 * sz + q * 1.85 * sz), d3 * 0.55 * sz, 3.0 * sz, 1.8 * sz * V, col)
 				_box(st, c + Vector3(0, 1.8 * sz * V, 0), d3 * span, 3.0 * sz, 0.5 * sz * V, col)
+			"market":   # its square, and the two rows of stalls along its street
+				var L := plan.Construction.MARKET_L * sz; var D := plan.Construction.MARKET_D * sz
+				_box(st, c, Vector3(L, 0, 0), D, 0.1, col)
+				for sg in [-1, 1]: _box(st, c + Vector3(0, 0, sg * D * 0.3), Vector3(L * 0.9, 0, 0), D * 0.25, 0.8 * V, col.darkened(0.2))
 	ghost.mesh = st.commit()
 	survey.mesh = sv.commit()
 	draw_handles(); _draw_labels()
@@ -114,10 +118,10 @@ func draw_handles() -> void:   # the points you can drag, sized to stay the same
 	for wi in plan.walls.size():
 		for pi in plan.walls[wi].pts.size(): pts.append([plan.walls[wi].pts[pi], Color(1, 0.85, 0.3) if plan.sel.get("wall", -1) == wi else Color(1, 1, 1), 1.0])
 	if plan.view.map_view:   # the parts, as markers you can find on the map: gold gates, orange towers, blue floodgates; red if off the walls (the King's spots with no wall yet: pale)
-		var kc := {"gate": Color(0.95, 0.75, 0.2), "tower": Color(0.95, 0.5, 0.15), "floodgate": Color(0.25, 0.65, 1.0)}
+		var kc := {"gate": Color(0.95, 0.75, 0.2), "tower": Color(0.95, 0.5, 0.15), "floodgate": Color(0.25, 0.65, 1.0), "market": Color(0.45, 0.85, 0.35)}
 		for i in plan.parts.size():
 			var p: Dictionary = plan.parts[i]
-			pts.append([Vector2(p.x, p.z), Color(1, 1, 0.6) if plan.sel.get("part", -1) == i else (kc[p.kind] if plan.on_wall(p) else (Color(0.85, 0.8, 0.65) if plan.only_a_spot(p) else Color(0.95, 0.2, 0.15))), 1.5])
+			pts.append([Vector2(p.x, p.z), Color(1, 1, 0.6) if plan.sel.get("part", -1) == i else (kc[p.kind] if not plan.loose(p) else (Color(0.85, 0.8, 0.65) if plan.only_a_spot(p) else Color(0.95, 0.2, 0.15))), 1.5])
 	handles.instance_count = pts.size()
 	for i in pts.size():
 		var p: Vector2 = pts[i][0]; var rr: float = r * float(pts[i][2])

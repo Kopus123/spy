@@ -148,6 +148,7 @@ func _part_piece(p: Dictionary) -> String:
 	if p.kind == "gate": _squashed(st, p, _draw_gate)
 	elif p.kind == "tower": _squashed(st, p, _draw_tower)
 	elif p.kind == "floodgate": _draw_floodgate(st, p)
+	elif p.kind == "market": _draw_market(st, p)
 	return _piece("p%d" % p.id, st.commit())
 
 
@@ -331,6 +332,29 @@ func _draw_floodgate(st: SurfaceTool, p: Dictionary) -> void:   # the cofferdam 
 	if fw >= 0.45:
 		for sb in [-1.0, 1.0]: _lbox(st, top + acr * sb * df / 2 + Vector3(0, ph - 0.22 * V, 0), a3 * (lf + 0.2), 0.2, 0.24 * V, Color(0.3, 0.42, 0.36))
 	if fw >= 0.7: _hip(st, top + Vector3(0, ph, 0), dir, lf + 1.2, df + 1.2, (0.9 + 0.2 * sz) * V, TILE if fw >= 0.9 else Color(0.62, 0.48, 0.3))
+
+
+func _draw_market(st: SurfaceTool, p: Dictionary) -> void:   # the King's market: a trodden square, footing stones, then stall after stall along both sides of its street (posts, plank walls, a thatched roof, an open front)
+	var b: Dictionary = con.built[p.id]; var rr: Array = con.part_rect(p); var c2: Vector2 = rr[0]; var L: float = rr[2]; var D: float = rr[3]
+	var gy: float = ground.height_at(c2.x, c2.y)
+	var a3 := Vector3(1, 0, 0); var s3 := Vector3(0, 0, 1)
+	var earth := Color(0.6, 0.52, 0.4); var stone := Color(0.68, 0.66, 0.6); var wood := Color(0.36, 0.22, 0.12); var thatch := Color(0.5, 0.38, 0.16)
+	_lbox(st, Vector3(c2.x, gy - 0.3, c2.y), a3 * L, D, 0.34, earth)   # (the square, trodden flat)
+	var n := maxi(3, roundi(L / 1.5))   # stalls a row: 6 m frontage real
+	var sl := L / n; var sd := D * 0.28; var sh := 2.4 * HQ; var rh := 0.9 * HQ
+	var fs := clampf(float(b.done) / maxf(con.gate_stone(p), 1), 0.0, 1.0)
+	var fw := 1.0 if b.state == "done" else (float(b.wood) / maxf(con.gate_timber(p), 1) if b.stage == "wood" else 0.0)
+	var k := 0
+	for sg in [-1.0, 1.0]:   # the two rows, fronts facing the street down the middle
+		for i in n:
+			var c: Vector3 = Vector3(c2.x - L / 2 + sl * (i + 0.5), gy + 0.04, c2.y) + s3 * float(sg) * (D / 2 - sd / 2 - 0.1)
+			var at := float(k) / (2 * n); k += 1
+			if at < fs: _lbox(st, c, a3 * sl * 0.92, sd, 0.12, stone)   # its footing stones
+			if at >= fw: continue
+			for q in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(-1, 0, 1), Vector3(1, 0, 1)]:   # posts
+				_lbox(st, c + Vector3(q.x * sl * 0.42, 0.1, q.z * sd * 0.42), a3 * 0.12, 0.12, sh, wood)
+			_lbox(st, c + s3 * sg * sd * 0.44 + Vector3(0, 0.1, 0), a3 * sl * 0.9, 0.06, sh, wood.darkened(0.1))   # the back wall (the front is open, onto the street)
+			_hip(st, c + Vector3(0, 0.1 + sh, 0), Vector2(1, 0), sl * 1.02, sd * 1.15, rh, thatch)
 
 
 func _draw_tower(st: SurfaceTool, p: Dictionary) -> void:   # the body rising off the wall's face, its windows and gun holes; a parapet; posts and a roof on top
