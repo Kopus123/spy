@@ -77,6 +77,10 @@ func size() -> int:
 	return workers.size()
 
 
+func working() -> int:   # on the job (not idle at the camp or gone home): they're the ones eating the site's rice
+	return workers.filter(func(w): return not w.state in ["idle", "home"]).size()
+
+
 func wake() -> void:   # new work: the idle and the ones walking home come and look
 	for w in workers:
 		if w.state in ["idle", "home"]: w.state = "pick"

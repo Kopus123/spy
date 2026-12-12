@@ -207,9 +207,11 @@ func _run_test() -> void:
 	await _finger(box.choice("베세요"))
 	_check(t_money() == m0 - int(S.confused_cost) and t_painted().size() == n_cut and t_queued().is_empty(), "-세요 to workers: they're confused, −30냥, nothing happens")
 	while box.visible: await _finger(box.next_b)
-	m0 = t_money(); var cost := groundworks.cost("cut")
+	m0 = t_money(); var cost := groundworks.cost("cut"); var r0 := t_rice()
+	_check(work.cost_l.text.contains("쌀 %d섬" % treasury.rice_for(cost)), "the cost line shows the rice part of the wages too: " + work.cost_l.text.replace("\n", " "))
 	await _finger(work.order_b); await _finger(box.choice("베다")); await get_tree().process_frame; await _finger(box.choice("베어라"))
 	_check(t_money() == m0 - cost and t_painted().is_empty() and t_queued().size() == n_cut, "베어라: 예, 나리! The wages are paid (%s냥)" % Treasury.fmt(cost))
+	_check(t_rice() == r0 - treasury.rice_for(cost) and treasury.rice_for(cost) >= 1, "part of the wages is paid in rice: %d 섬" % treasury.rice_for(cost))
 	_check(t_note_shown("Ordered: cutting"), "a note at the top says it in English: " + str(t_notes().back()))
 	_jobs(); await get_tree().process_frame
 	_check(t_orders().size() == 1 and t_work_rows().size() >= 1 and String(t_work_rows()[0]).contains("0 / %d" % n_cut), "and the work list shows it: " + str(t_work_rows().front()))
@@ -222,6 +224,24 @@ func _run_test() -> void:
 	await get_tree().process_frame
 	_jobs(); await get_tree().process_frame
 	await _shot("hwaseong_crew")
+	var r_keep := t_rice()
+	treasury.set_amounts(t_money(), 0)
+	for k in 200: _process(TICK)
+	_check(crew.working() == 0 and not t_queued().is_empty() and notes.log_lines.any(func(l): return l[1] == "no_rice"), "out of rice: the workers stop, work still waiting, and a note says to buy rice (%d working, %d cells waiting)" % [crew.working(), t_queued().size()])
+	if box.visible: box.skip()
+	await _finger(rice_b)
+	_check(rice_pc.visible, "쌀 사기: the merchants' prices")
+	var m1 := t_money()
+	await _finger(rice_pc.get_child(0).get_child(1).get_child(1))   # (50섬)
+	_check(t_rice() == 50 and t_money() == m1 - 50 * int(S.rice.price), "buy 50 섬 for %d냥" % (50 * int(S.rice.price)))
+	await _finger(rice_pc.get_child(0).get_child(1).get_child(3))   # (닫기)
+	for k in 60: _process(TICK)
+	_check(crew.working() > 0 and not rice_pc.visible, "with rice, they come back to work")
+	treasury.set_amounts(t_money(), r_keep)
+	var r1 := t_rice(); var eaten0 := worked_s
+	for k in 200: _process(TICK)
+	_check(t_rice() < r1, "the crew at work eats rice: %d → %d 섬 over %.0f worker-seconds" % [r1, t_rice(), worked_s - eaten0])
+	treasury.set_amounts(t_money(), 5000)   # (the rest of the test isn't about rice)
 	for k in 3000:
 		if t_queued().is_empty(): break
 		_process(TICK)

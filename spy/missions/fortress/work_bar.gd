@@ -93,8 +93,8 @@ func cost_text() -> void:   # what's marked and picked, and what it costs
 	var n: Dictionary = groundworks.marked()
 	var lines: Array = []
 	for k in n:
-		if n[k] > 0: lines.append("%s %d칸 · %s냥" % [String(Groundworks.NAMES[k]).split(" · ")[0], n[k], Treasury.fmt(groundworks.cost(k))])
-	if construction.has_picks(): lines.append("쌓기 %s\n%s냥" % [construction.picks_text(), Treasury.fmt(construction.picked_cost())])
+		if n[k] > 0: lines.append("%s %d칸 · %s냥 · 쌀 %d섬" % [String(Groundworks.NAMES[k]).split(" · ")[0], n[k], Treasury.fmt(groundworks.cost(k)), groundworks.treasury.rice_for(groundworks.cost(k))])
+	if construction.has_picks(): lines.append("쌓기 %s\n%s냥 · 쌀 %d섬" % [construction.picks_text(), Treasury.fmt(construction.picked_cost()), construction.treasury.rice_for(construction.picked_cost())])
 	cost_l.text = "\n".join(lines) if not lines.is_empty() else "칠한 곳 없음\nnothing marked"
 	cost_l.add_theme_font_size_override("font_size", 17)
 

@@ -331,7 +331,7 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 			lines.append({"who": F, "ko": B().no_earth_dam}); notes.announce("Not enough earth to dam the stream: the floodgate needs %d 흙 for its cofferdam, you have %d. Dig somewhere dry first." % [dam_earth, stores.earth()], true)
 		elif not order_talk.can_pay(total, lines): pass
 		else:
-			treasury.pay(total); stores.take_timber(timber)
+			treasury.pay_wages(total); stores.take_timber(timber)
 			lines.append({"who": F, "ko": S.yes}); lines.append({"who": F, "ko": B().gate_carts if ok.any(func(o): return o.has("part") and gate_timber(o.part) > 0) else B().carts})
 			if weak_any: lines.append({"who": F, "ko": B().weak_warn})
 			if across: lines.append({"who": F, "ko": S.plan.review.stream}); notes.announce("⚠ That wall crosses the stream with no floodgate planned there: the water will back up and wash it out. Place a floodgate (설계 → 수문) where it crosses.", true)
@@ -423,7 +423,7 @@ func cancel(ref: int) -> void:   # called off: what's up stays (stopped), the st
 	var what: String = String(NAMES["build" if w.is_empty() == false else d.kind]).split(" · ")[1]
 	if _done_of(b) == 0: built.erase(d.id)   # (nothing up yet: back to just the plan)
 	else: b.state = "stopped"
-	treasury.refund(money); stores.return_timber(timber)
+	treasury.refund_wages(money); stores.return_timber(timber)
 	notes.announce("Called off: %s. %s back%s.%s" % [what, ("%s냥" % Treasury.fmt(money)), (" and %d timber" % timber) if timber > 0 else "", " What's up stays; pick it and order it again (쌓기) to finish it, for the rest of the cost." if built.has(d.id) else ""])
 	dirty = true; changed.emit(); plan.redraw(); picks_changed.emit()
 

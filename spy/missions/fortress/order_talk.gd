@@ -41,7 +41,10 @@ func _give(frame: String, v: Dictionary, f: int, heard: Callable) -> void:   # y
 	box.say(lines, "", S.gloss, Callable())
 
 
-func can_pay(cost: int, lines: Array) -> bool:   # if not, the foreman says so and a note says how short you are
+func can_pay(cost: int, lines: Array) -> bool:   # wages (money, and part in rice): if not, the foreman says so and a note says how short you are
+	if treasury.can_afford(cost) and not treasury.can_pay_wages(cost):
+		lines.append({"who": F, "ko": S.broke}); notes.announce("Not enough rice: part of the wages is paid in rice, %d 섬, and you have %d. Buy rice (쌀 사기)." % [treasury.rice_for(cost), treasury.rice()], true)
+		return false
 	if treasury.can_afford(cost): return true
 	lines.append({"who": F, "ko": S.broke}); notes.announce("Not enough money: that costs %s냥, you have %s냥." % [Treasury.fmt(cost), Treasury.fmt(treasury.money())], true)
 	return false

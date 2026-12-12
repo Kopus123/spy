@@ -26,6 +26,9 @@ const Plea = preload("res://missions/fortress/plea.gd")
 var C: Dictionary = Lines.data("court")         # the council: the King's budget
 var plea: Plea                             # riding to court to plead for more money (plea.gd; the plea itself is in court.gd)
 var court_b: Button
+var rice_b: Button
+var rice_pc: PanelContainer                # buying rice: how many sacks
+var worked_s := 0.0                        # (tester) worker-seconds on the job, to size how much rice they eat
 var letters: Letters                       # what workers told you, your letters to Josiah in America, the firm's money there (letters.gd)
 var letter_view: LetterView                # the letter screen (letter_view.gd)
 var letter_b: Button
@@ -90,8 +93,9 @@ func _ready() -> void:
 	view.ride_changed.connect(func(t: String): ride_b.text = t)
 	view.taps_walk = func() -> bool: return not view.map_view   # (on the map a tap picks things; it never moves you there)
 	treasury.set_amounts(int(C.money), int(C.rice))   # (the King's budget, from the council; a save replaces it below)
+	treasury.wage_per = int(S.rice.wage_per); treasury.price = int(S.rice.price)
 	crew.notes = notes; crew.find_work = _find_work
-	crew.work_waiting = func() -> bool: return groundworks.wants_hands() or (not groundworks.busy() and construction.has_work())
+	crew.work_waiting = func() -> bool: return treasury.rice() > 0 and (groundworks.wants_hands() or (not groundworks.busy() and construction.has_work()))
 	crew.changed.connect(func(): dirty_save = true)
 	var t3 := Time.get_ticks_usec()
 	_restore(sv)
@@ -194,6 +198,8 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	plea = Plea.new(); plea.name = "Plea"; add_child(plea); plea.setup(treasury, construction.left_to_build, int(C.money))
 	plea.changed.connect(func(): dirty_save = true)
 	court_b = _button(cl, "입궐\ncourt", 16, Vector2(116, 52)); court_b.pressed.connect(go_to_court)   # (ride to Hanyang to plead for money)
+	rice_b = _button(cl, "쌀 사기\nbuy rice", 16, Vector2(116, 52)); rice_b.pressed.connect(func(): rice_pc.visible = not rice_pc.visible)
+	_rice_panel(cl)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
 	work.setup(_button, _sb, groundworks, construction, view, box)
@@ -206,7 +212,8 @@ func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
 	fps_l.position = Vector2(r.x - 250, 22)
 	notes.layout(r)
-	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320); letter_b.position = Vector2(r.x - 130, 382); court_b.position = Vector2(r.x - 130, 444)
+	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320); letter_b.position = Vector2(r.x - 130, 382); court_b.position = Vector2(r.x - 130, 444); rice_b.position = Vector2(r.x - 130, 506)
+	rice_pc.position = Vector2(r.x - 140 - rice_pc.size.x, 440)
 	letter_view.layout(r)
 	work.layout(r)
 	if plan != null: plan.layout(r)
@@ -232,6 +239,8 @@ func _process(dt: float) -> void:
 	view.tick(dt)
 	crew.tick(dt)
 	plea.tick(dt)
+	treasury.eat(crew.working() * dt / 3600.0 * float(S.rice.eat_per_hour))   # (the crew at work eats)
+	worked_s += crew.working() * dt
 	groundworks.tick(dt)
 	construction.tick(dt)
 	notes.tick(dt)
@@ -250,6 +259,9 @@ func _process(dt: float) -> void:
 # ---------------------------------------------------------------- the crew, the work list, what to do next
 
 func _find_work(w: Dictionary) -> void:   # a worker is free: ground jobs first, then hauling logs to the yard, then building; otherwise home
+	if treasury.rice() <= 0:   # no rice: they won't work hungry
+		if not notes.is_showing("no_rice"): notes.announce("Out of rice: the workers have stopped and gone back to the camp. Buy rice (쌀 사기) and they'll come back.", true, "no_rice")
+		crew.go_home(w); return
 	if groundworks.busy():
 		if not groundworks.take_task(w, (w.node as Node3D).position): crew.go_home(w)
 		return
@@ -292,6 +304,19 @@ func _next_step() -> String:   # what to do now, so there's never a dead end
 
 
 # ---------------------------------------------------------------- saving: the site as you left it (the user: "every time I leave, my progress resets")
+
+func _rice_panel(cl: Control) -> void:   # buy rice from the merchants: a few sizes, at the price a sack
+	rice_pc = PanelContainer.new(); rice_pc.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(18, 12, 18, 12))); rice_pc.visible = false; cl.add_child(rice_pc)
+	var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 8); rice_pc.add_child(col)
+	var l := Label.new(); l.text = "쌀 · rice: %d냥 a sack (섬)" % treasury.price; l.add_theme_font_size_override("font_size", 19); l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); col.add_child(l)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); col.add_child(row)
+	for n in [10, 50, 200]:
+		var b := _button(row, "%d섬\n%s냥" % [n, Treasury.fmt(n * treasury.price)], 16, Vector2(116, 56))
+		b.pressed.connect(func():
+			if treasury.buy_rice(n): notes.announce("Bought %d 섬 of rice for %s냥." % [n, Treasury.fmt(n * treasury.price)]); crew.wake(); dirty_save = true
+			else: notes.announce("Not enough money for %d 섬 (%s냥)." % [n, Treasury.fmt(n * treasury.price)], true))
+	var x := _button(row, "닫기\nclose", 16, Vector2(100, 56)); x.pressed.connect(func(): rice_pc.visible = false)
+
 
 func _letter_text() -> void:   # the letter button: how many things you've been told and not written yet
 	letter_b.text = "편지 %d\nletter" % letters.waiting.size() if not letters.waiting.is_empty() else "편지\nletter"

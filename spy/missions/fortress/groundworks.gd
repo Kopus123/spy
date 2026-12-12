@@ -233,7 +233,7 @@ func _give(kind: String, v: Dictionary, lines: Array) -> void:   # the order was
 	if kind == "drain" and v.get("right", false) and stores.earth() < painted.values().count("drain") * int(S.earth_per_drain):   # filling takes earth from the mounds
 		lines.append({"who": F, "ko": S.no_earth}); notes.announce("Not enough earth to fill the mud (needs %d 흙, you have %d). Dig somewhere dry first." % [painted.values().count("drain") * int(S.earth_per_drain), stores.earth()], true)
 	elif v.get("right", false) or burn:
-		treasury.pay(wages)
+		treasury.pay_wages(wages)
 		lines.append({"who": F, "ko": S.yes})
 		var cells: Array = painted.keys().filter(func(i): return painted[i] == kind)
 		if kind == "cut" and not burn and cells.any(func(i): return ground.has_pine(i)):
@@ -241,7 +241,7 @@ func _give(kind: String, v: Dictionary, lines: Array) -> void:   # the order was
 		var ref := book.add(kind, NAMES[kind], "cells", cells.size(), burn)
 		for i in cells: queued[i] = {"kind": kind, "burn": burn, "ref": ref, "pay": _price(kind, i)}; painted.erase(i)
 		if burn: notes.announce("태우다 = burn: they'll burn it. It gets cleared, but you get no timber. Paid %s냥." % Treasury.fmt(wages), true)
-		else: notes.announce("Ordered: %s, %d cells. Paid %s냥 in wages." % [String(NAMES[kind]).split(" · ")[1], cells.size(), Treasury.fmt(wages)])
+		else: notes.announce("Ordered: %s, %d cells. Paid %s냥 and %d 섬 of rice in wages." % [String(NAMES[kind]).split(" · ")[1], cells.size(), Treasury.fmt(wages), treasury.rice_for(wages)])
 		work_ordered.emit()
 		if burn: told["burn_pending"] = true
 		mud_warned = false   # (a new dig in mud gets the warning again)
@@ -483,7 +483,7 @@ func cancel(ref: int) -> void:   # an order called off: the cells nobody's start
 	var left: Array = queued.keys().filter(func(i): return int(queued[i].get("ref", 0)) == ref and not queued[i].get("taken", false))
 	var back := 0; var what: String = String(NAMES.get(book.find(ref).get("kind", ""), "· the job")).split(" · ")[1]
 	for i in left: back += int(queued[i].get("pay", _price(queued[i].kind, i))); queued.erase(i)
-	treasury.refund(back); book.shrink(ref, left.size())
+	treasury.refund_wages(back); book.shrink(ref, left.size())
 	var in_hand := queued.values().any(func(q): return int(q.get("ref", 0)) == ref)
 	notes.announce("Called off: %d cells of %s not started. %s냥 in wages back.%s" % [left.size(), what, Treasury.fmt(back), " The patches already in hand get finished." if in_hand else ""])
 	if not queued.values().any(func(q): return q.kind == "cut"): crew.drop_empty_piles()   # (no one's still cutting: a log pile with nothing coming goes)

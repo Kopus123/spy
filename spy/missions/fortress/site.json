@@ -578,6 +578,7 @@
  "earth_per_drain": 2,
  "flood_time": 25,
  "crew": 8,
+ "rice": {"price": 6, "wage_per": 800, "eat_per_hour": 110.0, "_about": "price: 냥 a sack from merchants; wage_per: 냥 of wages for each sack paid in rice; eat_per_hour: sacks one worker eats per hour of site time at work (the 10× and 20× count)"},
  "walk_speed": 3.0,
  "cut_time": 0.9,
  "dig_time": 1.3,
