@@ -218,7 +218,7 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	plea = Plea.new(); plea.name = "Plea"; add_child(plea); plea.setup(treasury, construction.left_to_build, int(C.money), func() -> float: return calendar.clock)
 	plea.changed.connect(func(): dirty_save = true)
 	court_b = _button(cl, "입궐\ncourt", 16, Vector2(116, 52)); court_b.pressed.connect(go_to_court)   # (ride to Hanyang to plead for money)
-	rice_b = _button(cl, "쌀 사기\nbuy rice", 16, Vector2(116, 52)); rice_b.pressed.connect(func(): rice_pc.visible = not rice_pc.visible)
+	rice_b = _button(cl, "쌀 사기\nbuy rice", 16, Vector2(116, 52)); rice_b.pressed.connect(func(): rice_pc.visible = not rice_pc.visible; _place_rice())
 	orders_b = _button(cl, "어명\nKing's orders", 15, Vector2(116, 52)); orders_b.pressed.connect(func(): kings_orders.toggle())
 	_rice_panel(cl)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
@@ -252,7 +252,7 @@ func _layout() -> void:
 	notes.layout(r)
 	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320); letter_b.position = Vector2(r.x - 130, 382); court_b.position = Vector2(r.x - 130, 444); rice_b.position = Vector2(r.x - 130, 506); orders_b.position = Vector2(r.x - 256, 506); hire_b.position = Vector2(r.x - 256, 444); skip_b.position = Vector2(r.x - 256, 382)
 	kings_orders.layout(r)
-	rice_pc.position = Vector2(r.x - 140 - rice_pc.size.x, 440)
+	_place_rice()
 	letter_view.layout(r)
 	work.layout(r)
 	if plan != null: plan.layout(r)
@@ -356,6 +356,11 @@ func _rice_panel(cl: Control) -> void:   # buy rice from the merchants: a few si
 			if treasury.buy_rice(n): notes.announce("Bought %d 섬 of rice for %s냥." % [n, Treasury.fmt(n * treasury.price)]); crew.wake(); dirty_save = true
 			else: notes.announce("Not enough money for %d 섬 (%s냥)." % [n, Treasury.fmt(n * treasury.price)], true))
 	var x := _button(row, "닫기\nclose", 16, Vector2(100, 56)); x.pressed.connect(func(): rice_pc.visible = false)
+
+
+func _place_rice() -> void:   # left of both button columns, its foot level with 쌀 사기 (measured first: before it's ever shown its size is 0, and it ran off the edge)
+	rice_pc.reset_size(); var r := get_viewport().get_visible_rect().size
+	rice_pc.position = Vector2(r.x - 266 - rice_pc.size.x, rice_b.position.y + rice_b.size.y - rice_pc.size.y)
 
 
 func _date_line() -> void:   # the date, and how many live in the town

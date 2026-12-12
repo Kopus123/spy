@@ -42,6 +42,8 @@ func _box(st: SurfaceTool, c: Vector3, along: Vector3, w: float, h: float, col: 
 		for i in [0, 1, 2, 0, 2, 3]: st.set_color(col); st.add_vertex(f[i])
 
 
+const HURT := Color(0.85, 0.08, 0.05, 0.6)   # damaged by an attack: to mend
+
 func draw() -> void:   # the walls as a see-through model in place, the surveyors' stakes and string, the parts; the points and the names
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var cols := {"stone": Color(0.5, 0.72, 1.0, 0.2), "brick": Color(1.0, 0.6, 0.5, 0.22), "both": Color(0.5, 0.72, 1.0, 0.2)}   # (blueprint blue, faint: a plan, not a wall)
@@ -56,6 +58,8 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 			var f0 := 0.0   # (the part already built shows as wall, not plan)
 			var sb: Dictionary = plan.record_of(s)
 			if sb.get("state", "") in ["building", "stopped", "done", "cracked", "damaged", "repairing"]: f0 = float(sb.done) / maxf(plan.construction.units_of(w, k), 1) if plan.construction.unfinished(sb) else 1.0
+			var hurt: bool = sb.get("state", "") == "damaged"   # (an attack damaged it: shown red over the wall, to pick and mend)
+			if hurt: f0 = 0.0
 			var ns := maxi(1, ceili(a.distance_to(b) / 5.0))
 			for j in ns + 1:   # a stake every 5 m, string between them at knee height
 				var q := a.lerp(b, float(j) / ns); var qy: float = plan.ground.height_at(q.x, q.y)
@@ -71,9 +75,9 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 				var p0 := a.lerp(b, float(j) / n); var p1 := a.lerp(b, float(j + 1) / n); var m := (p0 + p1) / 2
 				var y := minf(plan.ground.height_at(p0.x, p0.y), plan.ground.height_at(p1.x, p1.y)) - 0.2
 				var h := float(s.h) * plan.Q; var t := float(s.t) * plan.Q   # (true to scale, like the people)
-				var col: Color = Color(1, 0.85, 0.3, 0.45) if picked else (Color(1, 0.55, 0.1, 0.5) if to_build else cols[s.mat])
+				var col: Color = Color(1, 0.85, 0.3, 0.45) if picked else (Color(1, 0.55, 0.1, 0.5) if to_build else (HURT if hurt else cols[s.mat]))
 				var along := Vector3(p1.x - p0.x, 0, p1.y - p0.y)
-				if s.mat == "both" and not picked:
+				if s.mat == "both" and not (picked or to_build or hurt):
 					_box(st, Vector3(m.x, y, m.y), along, t, h * 0.55, cols.stone); _box(st, Vector3(m.x, y + h * 0.55, m.y), along, t, h * 0.45, cols.brick)
 				else: _box(st, Vector3(m.x, y, m.y), along, t, h, col)
 				if s.parapet != "none":   # merlons along the top, a gap (gun hole) every few metres
@@ -86,8 +90,9 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 							_box(st, Vector3(mid.x + off.x, y + h, mid.y + off.y), Vector3(dd.x, 0, dd.y) * gap * 0.6, 0.18, 0.35 * V, col.darkened(0.1))
 	for i in plan.parts.size():   # parts: a gate is a block with a passage, a tower a taller block, a floodgate a low block of arches
 		var p: Dictionary = plan.parts[i]; var c := Vector3(p.x, plan.ground.height_at(p.x, p.z) - 0.2, p.z)
-		if plan.locked(p): continue   # (being built, or built: the real thing stands there)
-		var col := Color(1, 0.85, 0.3, 0.5) if plan.sel.get("part", -1) == i else (Color(1, 0.55, 0.1, 0.5) if plan.construction != null and plan.construction.is_picked_part(p) else (Color(0.5, 0.72, 1.0, 0.3) if not plan.loose(p) else (Color(0.9, 0.88, 0.8, 0.22) if plan.only_a_spot(p) else Color(0.95, 0.2, 0.15, 0.5))))
+		var hurt_p: bool = plan.record_of(p).get("state", "") == "damaged"
+		if plan.locked(p) and not hurt_p: continue   # (being built, or built: the real thing stands there; damaged: shown red over it)
+		var col := Color(1, 0.85, 0.3, 0.5) if plan.sel.get("part", -1) == i else (Color(1, 0.55, 0.1, 0.5) if plan.construction != null and plan.construction.is_picked_part(p) else (HURT if hurt_p else (Color(0.5, 0.72, 1.0, 0.3) if not plan.loose(p) else (Color(0.9, 0.88, 0.8, 0.22) if plan.only_a_spot(p) else Color(0.95, 0.2, 0.15, 0.5)))))
 		var sz := float(p.size)
 		var dir := plan.wall_dir_near(Vector2(p.x, p.z))
 		match p.kind:

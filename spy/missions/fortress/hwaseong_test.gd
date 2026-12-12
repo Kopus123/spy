@@ -232,6 +232,8 @@ func _run_test() -> void:
 	if box.visible: box.skip()
 	await _finger(rice_b)
 	_check(rice_pc.visible, "쌀 사기: the merchants' prices")
+	var rr := rice_pc.get_global_rect()
+	_check(get_viewport().get_visible_rect().encloses(rr) and not rr.intersects(rice_b.get_global_rect()) and not rr.intersects(orders_b.get_global_rect()), "all of it on the screen, clear of 쌀 사기 and 어명 (%s)" % rr)
 	var m1 := t_money()
 	await _finger(rice_pc.get_child(0).get_child(1).get_child(1))   # (50섬)
 	_check(t_rice() == 50 and t_money() == m1 - 50 * int(S.rice.price), "buy 50 섬 for %d냥" % (50 * int(S.rice.price)))
@@ -1030,6 +1032,10 @@ func _war_check() -> void:
 			if k < 0 and t_b(plan.walls[i].segs[j]).get("state", "") == "done": wi = i; k = j
 	var seg: Dictionary = plan.walls[wi].segs[k]
 	_check(construction.damage(seg.id, 0.4) == "damaged" and t_b(seg).state == "damaged" and construction.standing(seg), "an attack's damage: the stretch still stands, damaged")
+	var cols: PackedColorArray = plan.look.ghost.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR] if plan.look.ghost.mesh.get_surface_count() > 0 else PackedColorArray()
+	var red := false
+	for c in cols: red = red or (Vector4(c.r, c.g, c.b, c.a) - Vector4(plan.look.HURT.r, plan.look.HURT.g, plan.look.HURT.b, plan.look.HURT.a)).length() < 0.01   # (stored in less precision)
+	_check(red, "on the map it shows red, to find and mend")
 	_check(construction.repair_cost(seg, plan.walls[wi], k) == roundi(construction.seg_cost(plan.walls[wi], k) * 0.4 * construction.REPAIR), "mending it costs by how bad it is: %s냥" % Treasury.fmt(construction.repair_cost(seg, plan.walls[wi], k)))
 	t_set_money(300000)
 	construction.selected.clear(); construction.psel.clear(); construction.selected.append([wi, k])

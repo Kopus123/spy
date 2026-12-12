@@ -16,11 +16,12 @@ func _ready() -> void:
 
 
 func _process(_dt: float) -> void:
-	if busy: return
 	var f := FileAccess.open(dir.path_join("cmd.json"), FileAccess.READ)
 	if f == null: return
 	var c: Variant = JSON.parse_string(f.get_as_text()); f.close()
 	if not (c is Dictionary) or int(c.get("id", -1)) == last_id: return
+	if c.get("op", "") == "quit": _write({"id": int(c.id), "ok": true}); get_tree().quit(); return   # (even mid-command: stop always stops)
+	if busy: return
 	last_id = int(c.id); busy = true
 	await _do(c)
 	busy = false
@@ -60,15 +61,17 @@ func _do(c: Dictionary) -> void:
 			for i in int(c.get("times", 1)):
 				var w := InputEventMouseButton.new(); w.button_index = MOUSE_BUTTON_WHEEL_UP if c.get("dir", "in") == "in" else MOUSE_BUTTON_WHEEL_DOWN
 				w.pressed = true; w.position = Vector2(float(c.get("x", 640)), float(c.get("y", 360))); w.global_position = w.position; Input.parse_input_event(w)
+				var up := w.duplicate() as InputEventMouseButton; up.pressed = false; Input.parse_input_event(up)   # (a real wheel lets go too; a press never let go keeps every later tap on the control under it)
 				await _frames(1)
 		"wait":   # let game time pass (speed: how fast, like the game's own speed button)
 			var sp := clampf(float(c.get("speed", 1.0)), 1.0, 20.0); var was := Engine.time_scale; Engine.time_scale = sp
 			await get_tree().create_timer(float(c.get("secs", 1.0)), true, false, true).timeout
 			Engine.time_scale = was
 		"look": pass
-		"quit": _write({"id": last_id, "ok": true}); get_tree().quit(); return
 		_: note = "unknown op"
 	await get_tree().create_timer(0.35, true, false, true).timeout
+	if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MINIMIZED:   # (a minimized window draws nothing, so the frame below would never come: the hand hung)
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED); note = "the game window was minimized; restored it"; await _frames(2)
 	await RenderingServer.frame_post_draw
 	shots += 1
 	var path := dir.path_join("shot_%03d.png" % shots)

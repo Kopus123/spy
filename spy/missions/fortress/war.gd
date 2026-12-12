@@ -175,7 +175,7 @@ func settle() -> void:   # the fight is over (watched or skipped): what it did
 
 func _damage_text(h: Dictionary) -> String:
 	var t: Array = []
-	if h.damaged > 0: t.append("%d damaged (mend them: pick and order 고치기)" % h.damaged)
+	if h.damaged > 0: t.append("%d damaged, red on the map (to mend: 쌓기, pick them, then 명령하기)" % h.damaged)
 	if h.fell > 0: t.append("%d brought down (build them again)" % h.fell)
 	if h.wrecked > 0: t.append("%d being built were torn down part way" % h.wrecked)
 	return ("Of what stands, " + ", ".join(t) + ". ") if not t.is_empty() else "Nothing was damaged. "

@@ -98,7 +98,7 @@ func _finish() -> void:   # the fight is over: what happened, until you close it
 	var r: Dictionary = battle.result()
 	skip_b.visible = false; speed_b.visible = false
 	result_l.text = ("✓ 막아냈습니다 · They were beaten off." if r.held else "⚠ 뚫렸습니다 · They broke into the town.") + \
-		"\nEnemy dead: %d · soldiers lost: %d%s" % [r.enemy_dead, r.soldiers_dead, ("\nTownspeople killed: %d" % r.civilians_dead) if int(r.civilians_dead) > 0 else ""]
+		"\nEnemy dead: %d · soldiers lost: %d of %d%s" % [r.enemy_dead, r.soldiers_dead, battle.friends.size(), ("\nTownspeople killed: %d" % r.civilians_dead) if int(r.civilians_dead) > 0 else ""]
 	result_pc.visible = true; result_pc.reset_size()
 	var scr := get_viewport_rect().size; result_pc.position = (scr - result_pc.size) / 2
 
@@ -122,7 +122,7 @@ func _draw() -> void:
 		if breached: draw_dashed_line(_p(s.a), _p(s.b), col, 3.0, 4.0)
 		else: draw_line(_p(s.a), _p(s.b), col, maxf(2.0, 2.2 * k * float(s.height)))
 	for g in battle.gates:
-		draw_rect(Rect2(_p(g.pos) - Vector2(3, 3) * k, Vector2(6, 6) * k), Color(0.3, 0.2, 0.12) if not g.broken else Color(0.3, 0.2, 0.12, 0.3), not g.broken, 2.0)
+		draw_rect(Rect2(_p(g.pos) - Vector2(3, 3) * k, Vector2(6, 6) * k), Color(0.3, 0.2, 0.12) if not g.broken else Color(0.3, 0.2, 0.12, 0.3), not g.broken, 2.0 if g.broken else -1.0)   # (a width only for the outline: a filled one warns every frame)
 	for tw in battle.towers: draw_rect(Rect2(_p(tw.pos) - Vector2(2.2, 2.2) * k, Vector2(4.4, 4.4) * k), STONE.darkened(0.25))
 	for s in battle.shots:
 		var a := _p(s.a); var b := _p(s.b)
