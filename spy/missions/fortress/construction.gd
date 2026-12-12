@@ -9,6 +9,8 @@ extends Node3D
 ## wall (옹성) round the front. A gate that isn't on a wall falls once it's up. Brick stretches burn timber in the kilns.
 ## Each piece is paid for when you order it. Called off part way, what's up stays (stopped) and the rest is paid back;
 ## picked and ordered again, it carries on from there for what's left.
+## Attacks (war.gd) damage what stands: a damaged piece is mended with a repair order (고치다), paid by how bad it is,
+## stone carted in and set back; one damaged past SEVERE falls, and is built again. Raiders also wreck work under way.
 
 signal changed                             # something to save
 signal picks_changed                       # what's picked to build changed: the cost line
@@ -35,7 +37,7 @@ var crew: Crew                  # the workers: they carry the stone and timber f
 var order_talk: OrderTalk         # calling the order out in Korean (set before setup)
 var selected: Array = []        # [wall index, stretch] picked to build
 var psel: Array = []            # gates picked to build (the plan's part dictionaries)
-var built := {}                 # stretch or part id → its building record: {state (building / stopped / done / cracked / fallen), done, weak, stone, ref, paid, timber_paid; a part: stage, wood, loose, dam…}
+var built := {}                 # stretch or part id → its building record: {state (building / stopped / done / cracked / damaged / repairing / fallen), harm, was (the state before the damage), hit (where along it), done, weak, stone, ref, paid, timber_paid; a part: stage, wood, loose, dam…}
 var jobs: Array = []            # {wall, seg | part, ref, units, stone, due, reserved, next, pos, pile, t}
 var carts: Array = []           # {node, job, n, goal, back, wait, home}
 const ConstructionMeshes = preload("res://missions/fortress/construction_meshes.gd")
@@ -47,6 +49,9 @@ var falling := {}               # id → seconds: just fell, its stones still tu
 var effects: Node3D             # the site's effects: a collapse's falling stones and dust (set before setup)
 var told := {}
 const Q := Ground.Q
+const UP := ["done", "cracked", "damaged", "repairing"]   # built and standing (damaged still stands)
+const SEVERE := 0.7             # damaged this badly, it comes down: built again, not mended
+const REPAIR := 0.8             # a repair costs this share of building it, times how damaged it is (no new trench, the old stone reused)
 const QUARRY := Vector2(2.0, 0.72)   # the quarry road comes in at the west edge (x in metres, z as a fraction of the site)
 
 
@@ -54,7 +59,7 @@ func setup(p: Node3D, lines: Dictionary, talk_box: TalkBox, material: Callable, 
 	plan = p; S = lines; box = talk_box; mat = material; blk = box_fn
 	meshes = ConstructionMeshes.new(); meshes.name = "Meshes"; add_child(meshes); meshes.setup(self)
 	book.notes = notes
-	book.finished.connect(func(kind: String, _burn: bool): happened.emit({"build": "wall_built", "gate": "gate_built", "tower": "tower_built", "floodgate": "floodgate_built", "market": "market_built"}.get(kind, kind)))
+	book.finished.connect(func(kind: String, _burn: bool): happened.emit({"build": "wall_built", "gate": "gate_built", "tower": "tower_built", "floodgate": "floodgate_built", "market": "market_built", "repair": "repaired"}.get(kind, kind)))
 
 
 func B() -> Dictionary:
@@ -93,7 +98,23 @@ func left_to_build() -> int:   # what the rest of the plan would cost: every pie
 	for p in plan.parts:
 		var st: String = state_of(p).get("state", "")
 		if st in ["", "stopped", "fallen"]: t += roundi(part_cost(p) * (left_of(p) if st == "stopped" else 1.0))
+		elif st == "damaged": t += repair_cost(p)
+	for w in plan.walls:
+		for k in w.segs.size():
+			if state_of(w.segs[k]).get("state", "") == "damaged": t += repair_cost(w.segs[k], w, k)
 	return t
+
+
+func standing(d: Dictionary) -> bool:   # built and still up (cracked or damaged counts)
+	return state_of(d).get("state", "") in UP
+
+
+func repair_cost(d: Dictionary, w := {}, k := -1) -> int:   # what mending it costs: by how damaged it is
+	return roundi((seg_cost(w, k) if not w.is_empty() else part_cost(d)) * float(state_of(d).get("harm", 0.0)) * REPAIR)
+
+
+func repair_loads(d: Dictionary, w := {}, k := -1) -> int:   # stone to set back
+	return maxi(1, ceili(float(state_of(d).get("harm", 0.0)) * (units_of(w, k) if not w.is_empty() else gate_stone(d))))
 
 
 func state_of(d: Dictionary) -> Dictionary:   # a stretch's or a part's building record ({} if it was never ordered): state building / done / cracked / fallen, how far it's got
@@ -153,14 +174,14 @@ func toggle_pick(at: Vector2) -> void:   # tap a gate or a stretch: picked / not
 	if pi >= 0:
 		var p: Dictionary = plan.parts[pi]
 		if plan.only_a_spot(p): notes.announce("That's where the King wants %s. Run a wall through it first; then the gate can be built." % p.ko); return
-		if built.has(p.id) and built[p.id].state in ["building", "done", "cracked"]: notes.announce("That %s is already %s." % [{"gate": "gate", "tower": "watchtower", "floodgate": "floodgate", "market": "market"}[p.kind], "being built" if built[p.id].state == "building" else "built"]); return
+		if built.has(p.id) and built[p.id].state in ["building", "done", "cracked", "repairing"]: notes.announce("That %s is already %s." % [{"gate": "gate", "tower": "watchtower", "floodgate": "floodgate", "market": "market"}[p.kind], "being built" if built[p.id].state == "building" else "being mended" if built[p.id].state == "repairing" else "built"]); return
 		if psel.has(p): psel.erase(p)
 		else: psel.append(p)
 		plan.redraw(); picks_changed.emit(); return
 	var s: Dictionary = plan.hit_seg(at)
 	if s.is_empty(): notes.announce("Tap a stretch of your planned wall (the blue line with stakes) or a gate. Draw the plan first in 설계."); return
 	var seg: Dictionary = plan.walls[s.wall].segs[s.seg]
-	if built.has(seg.id) and built[seg.id].state in ["building", "done", "cracked"]: notes.announce("That stretch is already %s." % ("being built" if built[seg.id].state == "building" else "built")); return
+	if built.has(seg.id) and built[seg.id].state in ["building", "done", "cracked", "repairing"]: notes.announce("That stretch is already %s." % ("being built" if built[seg.id].state == "building" else "being mended" if built[seg.id].state == "repairing" else "built")); return
 	var key := [s.wall, s.seg]
 	if selected.has(key): selected.erase(key)
 	else: selected.append(key)
@@ -216,9 +237,15 @@ func part_cost(p: Dictionary) -> int:
 func picked_cost() -> int:
 	var t := 0
 	for p in selected:
-		if not seg_of(p).is_empty(): t += _seg_left_cost(plan.walls[p[0]], p[1])
-	for p in psel: t += roundi(part_cost(p) * left_of(p))
+		if seg_of(p).is_empty(): continue
+		var w: Dictionary = plan.walls[p[0]]
+		t += repair_cost(w.segs[p[1]], w, p[1]) if _damaged(w.segs[p[1]]) else _seg_left_cost(w, p[1])
+	for p in psel: t += repair_cost(p) if _damaged(p) else roundi(part_cost(p) * left_of(p))
 	return t
+
+
+func _damaged(d: Dictionary) -> bool:
+	return state_of(d).get("state", "") == "damaged"
 
 
 func _seg_left_cost(w: Dictionary, k: int) -> int:
@@ -278,6 +305,10 @@ func part_cells(p: Dictionary) -> Array:   # the ground under a gate's base or a
 
 func order() -> void:   # the order in Korean: the verb, then the ending (walls are stacked, 쌓다; a market is built, 짓다: ordered on its own)
 	if not has_picks(): notes.announce(B().pick_hint, true); return
+	var hurt := selected.filter(func(p): return _damaged(seg_of(p))).size() + psel.filter(_damaged).size()
+	if hurt > 0:   # mending what an attack damaged: its own order (고치다), on its own
+		if hurt < selected.size() + psel.size(): notes.announce("Order the mending on its own: damaged pieces are mended (고치다), new ones built.", true); return
+		order_talk.ask(S.jobs.repair, _frame(), _give_repair); return
 	if _count("market") > 0:
 		if psel.size() > 1 or not selected.is_empty(): notes.announce("Order the market on its own: walls and gates are stacked (쌓다), but a market is built (짓다).", true); return
 		order_talk.ask(S.jobs.raise, S.jobs.raise.frame, _give); return
@@ -290,6 +321,7 @@ func _frame() -> String:   # "성벽을 ___", "망루를 ___", "성벽과 성문
 	if _count("gate") > 0: names.append(N.gate)
 	if _count("tower") > 0: names.append(N.tower)
 	if _count("floodgate") > 0: names.append(N.floodgate)
+	if _count("market") > 0: names.append(N.market)
 	var fin := func(w: String) -> bool: return (w.unicode_at(w.length() - 1) - 0xAC00) % 28 != 0   # (ends in a consonant: 을, 과; a vowel: 를, 와)
 	var last: String = names.back(); var obj: String = last + ("을" if fin.call(last) else "를")
 	if names.size() == 1: return obj + " ___"
@@ -372,7 +404,89 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 	plan.redraw(); picks_changed.emit()
 
 
-const NAMES := {"build": "쌓기 · building the wall", "gate": "문 · building a gate", "tower": "망루 · building a watchtower", "floodgate": "수문 · building a floodgate", "market": "장터 · building the market"}
+func _give_repair(v: Dictionary, lines: Array) -> void:   # the mending was understood: stone carted in for each damaged piece, paid by how bad it is
+	var F := order_talk.F
+	if not v.get("right", false): order_talk.wrong_word(v, picked_cost() / 10, lines); plan.redraw(); picks_changed.emit(); return
+	var total := picked_cost()
+	if not order_talk.can_pay(total, lines): plan.redraw(); picks_changed.emit(); return
+	treasury.pay_wages(total)
+	lines.append({"who": F, "ko": S.yes})
+	for p in selected:
+		var w: Dictionary = plan.walls[p[0]]; _start_repair(w.segs[p[1]], w, p[1])
+	for p in psel: _start_repair(p)
+	notes.announce("Ordered: mending %s. Paid %s냥. Ox carts are bringing stone from the quarry." % [picks_en(), Treasury.fmt(total)])
+	selected = []; psel = []
+	plan.redraw(); picks_changed.emit()
+
+
+func _start_repair(d: Dictionary, w := {}, k := -1) -> void:
+	var b: Dictionary = built[d.id]
+	b.state = "repairing"; b.fix = repair_loads(d, w, k); b.fixed = 0; b.harm0 = float(b.harm); b.stone = 0
+	b.ref = book.add("repair", NAMES.repair, "loads", int(b.fix))
+	_repair_job(d, w, k); ordered.emit(); dirty = true; changed.emit()
+
+
+func _repair_job(d: Dictionary, w := {}, k := -1) -> void:   # stone to the damaged piece, set back load by load
+	var b: Dictionary = built[d.id]
+	var job := {"repair": true, "ref": int(b.ref), "units": int(b.fix), "reserved": 0, "next": int(b.fixed), "due": 0, "t": 0.0}
+	if w.is_empty(): job.part = d; job.pos = _gate_pile(d)
+	else: job.wall = w; job.seg = k; job.pos = _pile_pos(w, k)
+	job.pile = Node3D.new(); job.pile.position = job.pos; job.pile.scale = Vector3.ONE * Q; add_child(job.pile); jobs.append(job); _show_pile(job)
+	var still := int(b.fix) - int(b.fixed) - int(b.stone)
+	if still > 0: job.due = still; _send(job, still, _quarry(), false)
+
+
+func _placed_repair(job: Dictionary) -> void:   # one more load set back
+	var b := _b(job); var d: Dictionary = job.part if job.has("part") else job.wall.segs[job.seg]
+	b.fixed += 1; b.harm = float(b.harm0) * (1.0 - float(b.fixed) / float(b.fix)); book.progress(int(job.ref)); changed.emit()
+	if int(b.fixed) < int(job.units): return
+	b.state = b.get("was", "done")
+	for key in ["harm", "harm0", "fix", "fixed", "was", "hit"]: b.erase(key)
+	job.pile.queue_free(); jobs.erase(job); _redo_piece(d, {} if job.has("part") else job.wall, -1 if job.has("part") else int(job.seg))
+	notes.announce("✓ Mended: it stands as it was built.")
+	plan.redraw()
+
+
+func damage(id: int, harm: float, hit := 0.5) -> String:   # an attack hit it (war.gd): "" nothing, "damaged", "wrecked" (work under way set back) or "fell"
+	if not built.has(id) or harm <= 0.0: return ""
+	var b: Dictionary = built[id]; var d := _piece_of(id)
+	if d.is_empty(): return ""
+	var w: Dictionary = d.get("w", {}); var k: int = d.get("k", -1); var piece: Dictionary = d.piece
+	if b.state in ["building", "stopped"]:   # raiders tear down and burn what's going up: sections lost, to be built again
+		if b.has("stage") and b.stage != "stone": return ""   # (a pavilion going up, or a dam: left alone)
+		var lost := mini(int(b.done), ceili(int(b.done) * harm))
+		if lost <= 0: return ""
+		b.done = int(b.done) - lost
+		for j in jobs:
+			if not j.get("repair", false) and is_same(_b(j), b): j.next = maxi(int(j.next) - lost, int(b.done) + int(j.reserved)); j.due += lost; _send(j, lost, _quarry(), false)
+		var row: Dictionary = book.find(int(b.get("ref", -1)))
+		if not row.is_empty(): row.done = _done_of(b)
+		_redo_piece(piece, w, k); changed.emit(); return "wrecked"
+	if not b.state in UP: return ""
+	if b.state == "repairing": _cancel_repair(id)
+	var h := clampf(float(b.get("harm", 0.0)) + harm, 0.0, 1.0)
+	if h >= SEVERE:   # it comes down: built again from the start
+		for key in ["harm", "harm0", "fix", "fixed", "was", "hit"]: b.erase(key)
+		b.state = "fallen"; settling.erase(id); _bring_down(piece, w, k); _redo_piece(piece, w, k); changed.emit(); plan.redraw(); return "fell"
+	if b.state != "damaged": b.was = b.state
+	b.state = "damaged"; b.harm = h; b.hit = hit; _redo_piece(piece, w, k); changed.emit(); plan.redraw(); return "damaged"
+
+
+func _piece_of(id: int) -> Dictionary:   # {piece, w, k} for a stretch, {piece} for a part
+	for w in plan.walls:
+		for k in w.segs.size():
+			if int(w.segs[k].id) == id: return {"piece": w.segs[k], "w": w, "k": k}
+	for p in plan.parts:
+		if int(p.id) == id: return {"piece": p}
+	return {}
+
+
+func _cancel_repair(id: int) -> void:   # (hit again while being mended: the mending stops; the stone set back so far counts)
+	for j in jobs.duplicate():
+		if j.get("repair", false) and is_same(_b(j), built[id]): cancel(int(j.ref))
+
+
+const NAMES := {"repair": "고치기 · mending what was damaged", "build": "쌓기 · building the wall", "gate": "문 · building a gate", "tower": "망루 · building a watchtower", "floodgate": "수문 · building a floodgate", "market": "장터 · building the market"}
 
 
 func _start(p: Array, weak: float) -> void:   # a stretch under way (or carrying on from where it stopped): its pile spot, its carts
@@ -429,6 +543,16 @@ func cancel(ref: int) -> void:   # called off: what's up stays (stopped), the st
 		if int(j.ref) == ref: job = j
 	book.drop(ref)
 	if job.is_empty(): return
+	if job.get("repair", false):   # mending called off: what's set back stays; the rest is paid back; it's damaged still
+		var rb := _b(job); var rd: Dictionary = job.part if job.has("part") else job.wall.segs[job.seg]
+		for c in carts.duplicate():
+			if is_same(c.job, job): (c.node as Node).queue_free(); carts.erase(c)
+		job.pile.queue_free(); jobs.erase(job)
+		var back := roundi(float(rb.harm) / maxf(float(rb.harm0), 0.001) * ((part_cost(rd) if not job.has("wall") else seg_cost(job.wall, job.seg)) * float(rb.harm0) * REPAIR))
+		rb.state = "damaged"; rb.stone = 0
+		for key in ["harm0", "fix", "fixed", "ref"]: rb.erase(key)
+		treasury.refund_wages(back); notes.announce("Called off: the mending. %s냥 back; it stays damaged." % Treasury.fmt(back))
+		dirty = true; changed.emit(); plan.redraw(); picks_changed.emit(); return
 	var b := _b(job); var d: Dictionary = job.part if job.has("part") else job.wall.segs[job.seg]
 	var w: Dictionary = {} if job.has("part") else job.wall; var k: int = -1 if job.has("part") else int(job.seg)
 	var left := clampf(1.0 - _done_of(b) / maxf(_total(d, w, k), 1.0), 0.0, 1.0)
@@ -524,11 +648,12 @@ func _show_pile(job: Dictionary) -> void:   # cut stone (or timber) stacked by t
 	var p: Node3D = job.pile
 	for c in p.get_children(): c.queue_free()
 	var n := mini(int(_b(job).stone), 30)
-	if job.has("part") and built[job.part.id].stage == "dam":   # earth in baskets, ready for the dam
+	if job.get("repair", false): pass
+	elif job.has("part") and built[job.part.id].stage == "dam":   # earth in baskets, ready for the dam
 		var em: Material = mat.call("earth_pile", Color(0.45, 0.34, 0.22))
 		for k in n: blk.call(p, Vector3(0.5, 0.35, 0.5), Vector3((k % 3) * 0.55 - 0.55, 0.17 + (k / 3) * 0.35, 0), em)
 		return
-	if job.has("part") and built[job.part.id].stage == "wood":
+	if job.has("part") and not job.get("repair", false) and built[job.part.id].stage == "wood":
 		var lg: Material = mat.call("cart_log", Color(0.5, 0.36, 0.22))
 		for k in n: blk.call(p, Vector3(0.2, 0.2, 2.4), Vector3((k % 6) * 0.24 - 0.6, 0.1 + (k / 6) * 0.2, 0), lg)
 		return
@@ -540,7 +665,7 @@ func _show_pile(job: Dictionary) -> void:   # cut stone (or timber) stacked by t
 
 func _open(j: Dictionary) -> bool:
 	var b := _b(j)
-	return b.state == "building" and int(b.stone) - int(j.reserved) > 0 and int(j.next) < int(j.units)
+	return b.state in ["building", "repairing"] and int(b.stone) - int(j.reserved) > 0 and int(j.next) < int(j.units)
 
 
 func has_work() -> bool:
@@ -560,14 +685,15 @@ func assign(w: Dictionary) -> bool:   # the nearest work with material waiting a
 		_b(best).stone -= 1; best.reserved -= 1; _show_pile(best),
 		func():   # …and into the work
 			if not jobs.any(func(j): return is_same(j, best)): return
-			if best.has("part"): _placed_gate(best)
+			if best.get("repair", false): _placed_repair(best)
+			elif best.has("part"): _placed_gate(best)
 			else: _placed(best))
 	return true
 
 
 func _unit_pos(job: Dictionary, u: int) -> Vector3:
 	var p: Vector2
-	if job.has("part") and built[job.part.id].stage == "dam":   # heaping earth across the stream, upstream of the floodgate
+	if job.has("part") and not job.get("repair", false) and built[job.part.id].stage == "dam":   # heaping earth across the stream, upstream of the floodgate
 		var sa: Array = stream_at(Vector2(job.part.x, job.part.z)); var dc: Vector2 = (sa[0] as Vector2) - (sa[1] as Vector2) * dam_back(job.part)
 		p = dc + Vector2(-(sa[1] as Vector2).y, (sa[1] as Vector2).x) * (((u * 5) % 7) / 6.0 - 0.5) * 6.0
 	elif job.has("part"):   # along its inside (a tower is worked from the wall walk behind it)
@@ -732,7 +858,7 @@ func rows() -> Array:   # Construction's lines for the work list: stone (and tim
 	var out: Array = book.rows(cancel)
 	var at_piles := 0; var on_carts := 0; var wood_at := 0
 	for j in jobs:
-		if j.has("part") and state_of(j.part).stage == "wood": wood_at += int(state_of(j.part).stone)
+		if j.has("part") and not j.get("repair", false) and state_of(j.part).stage == "wood": wood_at += int(state_of(j.part).stone)
 		else: at_piles += int(_b(j).stone)
 		on_carts += maxi(int(j.due), 0)
 	if not jobs.is_empty(): out.append(["돌 · stone at the work: %d loads%s%s" % [at_piles, (", timber waiting for pavilions: %d" % wood_at) if wood_at > 0 else "", (", %d more on the ox carts" % on_carts) if on_carts > 0 else ""], -1.0, false])
@@ -766,6 +892,11 @@ func restore() -> void:   # (a loaded game) the work under way picks up where it
 			if not built.has(s.id) or built[s.id].state != "building": continue
 			if book.find(int(built[s.id].get("ref", 0))).is_empty(): built[s.id].ref = _book_row(s, "build", w, k)   # (a save from before 3.21: no row kept)
 			_seg_job(w, k)
+	for w in plan.walls:
+		for k in plan.seg_count(w):
+			if built.get(w.segs[k].id, {}).get("state", "") == "repairing": _repair_job(w.segs[k], w, k)
+	for p in plan.parts:
+		if built.get(p.id, {}).get("state", "") == "repairing": _repair_job(p)
 	for p in plan.parts:
 		if not built.has(p.id) or built[p.id].state != "building": continue
 		if book.find(int(built[p.id].get("ref", 0))).is_empty(): built[p.id].ref = _book_row(p, p.kind)

@@ -2,6 +2,7 @@ extends "res://missions/fortress/hwaseong.gd"
 ## The site's tests (python tools/spy.py test hwaseong): runs as hwaseong_test.tscn, the site with these added.
 
 const LetterCheck = preload("res://missions/fortress/letter_check.gd")
+const Battle = preload("res://missions/fortress/battle.gd")
 
 
 # ---------------------------------------------------------------- what the tests look at
@@ -874,6 +875,7 @@ func _run_test() -> void:
 	await _letters_check()
 	_calendar_check()
 	await _plea_check()
+	await _war_check()
 	await _old_save_check()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
@@ -931,10 +933,10 @@ func _market_check() -> void:
 	_check(not kings_orders.visible, "and closes it")
 
 
-# ---------------------------------------------------------------- letters to Josiah
+# ---------------------------------------------------------------- letters to Henry
 ## Every line in the user's doc: its When is an event the site announces, its right letters come out all right, and
 ## each wrong letter gets the fact it names wrong and no other. Then the whole relay: the stonemason spoke when a wall
-## cracked (earlier in this test), you write with a fact left out, Josiah asks, you answer, the firm gains; a wrong
+## cracked (earlier in this test), you write with a fact left out, Henry asks, you answer, the firm gains; a wrong
 ## letter costs it; it's all saved.
 func _letters_check() -> void:
 	var bad: Array = []
@@ -957,10 +959,10 @@ func _letters_check() -> void:
 	var was := letters.dollars
 	await _finger(letter_b)
 	_check(letter_view.visible and not letter_view.send_b.disabled, "편지 opens the letter screen, ready to write")
-	letter_view.pen.text = "Dear Josiah, the mason says they pound the earth in thin layers, a hand deep at a time."
+	letter_view.pen.text = "Dear Henry, the mason says they pound the earth in thin layers, a hand deep at a time."
 	await get_tree().process_frame; await _shot("hwaseong_letter")
 	await _finger(letter_view.send_b)
-	_check(letters.asking.size() == 1 and letters.last_from_him().contains("How long did they pound each layer?") and letters.dollars == was, "a fact left out: Josiah asks about it instead of guessing; nothing lost yet")
+	_check(letters.asking.size() == 1 and letters.last_from_him().contains("How long did they pound each layer?") and letters.dollars == was, "a fact left out: Henry asks about it instead of guessing; nothing lost yet")
 	letter_view.pen.text = "They keep ramming each layer until the rammer springs back."
 	await _finger(letter_view.send_b)
 	_check(letters.asking.is_empty() and letters.waiting.is_empty() and letters.dollars == was + 1800 and letters.last_from_him().contains("Boston"), "answered: every fact right, the firm gains $1,800 on the Boston job")
@@ -969,7 +971,7 @@ func _letters_check() -> void:
 	_check(not letter_view.visible, "닫기 closes it")
 	letters.waiting = ["packing"]   # (told again, to try a wrong letter)
 	letters.send("They pound the earth in one thick layer until it bounces back.")
-	_check(letters.asking.is_empty() and letters.dollars == was + 1800 - 2400 and letters.last_from_him().contains("Hartford"), "a wrong fact: Josiah builds it that way and the firm loses $2,400")
+	_check(letters.asking.is_empty() and letters.dollars == was + 1800 - 2400 and letters.last_from_him().contains("Hartford"), "a wrong fact: Henry builds it that way and the firm loses $2,400")
 	save_game()
 	var copy: Node3D = load("res://missions/fortress/hwaseong.tscn").instantiate(); copy.reloaded = true; get_tree().root.add_child(copy)
 	await get_tree().process_frame
@@ -980,7 +982,113 @@ func _letters_check() -> void:
 # ---------------------------------------------------------------- the calendar
 func _calendar_check() -> void:
 	_check(calendar.text(0) == "1794년 2월 28일" and calendar.text(2) == "1794년 3월 2일" and calendar.text(307) == "1795년 1월 1일", "the date: the work began 28 Feb 1794; two days on it's 3월 2일; the year turns")
-	_check(date_l.text == calendar.text() and calendar.clock > 0.0, "the date shows on the site, and the clock has been running (%s)" % calendar.text())
+	_check(date_l.text.begins_with(calendar.text()) and calendar.clock > 0.0, "the date shows on the site, and the clock has been running (%s)" % calendar.text())
+
+
+# ---------------------------------------------------------------- the war
+## A general's warning a month ahead (his line still a placeholder: the bare facts); the attack pops up and the site
+## stops; skipped, the rest is fought in a moment; what it did (money from the King and settlers, or what was carried
+## off). The fight itself, on made-up fields: a full ring holds the big army; a gap on its side, or no walls, lets it
+## in. Damage mended with 고치다; one damaged too badly falls. Dead workers hired back with 구하다. Then 완공, skipping
+## ahead to the general's warning and the big attack, and the end.
+func _war_check() -> void:
+	if box.visible: box.skip()
+	if not view.map_view: view.toggle_map()
+	war.held_off = false; war.rng.seed = 7
+	war.coming = {"side": "north", "comes": true, "said": "north", "conf": "sure", "warned": true, "visited": false, "final": false}
+	war.next_day = calendar.days() + 31
+	calendar.skip(1)
+	_check(war.coming.visited and box.visible and box.ko_text.contains("north · pretty sure"), "a month before, a general rides in: his warning (the user's line to come; for now the bare facts: north, pretty sure)")
+	box.skip()
+	var money0 := t_money(); var raids0 := war.raids.size(); var people0 := town.people; var fav0 := plea.favour
+	calendar.skip(30)
+	_check(get_tree().paused and battle_view.visible and battle_view.title_l.text.contains("north"), "the attack comes: the site stops and the fight shows from above (%s)" % battle_view.title_l.text)
+	for k in 20: await get_tree().process_frame
+	await _shot("hwaseong_battle")
+	await _finger(battle_view.skip_b)
+	for k in 2000:
+		await get_tree().process_frame
+		if battle_view.result_pc.visible: break
+	_check(battle_view.result_pc.visible and war.battle.over, "건너뛰기: the rest of the fight runs to its end; what happened shows (%s)" % battle_view.result_l.text.replace("\n", " / "))
+	var res: Dictionary = war.battle.result()
+	await _finger(battle_view.close_b)
+	_check(not get_tree().paused and not battle_view.visible and war.raids.size() == raids0 + 1 and war.next_day > calendar.days(), "closed: the site goes on, and the next attack is planned")
+	if res.held: _check(t_money() == money0 + int(S.war.reward) and plea.favour == fav0 + 1 and town.people >= people0 + int(S.war.settlers.after_win), "held: the King sends %s냥, he's pleased, more people settle" % Treasury.fmt(int(S.war.reward)))
+	else: _check(t_money() < money0 and int(res.civilians_dead) >= 0, "lost: they carried money off")
+	# the fight on made-up fields (the same rules): the walls decide it
+	var big := {"bands": [{"kind": "army", "n": int(S.war.final.army), "rams": int(S.war.final.rams), "cannons": int(S.war.final.cannons), "side": Vector2(0, -1)}], "soldiers": int(S.war.soldiers), "field_army": 0, "people": 3000}
+	var outcome := func(field: Dictionary) -> Dictionary:
+		var b := Battle.new(); b.setup(field, big.duplicate(true), 11); b.run_to_end(); return b.result()
+	var full: Dictionary = outcome.call(_ring_field(false)); var gap: Dictionary = outcome.call(_ring_field(true))
+	var open: Dictionary = outcome.call({"segs": [], "gates": [], "towers": [], "market": {}, "town": Vector2(250, 220), "inside": func(_p): return false, "ring": false})
+	_check(full.held and int(full.civilians_dead) == 0, "a full ring of wall with its gates and towers holds the big army (%d of them dead, %d soldiers lost)" % [full.enemy_dead, full.soldiers_dead])
+	_check(not gap.held and not open.held, "a gap in the wall on their side lets them into the town (%d killed); with no walls at all they walk in" % gap.civilians_dead)
+	# damage, and mending it
+	var wi := -1; var k := -1
+	for i in plan.walls.size():
+		for j in plan.walls[i].segs.size():
+			if k < 0 and t_b(plan.walls[i].segs[j]).get("state", "") == "done": wi = i; k = j
+	var seg: Dictionary = plan.walls[wi].segs[k]
+	_check(construction.damage(seg.id, 0.4) == "damaged" and t_b(seg).state == "damaged" and construction.standing(seg), "an attack's damage: the stretch still stands, damaged")
+	_check(construction.repair_cost(seg, plan.walls[wi], k) == roundi(construction.seg_cost(plan.walls[wi], k) * 0.4 * construction.REPAIR), "mending it costs by how bad it is: %s냥" % Treasury.fmt(construction.repair_cost(seg, plan.walls[wi], k)))
+	t_set_money(300000)
+	construction.selected.clear(); construction.psel.clear(); construction.selected.append([wi, k])
+	await _finger(work.order_b)
+	_check(box.choice("고치다") != null and box.choice("허물다") != null, "성벽을 ___: 고치다 (mend), or 허물다 (tear down)")
+	await _finger(box.choice("고치다")); await get_tree().process_frame; await _finger(box.choice("고쳐라"))
+	while box.visible: await _finger(box.next_b)
+	_check(t_b(seg).state == "repairing", "고쳐라: stone comes by ox cart and the crew sets it back")
+	for n in 40000:
+		_process(TICK)
+		if talk_box_open(): box.skip()
+		if t_b(seg).state != "repairing": break
+	_check(t_b(seg).state == "done" and not t_b(seg).has("harm"), "mended: it stands as it was built")
+	_check(construction.damage(seg.id, 0.8) == "fell" and t_b(seg).state == "fallen", "damaged too badly, it comes down: built again, not mended")
+	for n in 200: _process(TICK)
+	# workers killed, hired back
+	var crew0: int = crew.size()
+	crew.lose(2)
+	for n in 4000:
+		_process(TICK)
+		if crew.size() == crew0 - 2: break
+	_check(crew.size() == crew0 - 2 and crew.missing() == 2 and hire_b.visible, "two workers killed: the crew is smaller until you hire more (일꾼 구하기)")
+	var m0 := t_money()
+	await _finger(hire_b); await _finger(box.choice("구하다")); await get_tree().process_frame; await _finger(box.choice("구해라"))
+	while box.visible: await _finger(box.next_b)
+	_check(crew.size() == crew0 and t_money() == m0 - 2 * int(S.war.hire_fee) and not hire_b.visible, "일꾼을 구해라: two new workers, %s냥 to take them on" % Treasury.fmt(2 * int(S.war.hire_fee)))
+	# 완공: the big attack is coming; skip ahead to it
+	kings_orders.toggle()
+	await _finger(kings_orders.finish_b); await _finger(kings_orders.finish_b)
+	_check(war.finished and war.coming.final and war.days_left() >= int(S.war.final.wait[0]) - 1, "완공 (tapped twice): the big attack is coming, in %d days" % war.days_left())
+	kings_orders.toggle(); _war_buttons()
+	_check(skip_b.visible, "건너뛰기: skip ahead")
+	await _finger(skip_b)
+	_check(box.visible and box.ko_text.contains("the big attack"), "skipped to the general's warning of the big attack (%s)" % calendar.text())
+	box.skip()
+	await _finger(skip_b)
+	_check(get_tree().paused and battle_view.visible, "and to the attack itself")
+	await _finger(battle_view.skip_b)
+	for n in 3000:
+		await get_tree().process_frame
+		if battle_view.result_pc.visible: break
+	await _finger(battle_view.close_b)
+	_check(war.outcome in ["won", "lost"] and end_pc != null and end_pc.visible, "the end: the fortress %s" % ("held: mission complete" if war.outcome == "won" else "fell: mission failed"))
+	await get_tree().process_frame; await _shot("hwaseong_end")
+	end_pc.queue_free()
+
+
+func _ring_field(gap: bool) -> Dictionary:   # (tester) a made-up fortress: a ring of 16 stretches, four gates, eight towers (a gap: no wall on the north)
+	var c := Vector2(250, 220); var R := 110.0; var pts := PackedVector2Array()
+	for i in 16: pts.append(c + Vector2(cos(i * TAU / 16), sin(i * TAU / 16)) * R)
+	var segs: Array = []
+	for i in 16:
+		var mid := (pts[i] + pts[(i + 1) % 16]) / 2
+		segs.append({"id": i, "a": pts[i], "b": pts[(i + 1) % 16], "height": 0.0 if gap and (mid - c).normalized().dot(Vector2(0, -1)) > 0.95 else 1.0, "unfinished": false})
+	var gates: Array = []
+	for d in [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]: gates.append({"id": 100 + gates.size(), "pos": c + d * R, "big": d.y != 0, "open": false})
+	var towers: Array = []
+	for i in 8: towers.append({"id": 200 + i, "pos": c + Vector2(cos(i * TAU / 8 + 0.2), sin(i * TAU / 8 + 0.2)) * R})
+	return {"segs": segs, "gates": gates, "towers": towers, "market": {}, "town": c, "inside": func(p): return Geometry2D.is_point_in_polygon(p, pts), "ring": true}
 
 
 # ---------------------------------------------------------------- pleading to the King
@@ -1070,7 +1178,7 @@ func _load_and_save(text: String) -> Dictionary:   # a fresh copy of the site lo
 
 
 func _plain(sv: Dictionary) -> Dictionary:   # a save without the building records, ids and order rows (what's the same before and after 3.21)
-	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("calendar"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
+	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("calendar"); d.erase("crew"); d.erase("town"); d.erase("war"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
 	for i in d.get("queued", {}): d.queued[i].erase("ref"); d.queued[i].erase("pay")
 	for w in d.plan.walls:
 		w.erase("id")

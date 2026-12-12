@@ -14,7 +14,8 @@ extends Node
 ## - your plea: a sum he can understand (digits, or Korean numbers like 십만), and, once the user has written them in the
 ##   doc, words giving a reason and words that address him properly (plea.json);
 ## - asking far more than you lack: he gives less, and it angers him;
-## - how often: again too soon, and he's angered and refuses; angered twice, he won't hear you until it cools.
+## - how often: again too soon, and he's angered and refuses; angered twice, he won't hear you until it cools;
+## - an attack beaten off pleases him (war.gd): his anger goes, and he trusts you a little more each time.
 
 signal changed                              # something to save
 
@@ -30,6 +31,7 @@ static var back := {}                       # coming back: his verdict (set by t
 var now: Callable                           # → the site's clock (calendar.gd), in site seconds
 var last_at := -1.0e9                       # when you last pleaded
 var anger := 0                              # 0 calm, 1 displeased, 2 won't hear you
+var favour := 0                             # attacks beaten off: each makes him trust you a little more
 var pleas: Array = []                       # [[clock, asked, granted, verdict]]
 var treasury: Treasury
 var left_to_build: Callable                 # → what the rest of the plan would cost
@@ -46,8 +48,12 @@ func tick() -> void:
 
 func go() -> Dictionary:   # what the King will weigh, for the court
 	trip = {"money": treasury.money(), "left": int(left_to_build.call()), "spent": treasury.spent, "wasted": treasury.wasted,
-		"budget": budget, "since": float(now.call()) - last_at, "anger": anger, "pleas": pleas.size()}
+		"budget": budget, "since": float(now.call()) - last_at, "anger": anger, "favour": favour, "pleas": pleas.size()}
 	return trip
+
+
+func please() -> void:   # an attack was beaten off: he's pleased with you
+	anger = 0; favour += 1; changed.emit()
 
 
 func collect() -> String:   # back from court: what he granted comes in. Returns the verdict ("" if you weren't at court)
@@ -69,7 +75,7 @@ static func judge(t: Dictionary, asked: int, has_reason: bool, polite: bool, wor
 	if int(t.spent) < roundi(int(t.budget) * FIRST_WORK): out["verdict"] = "no_work"; return out
 	if asked <= 0: out["verdict"] = "no_amount"; return out
 	if lack <= 0: out["verdict"] = "enough"; return out
-	var trust := clampf(1.0 - 2.0 * float(t.wasted) / maxf(float(t.spent), 1.0), 0.2, 1.0)   # (a fifth wasted: he gives 60%)
+	var trust := clampf(1.0 - 2.0 * float(t.wasted) / maxf(float(t.spent), 1.0) + 0.1 * int(t.get("favour", 0)), 0.2, 1.0)   # (a fifth wasted: he gives 60%; each attack beaten off wins back a tenth)
 	var argued := 1.0
 	if not words.get("reason", []).is_empty(): argued -= 0.0 if has_reason else 0.25   # (once the user's words are in: no reason given, a quarter less)
 	if not words.get("polite", []).is_empty(): argued -= 0.0 if polite else 0.25
@@ -138,9 +144,9 @@ static func _value(w: String) -> int:   # "십이만오천" → 125000, "12만" 
 
 
 func to_save() -> Dictionary:
-	return {"plea": {"last_at": last_at, "anger": anger, "pleas": pleas}}
+	return {"plea": {"last_at": last_at, "anger": anger, "favour": favour, "pleas": pleas}}
 
 
 func from_save(sv: Dictionary) -> void:
 	var d: Dictionary = sv.get("plea", {})
-	last_at = float(d.get("last_at", -1.0e9)); anger = int(d.get("anger", 0)); pleas = d.get("pleas", [])
+	last_at = float(d.get("last_at", -1.0e9)); anger = int(d.get("anger", 0)); favour = int(d.get("favour", 0)); pleas = d.get("pleas", [])

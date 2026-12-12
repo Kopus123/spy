@@ -5,7 +5,7 @@ checker's facts and test letters sit under it. This turns it into data; never ed
 
     python spy/missions/fortress/lines_from_doc.py [the exported .md files]
 
-The doc has a tab per feature: "Letters to Josiah" (## The lines) and "Pleading to the King". Give both tabs' exports
+The doc has a tab per feature: "Letters to Henry" (## The lines) and "Pleading to the King". Give both tabs' exports
 (or one export of all tabs). With no files it takes, from Downloads, the newest .md holding each tab (the doc's
 ⋯ → Export → Markdown, once on each tab). A line with no facts (a placeholder, or Korean written but facts not added
 yet) is said in the game but isn't in any letter.

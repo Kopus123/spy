@@ -22,6 +22,8 @@ var work_waiting: Callable                 # () → true if a job wants hands (t
 var S: Dictionary                          # site.json: how many, how fast, how long things take
 var workers: Array = []                    # {node, state, t, home; on a patch: cells, job, on_done; in a team: team; hauling: logs, fetch, pile; carrying: from, to, picked, placed}
 var foreman: Node3D
+var camp_at := Vector3.ZERO
+var burying := false                       # some killed in an attack are still finishing the load in hand
 
 
 func setup(land: Ground, store: Stores, lines: Dictionary, material: Callable, box: Callable, sphere: Callable) -> void:   # eight workers and their foreman at the camp; the timber yard beside it
@@ -39,10 +41,42 @@ func setup(land: Ground, store: Stores, lines: Dictionary, material: Callable, b
 			if ok and p.distance_to(spot) < bd: bd = p.distance_to(spot); best = p
 	stores.place_yard(Vector3(best.x, ground.height_at(best.x, best.z), best.z))   # four posts and a rope: the timber yard
 	foreman = _person(Color(0.4, 0.33, 0.24), "wood"); foreman.position = camp + Vector3(-2, 0, -2); foreman.position.y = ground.height_at(foreman.position.x, foreman.position.z); add_child(foreman)
-	for k in int(S.crew):
-		var n := _person(Color(0.8, 0.76, 0.66), "rag"); var at := camp + Vector3((k % 4) * 1.4, 0, (k / 4) * 1.4)
-		n.position = Vector3(at.x, ground.height_at(at.x, at.z), at.z); add_child(n)
-		workers.append({"node": n, "state": "idle", "cells": [], "t": 0.0, "home": n.position})
+	camp_at = camp
+	hire(int(S.crew))
+
+
+func hire(n: int) -> void:   # new workers at the camp (the start, or hired to replace the dead)
+	for j in n:
+		var k := workers.size()
+		var p := _person(Color(0.8, 0.76, 0.66), "rag"); var at := camp_at + Vector3((k % 4) * 1.4, 0, (k / 4) * 1.4)
+		p.position = Vector3(at.x, ground.height_at(at.x, at.z), at.z); add_child(p)
+		workers.append({"node": p, "state": "idle", "cells": [], "t": 0.0, "home": p.position})
+	if n > 0: changed.emit()
+
+
+func lose(n: int) -> void:   # killed in an attack: the ones at the camp at once; one at work finishes the load in hand first (so no job is left holding them)
+	var order := workers.filter(func(w): return w.state in ["idle", "home"]) + workers.filter(func(w): return not w.state in ["idle", "home"])
+	for w in order.slice(0, mini(n, order.size())): w.doomed = true
+	_bury(); changed.emit()
+
+
+func _bury() -> void:
+	for w in workers.duplicate():
+		if w.get("doomed", false) and w.state in ["idle", "home", "pick"]: (w.node as Node3D).queue_free(); workers.erase(w)
+	burying = workers.any(func(w): return w.get("doomed", false))
+
+
+func missing() -> int:   # workers short of a full crew (the dead, not yet replaced)
+	return maxi(0, int(S.crew) - workers.filter(func(w): return not w.get("doomed", false)).size())
+
+
+func to_save() -> Dictionary:
+	return {"crew": workers.filter(func(w): return not w.get("doomed", false)).size()}
+
+
+func from_save(sv: Dictionary) -> void:   # (a crew made smaller by an attack stays smaller)
+	var n := int(sv.get("crew", workers.size()))
+	while workers.size() > n: var w: Dictionary = workers.pop_back(); (w.node as Node3D).queue_free()
 
 
 func _person(robe: Color, mask: String) -> Node3D:   # a worker (a rag over the face) or the foreman (a carved wooden mask): no faces
@@ -144,12 +178,14 @@ func _hands(w: Dictionary, show: bool) -> void:   # (round the 달구 they hold 
 
 func tick(dt: float) -> void:   # (the site calls it each frame, so the tester's fast-forward runs it too)
 	for w in workers: _work(w, dt)
+	if burying: _bury()
 
 
 func _work(w: Dictionary, dt: float) -> void:   # the job at hand; logs go on the pile at the foot of the work, and to the yard once the cutting's done
 	var n: Node3D = w.node
 	match w.state:
-		"pick": find_work.call(w)
+		"pick":
+			if not w.get("doomed", false): find_work.call(w)
 		"go":
 			var STEP := ground.STEP; var c: int = w.cells[0]
 			if walk(w, Vector3((c % ground.W) * STEP + STEP / 2, 0, (c / ground.W) * STEP + STEP / 2), dt):

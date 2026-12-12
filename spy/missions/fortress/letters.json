@@ -144,6 +144,24 @@
    "means": "",
    "words": {},
    "facts": []
+  },
+  {
+   "id": "attack_held",
+   "who": "장군 · the general",
+   "when": "attack_held",
+   "ko": "",
+   "means": "",
+   "words": {},
+   "facts": []
+  },
+  {
+   "id": "attack_lost",
+   "who": "장군 · the general",
+   "when": "attack_lost",
+   "ko": "",
+   "means": "",
+   "words": {},
+   "facts": []
   }
  ]
 }

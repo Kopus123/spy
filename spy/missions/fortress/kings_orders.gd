@@ -3,6 +3,7 @@ extends Control
 ## each: a list you open from the site (어명 · King's orders). Each order counts only once it's built and standing, not
 ## just planned. It reads Planning and Construction and changes nothing.
 ## Presenting the finished fortress to the King isn't built yet: that waits for the user's design.
+## At the bottom, 완공: you say the fortress is finished (tap twice), and the big attack is coming (war.gd).
 
 const Planning = preload("res://missions/fortress/planning.gd")
 const Construction = preload("res://missions/fortress/construction.gd")
@@ -14,6 +15,9 @@ var plan: Planning
 var construction: Construction
 var paper: PanelContainer
 var rows: VBoxContainer
+var finish: Callable                        # (the site) you've said it's finished: War plans the big attack
+var is_finished: Callable                   # → said already
+var finish_b: Button
 
 
 func setup(the_plan: Planning, the_construction: Construction, stylebox: Callable, button: Callable) -> void:
@@ -25,7 +29,13 @@ func setup(the_plan: Planning, the_construction: Construction, stylebox: Callabl
 	var t := Label.new(); t.text = "어명 · the King's orders"; t.add_theme_font_size_override("font_size", 23); t.add_theme_color_override("font_color", RED); t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; t.size_flags_vertical = Control.SIZE_SHRINK_CENTER; top.add_child(t)
 	var x: Button = button.call(top, "닫기\nclose", 16, Vector2(100, 52)); x.pressed.connect(func(): visible = false)
 	rows = VBoxContainer.new(); rows.add_theme_constant_override("separation", 6); col.add_child(rows)
+	finish_b = button.call(col, "완공\nit's finished", 16, Vector2(150, 56)); finish_b.pressed.connect(_finish)
 
+
+func _finish() -> void:   # tap twice: from then on the big attack is coming
+	if is_finished.call(): return
+	if finish_b.text.begins_with("완공\n"): finish_b.text = "정말?\nsure? tap again"; return
+	finish.call(); show_list()
 
 func layout(r: Vector2) -> void:
 	paper.position = Vector2(184, 70); paper.custom_minimum_size.x = minf(760.0, r.x - 340.0)
@@ -37,6 +47,7 @@ func toggle() -> void:
 
 
 func show_list() -> void:
+	if is_finished.is_valid(): finish_b.visible = true; finish_b.disabled = is_finished.call(); finish_b.text = "완공을 알림\nsaid it's finished" if is_finished.call() else "완공\nit's finished"
 	for c in rows.get_children(): c.queue_free()
 	for o in orders():
 		var l := Label.new(); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -84,5 +95,5 @@ func all_met() -> bool:
 	return orders().all(func(o): return o[1])
 
 
-func _standing(d: Dictionary) -> bool:   # built, and not fallen (cracked still stands)
-	return construction.state_of(d).get("state", "") in ["done", "cracked"]
+func _standing(d: Dictionary) -> bool:   # built, and not fallen (cracked or damaged still stands)
+	return construction.standing(d)

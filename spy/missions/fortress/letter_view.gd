@@ -1,5 +1,5 @@
 extends Control
-## The letter screen: Josiah's last letter, and paper to write him yours (or answer his questions), in English. Up at
+## The letter screen: Henry's last letter, and paper to write him yours (or answer his questions), in English. Up at
 ## the top of the screen, with send and close in the top row, so the phone's keyboard never covers them. It only
 ## shows and passes on: Letters (letters.gd) owns the letters and reads yours.
 
@@ -25,7 +25,7 @@ func setup(the_letters: Letters, stylebox: Callable, button: Callable) -> void:
 	paper = PanelContainer.new(); paper.add_theme_stylebox_override("panel", stylebox.call("tag.png", 10, Vector4(26, 18, 26, 18))); add_child(paper)
 	var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 10); paper.add_child(col)
 	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 14); col.add_child(top)
-	var title := _label(top, 24); title.text = "편지 · letters to Josiah"; title.size_flags_horizontal = Control.SIZE_EXPAND_FILL; title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var title := _label(top, 24); title.text = "편지 · letters to Henry"; title.size_flags_horizontal = Control.SIZE_EXPAND_FILL; title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	firm_l = _label(top, 19); firm_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	send_b = button.call(top, "보내기\nsend", 17, Vector2(120, 56)); send_b.pressed.connect(_send)
 	close_b = button.call(top, "닫기\nclose", 17, Vector2(120, 56)); close_b.pressed.connect(close)
@@ -33,7 +33,7 @@ func setup(the_letters: Letters, stylebox: Callable, button: Callable) -> void:
 	his_l = _label(his_box, 18); his_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; his_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ask_l = _label(col, 18); ask_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; ask_l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12))
 	pen = TextEdit.new(); pen.custom_minimum_size.y = 150; pen.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY; pen.add_theme_font_size_override("font_size", 20)
-	pen.placeholder_text = "Dear Josiah,"; col.add_child(pen)
+	pen.placeholder_text = "Dear Henry,"; col.add_child(pen)
 	var ps := StyleBoxFlat.new(); ps.bg_color = Color(0.99, 0.97, 0.9); ps.border_color = Color(0.42, 0.29, 0.165); ps.set_border_width_all(2); ps.set_corner_radius_all(4); ps.set_content_margin_all(10)
 	for st in ["normal", "focus", "read_only"]: pen.add_theme_stylebox_override(st, ps)
 	pen.add_theme_color_override("font_color", INK); pen.add_theme_color_override("font_readonly_color", Color(INK, 0.5)); pen.add_theme_color_override("font_placeholder_color", Color(INK, 0.4)); pen.add_theme_color_override("caret_color", INK)
@@ -64,7 +64,7 @@ func close() -> void:
 func _show() -> void:
 	firm_l.text = "the firm: $%s" % Letters._fmt(letters.dollars)
 	var his := letters.last_from_him()
-	his_l.text = his if his != "" else "(No letter from Josiah yet.)"
+	his_l.text = his if his != "" else "(No letter from Henry yet.)"
 	his_box.scroll_vertical = 0
 	var can := not letters.waiting.is_empty()
 	send_b.disabled = not can; pen.editable = can

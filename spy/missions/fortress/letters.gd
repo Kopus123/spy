@@ -1,29 +1,29 @@
 extends Node
-## Letters (the user's design): you and your partner Josiah own an architecture firm in America; it was hired on this
+## Letters (the user's design): you and your partner Henry own an architecture firm in America; it was hired on this
 ## fortress, and everyone here takes you for a Korean speaker. When something happens on site, a worker tells you how
-## the craft is done, in Korean (letters.json, read from the user's doc "화성 · Lines to relay"). You write it to Josiah
+## the craft is done, in Korean (letters.json, read from the user's doc "화성 · Lines to relay"). You write it to Henry
 ## in English, from memory; he uses it on the firm's other contracts and its next ones. LetterCheck reads your letter
 ## for each line's facts. A wrong fact costs the firm in America; every fact right earns it. Facts you left out or said
 ## both ways he asks about first, and you answer once. The letter goes and comes back at once (no waiting).
-## Owns: which lines have been said, which are waiting to be told, Josiah's questions, the firm's money, the letters.
+## Owns: which lines have been said, which are waiting to be told, Henry's questions, the firm's money, the letters.
 ## The site connects the jobs' happened(event) to heard(); the letter screen (letter_view.gd) calls send() and answer().
 
 signal changed                              # something to save; the letter button's count
-signal post_came                            # Josiah's letter came (the letter screen shows it)
+signal post_came                            # Henry's letter came (the letter screen shows it)
 
 const Lines = preload("res://core/lines.gd")
 const LetterCheck = preload("res://missions/fortress/letter_check.gd")
 const TalkBox = preload("res://gui/talk_box.gd")
 const Notes = preload("res://missions/fortress/notes.gd")
 const EVENTS := ["cleared", "burned", "dug", "packed", "flooded", "dammed", "wall_built", "gate_built", "tower_built",
-	"floodgate_built", "market_built", "cracked", "cracked_openings", "fell", "fell_loose", "washed_out"]   # (what the jobs announce; the doc's When: table lists the same)
+	"floodgate_built", "market_built", "cracked", "cracked_openings", "fell", "fell_loose", "washed_out", "attack_held", "attack_lost"]   # (what the jobs announce; the doc's When: table lists the same)
 const START := 20000                        # the firm's money in America, in dollars
 const KEEP := 12                            # letters kept
 
 var lines: Array = Lines.data("letters").get("lines", [])
 var said := {}                              # line id → true: told to you already
 var waiting: Array = []                     # line ids told to you, not yet in a letter
-var asking: Array = []                      # Josiah's questions, while he waits for your answer: [line id, fact name]
+var asking: Array = []                      # Henry's questions, while he waits for your answer: [line id, fact name]
 var results := {}                           # (while he's asking) line id → {fact → result} from your letter
 var dollars := START
 var post: Array = []                        # [["you" / "him", text]], oldest first
@@ -67,7 +67,7 @@ func _say_next() -> void:
 	box.say([{"who": l.who, "ko": ko}], "", gloss, Callable())
 	if l.facts.is_empty(): return
 	var who: String = String(l.who).split(" · ")[-1]
-	notes.announce("%s told you how it's done, in Korean. Josiah will want it: write to him (편지 · letter)." % (who.left(1).to_upper() + who.substr(1)))
+	notes.announce("%s told you how it's done, in Korean. Henry will want it: write to him (편지 · letter)." % (who.left(1).to_upper() + who.substr(1)))
 
 
 func send(text: String) -> void:   # your letter: what he understood from it

@@ -158,15 +158,17 @@ func _draw_sections(st: SurfaceTool, w: Dictionary, k: int, u0: int, u1: int) ->
 	var units := con.units_of(w, k); var done := mini(int(con.built[s.id].done), units)
 	var e: Array = plan.seg_ends(w, k); var a: Vector2 = e[0]; var bb: Vector2 = e[1]
 	var inner := con.inner_of(w, k); var h := float(s.h) * HQ; var t := float(s.t) * con.Q * 0.55   # (the stone wall; the rest of the thickness is the bank)
-	var fallen: bool = con.built[s.id].state == "fallen"; var cracked: bool = con.built[s.id].state == "cracked"
+	var fallen: bool = con.built[s.id].state == "fallen"; var cracked: bool = con.built[s.id].state in ["cracked", "damaged", "repairing"]
+	var harm := float(con.built[s.id].get("harm", 0.0)); var hit := float(con.built[s.id].get("hit", 0.5))   # (an attack's breach: around where it hit, wider the worse)
 	var gaps := _gaps(w, k)
 	for u in range(u0, mini(u1, done)):
 		var p0 := a.lerp(bb, float(u) / units); var p1 := a.lerp(bb, float(u + 1) / units); var m := (p0 + p1) / 2
 		if gaps.any(func(g): return m.distance_to(g[0]) < g[1]): continue   # (a gate goes there)
 		var y0: float = ground.height_at(p0.x, p0.y); var y1: float = ground.height_at(p1.x, p1.y); var y := minf(y0, y1) - 0.6
 		var along := Vector3(p1.x - p0.x, 0, p1.y - p0.y)
-		if fallen:   # a heap of stone where it stood (once its stones have come down)
-			if con.falling.has(s.id): continue
+		var broken := harm > 0.0 and absf((u + 0.5) / units - hit) < harm * 0.5
+		if fallen or broken:   # a heap of stone where it stood (once its stones have come down), or where an attack broke it
+			if fallen and con.falling.has(s.id): continue
 			var hm := Vector3(m.x, ground.height_at(m.x, m.y) - 0.2, m.y)
 			_lbox(st, hm + Vector3(sin(u * 12.9) * 0.4, 0, cos(u * 7.3) * 0.4), along * 0.8, t * 1.8, h * 0.25, stone.darkened(0.15))
 			continue
@@ -223,7 +225,7 @@ func _draw_gate(st: SurfaceTool, p: Dictionary) -> void:   # the stone base risi
 		return
 	var base := con.gate_base(p)
 	var fs := clampf(float(b.done) / base, 0.0, 1.0)
-	var lean := 0.15 if b.state == "cracked" else 0.0
+	var lean := 0.15 if b.state in ["cracked", "damaged", "repairing"] else 0.0
 	var cur := (bh + 0.6) * fs - lean   # the base so far
 	var pier := (L - aw) / 2
 	for sg in [-1.0, 1.0]:   # two piers either side of the passage
@@ -232,7 +234,7 @@ func _draw_gate(st: SurfaceTool, p: Dictionary) -> void:   # the stone base risi
 		var y := 1.0
 		while y < cur - 0.1:   # course lines
 			_lbox(st, pc + Vector3(0, y, 0), a3 * pier * 1.01, D * 1.01, 0.04, stone.darkened(0.22)); y += 0.75
-		if b.state == "cracked": _lbox(st, pc + out3 * (D / 2 + 0.01) + Vector3(0, 0.8, 0), a3 * 0.05, 0.03, cur * 0.8, Color(0.1, 0.09, 0.08))
+		if b.state in ["cracked", "damaged", "repairing"]: _lbox(st, pc + out3 * (D / 2 + 0.01) + Vector3(0, 0.8, 0), a3 * 0.05, 0.03, cur * 0.8, Color(0.1, 0.09, 0.08))
 	var arch_top := ah + 0.6
 	if cur > arch_top:   # over the passage: the arch and the stone above it
 		_lbox(st, c + Vector3(0, arch_top, 0), a3 * aw, D, cur - arch_top, stone)
@@ -368,7 +370,7 @@ func _draw_tower(st: SurfaceTool, p: Dictionary) -> void:   # the body rising of
 		for k in 7: _lbox(st, Vector3(c2.x, gy - 0.2, c2.y) + a3 * (k - 3) * L / 7.0 + out3 * sin(k * 2.9) * 0.5, a3 * L / 6.0, D * 0.8, 0.5 + 0.4 * absf(sin(k * 1.7)), col.darkened(0.15))
 		return
 	var fs := clampf(float(b.done) / maxf(con.gate_stone(p), 1), 0.0, 1.0)
-	var lean := 0.12 if b.state == "cracked" and b.get("why", "") != "flat" else 0.0
+	var lean := 0.12 if b.state in ["cracked", "damaged", "repairing"] and b.get("why", "") != "flat" else 0.0
 	var cur := H * fs - lean
 	_lbox(st, c, a3 * L, D, cur, col)
 	var y := 1.0
@@ -390,7 +392,7 @@ func _draw_tower(st: SurfaceTool, p: Dictionary) -> void:   # the body rising of
 			if p.get("win_top", "arch") == "arch": _lbox(st, at + Vector3(0, 0.7, 0), along * 0.32, 0.04, 0.14, dark)   # (the rounded top, stepped)
 			else: _lbox(st, at + Vector3(0, 0.7, 0), along * 0.62, 0.06, 0.1, col.darkened(0.35))   # (a flat lintel)
 			if b.state == "cracked" and b.get("why", "") == "flat": _lbox(st, at + Vector3(0, 0.8, 0), Vector3(0, 0.0001, 0) + along * 0.02, 0.05, 0.6, dark)
-	if b.state == "cracked" and b.get("why", "") != "flat": _lbox(st, c + out3 * (D / 2 + 0.02) + Vector3(0, 0.8, 0), a3 * 0.05, 0.03, cur * 0.8, dark)
+	if b.state in ["cracked", "damaged", "repairing"] and b.get("why", "") != "flat": _lbox(st, c + out3 * (D / 2 + 0.02) + Vector3(0, 0.8, 0), a3 * 0.05, 0.03, cur * 0.8, dark)
 	if fs < 1.0: return
 	var top := c + Vector3(0, H - lean, 0)
 	for i in 5:   # the parapet round the top: merlons along the front, solid on the sides

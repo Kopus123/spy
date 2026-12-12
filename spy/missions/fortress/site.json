@@ -247,6 +247,77 @@
      "says": "나리, 허물 것이 아직 없는데요… 품삯만 나갔습니다."
     }
    ]
+  },
+  "repair": {
+   "right": {
+    "stem": "고치다",
+    "en": "fix, mend",
+    "forms": [
+     "고쳐라",
+     "고치세요",
+     "고치십시오"
+    ]
+   },
+   "wrong": [
+    {
+     "stem": "허물다",
+     "en": "tear down",
+     "forms": [
+      "허물어라",
+      "허무세요",
+      "허무십시오"
+     ],
+     "kind": "waste",
+     "says": "[ line to come ]"
+    },
+    {
+     "stem": "치우다",
+     "en": "clear away",
+     "forms": [
+      "치워라",
+      "치우세요",
+      "치우십시오"
+     ],
+     "kind": "waste",
+     "says": "[ line to come ]"
+    }
+   ]
+  },
+  "hire": {
+   "frame": "일꾼을 ___",
+   "right": {
+    "stem": "구하다",
+    "en": "find, get (people)",
+    "forms": [
+     "구해라",
+     "구하세요",
+     "구하십시오"
+    ]
+   },
+   "wrong": [
+    {
+     "stem": "보내다",
+     "en": "send (away)",
+     "forms": [
+      "보내라",
+      "보내세요",
+      "보내십시오"
+     ],
+     "kind": "waste",
+     "says": "[ line to come ]"
+    },
+    {
+     "stem": "세다",
+     "en": "count",
+     "forms": [
+      "세어라",
+      "세세요",
+      "세십시오"
+     ],
+     "kind": "waste",
+     "says": "[ line to come ]"
+    }
+   ]
   }
  },
  "ask_verb": "What should the workers do?",
@@ -607,7 +678,29 @@
   "적이": "the enemy",
   "틉니다": "we'll set (the arches)",
   "헐었습니다": "have taken down",
-  "홍예": "stone arch"
+  "홍예": "stone arch",
+  "고치다": "fix, mend",
+  "고쳐라": "fix (to workers)",
+  "고치세요": "fix (polite)",
+  "고치십시오": "fix (formal)",
+  "치우다": "clear away",
+  "치워라": "clear away (to workers)",
+  "치우세요": "clear away (polite)",
+  "치우십시오": "clear away (formal)",
+  "구하다": "find, get (people)",
+  "구해라": "find (to workers)",
+  "구하세요": "find (polite)",
+  "구하십시오": "find (formal)",
+  "보내다": "send (away)",
+  "보내라": "send (to workers)",
+  "보내세요": "send (polite)",
+  "보내십시오": "send (formal)",
+  "세다": "count",
+  "세어라": "count (to workers)",
+  "세세요": "count (polite)",
+  "세십시오": "count (formal)",
+  "일꾼을": "workers (object)",
+  "일꾼": "worker"
  },
  "earth_per_dig": 4,
  "earth_per_pack": 3,
@@ -619,7 +712,12 @@
  "earth_per_drain": 2,
  "flood_time": 25,
  "crew": 8,
- "rice": {"price": 6, "wage_per": 800, "eat_per_hour": 110.0, "_about": "price: 냥 a sack from merchants; wage_per: 냥 of wages for each sack paid in rice; eat_per_hour: sacks one worker eats per hour of site time at work (the 10× and 20× count)"},
+ "rice": {
+  "price": 6,
+  "wage_per": 800,
+  "eat_per_hour": 110.0,
+  "_about": "price: 냥 a sack from merchants; wage_per: 냥 of wages for each sack paid in rice; eat_per_hour: sacks one worker eats per hour of site time at work (the 10× and 20× count)"
+ },
  "walk_speed": 3.0,
  "cut_time": 0.9,
  "dig_time": 1.3,
@@ -750,5 +848,62 @@
   "floodgate_cracked": "나리! 수문에 금이 갔습니다!",
   "floodgate_fallen": "나리! 수문이 무너졌습니다!",
   "floodgate_fell_loose": "나리! 성벽에 붙지 않은 수문이 무너졌습니다!"
+ },
+ "war": {
+  "_about": "the war (war.gd, battle.gd): days are calendar days (a day every 6 s); figures stand for about ten men each",
+  "first_after": [
+   120,
+   200
+  ],
+  "gap": [
+   150,
+   300
+  ],
+  "warn": 30,
+  "unwarned": 0.1,
+  "trust": {
+   "certain": 0.95,
+   "sure": 0.75,
+   "unsure": 0.5,
+   "low": 0.2
+  },
+  "soldiers": 120,
+  "field_army": 40,
+  "raid": {
+   "army": [
+    25,
+    45
+   ],
+   "bandit": [
+    15,
+    30
+   ]
+  },
+  "final": {
+   "wait": [
+    365,
+    730
+   ],
+   "army": 220,
+   "rams": 2,
+   "cannons": 4,
+   "bandits": [
+    0,
+    40
+   ]
+  },
+  "reward": 30000,
+  "loot": 0.05,
+  "hire_fee": 400,
+  "settlers": {
+   "per_day": 3,
+   "market_per_day": 8,
+   "after_win": 150
+  },
+  "warn_line": "",
+  "raid_bad": [
+   0.1,
+   2.5
+  ]
  }
 }

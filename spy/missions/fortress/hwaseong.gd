@@ -27,6 +27,15 @@ const KingsOrders = preload("res://missions/fortress/kings_orders.gd")
 const Calendar = preload("res://missions/fortress/calendar.gd")
 var calendar: Calendar                     # the date, and the site's clock (calendar.gd)
 var date_l: Label
+const War = preload("res://missions/fortress/war.gd")
+const Town = preload("res://missions/fortress/town.gd")
+const BattleView = preload("res://missions/fortress/battle_view.gd")
+var war: War                               # the attacks: the generals' warnings, the fights, the big attack (war.gd)
+var town: Town                             # the people living inside the walls (town.gd)
+var battle_view: BattleView                # an attack, seen from above (battle_view.gd)
+var hire_b: Button
+var skip_b: Button
+var end_pc: PanelContainer                 # the end: the fortress held, or it fell
 var kings_orders: KingsOrders              # the King's orders and how far they're met (kings_orders.gd)
 var orders_b: Button
 var C: Dictionary = Lines.data("court")         # the council: the King's budget
@@ -35,7 +44,7 @@ var court_b: Button
 var rice_b: Button
 var rice_pc: PanelContainer                # buying rice: how many sacks
 var worked_s := 0.0                        # (tester) worker-seconds on the job, to size how much rice they eat
-var letters: Letters                       # what workers told you, your letters to Josiah in America, the firm's money there (letters.gd)
+var letters: Letters                       # what workers told you, your letters to Henry in America, the firm's money there (letters.gd)
 var letter_view: LetterView                # the letter screen (letter_view.gd)
 var letter_b: Button
 var effects: Effects                       # fire, and stones falling when something collapses (effects.gd)
@@ -108,7 +117,8 @@ func _ready() -> void:
 	_restore(sv)
 	view.place_camera()
 	treasury.changed.connect(_money_line); stores.changed.connect(_money_line); _money_line()
-	calendar.day_passed.connect(func(): date_l.text = calendar.text()); date_l.text = calendar.text()
+	calendar.day_passed.connect(_date_line); _date_line(); _war_buttons()
+	war.start()
 	if benching: var bench := Bench.new(); bench.name = "Bench"; bench.site = self; add_child(bench)
 	var ms := func(a: int, b: int) -> float: return (b - a) / 1000.0
 	print("load: save file %.0f ms, land %.0f, plants %.0f, sky/effects %.0f, systems and screen %.0f, restoring the save %.0f; all %.0f ms" % [ms.call(t0, t1), ground.build_ms.land, ground.build_ms.plants, ms.call(t1, t2) - ground.build_ms.land - ground.build_ms.plants, ms.call(t2, t3), ms.call(t3, Time.get_ticks_usec()), ms.call(t0, Time.get_ticks_usec())])   # (on the phone it's in the log: adb logcat)
@@ -217,6 +227,20 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	cl.add_child(box); construction.order_talk = order_talk   # (the box goes on top of everything)
 	letter_view = LetterView.new(); letter_view.name = "LetterView"; cl.add_child(letter_view); letter_view.setup(letters, _sb, _button)   # (over the box: you write while it waits)
 	kings_orders = KingsOrders.new(); kings_orders.name = "KingsOrders"; cl.add_child(kings_orders); kings_orders.setup(plan, construction, _sb, _button)
+	town = Town.new(); town.name = "Town"; add_child(town); town.setup(S.war.settlers, _market_inside)
+	town.changed.connect(func(): dirty_save = true; _date_line())
+	war = War.new(); war.name = "War"; add_child(war); war.setup(S.war, calendar, plan, construction, treasury, plea, town, crew, box, notes, S.gloss)
+	war.held_off = test   # (the tests start each fight themselves)
+	war.changed.connect(func(): dirty_save = true; _war_buttons())
+	war.happened.connect(letters.heard)
+	war.fight.connect(_on_fight); war.ended.connect(_on_end)
+	calendar.day_passed.connect(func(): town.new_day(); war.new_day(); _war_buttons())
+	crew.changed.connect(_war_buttons)
+	battle_view = BattleView.new(); battle_view.name = "BattleView"; cl.add_child(battle_view); battle_view.setup(ground.ground_tex, Vector2(ground.W, ground.H) * ground.STEP, _sb, _button, F_SONG)
+	battle_view.closed.connect(func(): get_tree().paused = false; war.settle())
+	hire_b = _button(cl, "일꾼 구하기\nhire", 15, Vector2(116, 52)); hire_b.pressed.connect(_hire)
+	skip_b = _button(cl, "건너뛰기\nskip ahead", 15, Vector2(116, 52)); skip_b.pressed.connect(func(): war.skip_ahead())
+	kings_orders.finish = war.declare_finished; kings_orders.is_finished = func() -> bool: return war.finished
 	var orders_again := func(): if kings_orders.visible: kings_orders.show_list()
 	construction.changed.connect(orders_again); plan.changed.connect(orders_again)
 	get_viewport().size_changed.connect(_layout); _layout()
@@ -226,7 +250,7 @@ func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
 	fps_l.position = Vector2(r.x - 250, 22)
 	notes.layout(r)
-	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320); letter_b.position = Vector2(r.x - 130, 382); court_b.position = Vector2(r.x - 130, 444); rice_b.position = Vector2(r.x - 130, 506); orders_b.position = Vector2(r.x - 256, 506)
+	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320); letter_b.position = Vector2(r.x - 130, 382); court_b.position = Vector2(r.x - 130, 444); rice_b.position = Vector2(r.x - 130, 506); orders_b.position = Vector2(r.x - 256, 506); hire_b.position = Vector2(r.x - 256, 444); skip_b.position = Vector2(r.x - 256, 382)
 	kings_orders.layout(r)
 	rice_pc.position = Vector2(r.x - 140 - rice_pc.size.x, 440)
 	letter_view.layout(r)
@@ -313,8 +337,8 @@ func _next_step() -> String:   # what to do now, so there's never a dead end
 	for w in plan.walls:
 		for k in plan.seg_count(w):
 			all += 1
-			if not construction.state_of(w.segs[k]).get("state", "") in ["done", "cracked", "building"]: left += 1
-	var gates: Array = plan.parts.filter(func(p): return p.kind in ["gate", "tower", "floodgate"]); var g_left: int = gates.filter(func(p): return not construction.state_of(p).get("state", "") in ["done", "cracked", "building"]).size()
+			if not (construction.standing(w.segs[k]) or construction.state_of(w.segs[k]).get("state", "") == "building"): left += 1
+	var gates: Array = plan.parts.filter(func(p): return p.kind in ["gate", "tower", "floodgate"]); var g_left: int = gates.filter(func(p): return not (construction.standing(p) or construction.state_of(p).get("state", "") == "building")).size()
 	if left > 0 or g_left > 0: return "쌓기 → 고르고 명령하기 · Build: pick stretches, gates, towers or floodgates on the map, then Order (%d of %d stretches, %d of %d gates, towers and floodgates left)" % [left, all, g_left, gates.size()]
 	return "성이 다 섰습니다 · the walls, gates, towers and floodgates are all up"
 
@@ -334,6 +358,48 @@ func _rice_panel(cl: Control) -> void:   # buy rice from the merchants: a few si
 	var x := _button(row, "닫기\nclose", 16, Vector2(100, 56)); x.pressed.connect(func(): rice_pc.visible = false)
 
 
+func _date_line() -> void:   # the date, and how many live in the town
+	date_l.text = calendar.text() + ("  ·  백성 %s명 · townspeople" % Treasury.fmt(town.people) if town.people > 0 else "")
+
+
+func _market_inside() -> bool:   # (the town grows faster once the King's market stands inside the walls)
+	return plan.parts.any(func(p): return p.kind == "market" and construction.standing(p) and plan.inside_walls(Vector2(p.x, p.z)))
+
+
+func _war_buttons() -> void:   # hire (once workers were killed), skip ahead (after 완공, until the big attack)
+	hire_b.visible = crew.missing() > 0
+	skip_b.visible = war.finished and war.outcome == ""
+	if skip_b.visible: skip_b.text = "건너뛰기 %d일\nskip ahead" % war.days_left()
+
+
+func _hire() -> void:   # workers to replace the dead: you tell the foreman, in Korean
+	order_talk.ask(S.jobs.hire, S.jobs.hire.frame, func(v: Dictionary, lines: Array):
+		var n := crew.missing(); var cost := n * int(S.war.hire_fee)
+		if not v.get("right", false): order_talk.wrong_word(v, cost / 4, lines); return
+		if not order_talk.can_pay(cost, lines): return
+		treasury.pay(cost); crew.hire(n); crew.wake(); lines.append({"who": OrderTalk.F, "ko": S.yes})
+		notes.announce("Hired %d workers to replace the dead, %s냥 to take them on." % [n, Treasury.fmt(cost)]); dirty_save = true; _war_buttons())
+
+
+func _on_fight(b: RefCounted, title: String) -> void:   # an attack: the site stops while you watch
+	if box.visible: box.hide()
+	kings_orders.visible = false; rice_pc.visible = false
+	get_tree().paused = true
+	battle_view.show_fight(b, title)
+
+
+func _on_end(won: bool) -> void:   # the big attack is over: the mission is won, or lost
+	save_game()
+	end_pc = PanelContainer.new(); end_pc.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(30, 20, 30, 20))); end_pc.z_index = 50; battle_view.get_parent().add_child(end_pc)
+	var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 14); end_pc.add_child(col)
+	var l := Label.new(); l.add_theme_font_size_override("font_size", 26); l.add_theme_font_override("font", F_SONG); l.add_theme_color_override("font_color", Color(0.2, 0.42, 0.16) if won else Color(0.6, 0.1, 0.06))
+	l.text = "화성을 지켜냈습니다\nThe fortress held. Mission complete." if won else "화성이 뚫렸습니다\nThe enemy broke in. Mission failed."; col.add_child(l)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 12); col.add_child(row)
+	if not won: var again := _button(row, "처음부터\nstart over", 16, Vector2(116, 52)); again.pressed.connect(reset_game)
+	var menu := _button(row, "메뉴\nmenu", 16, Vector2(116, 52)); menu.pressed.connect(func(): get_tree().change_scene_to_file("res://gui/menu.tscn"))
+	end_pc.reset_size(); end_pc.position = (get_viewport().get_visible_rect().size - end_pc.size) / 2
+
+
 func _letter_text() -> void:   # the letter button: how many things you've been told and not written yet
 	letter_b.text = "편지 %d\nletter" % letters.waiting.size() if not letters.waiting.is_empty() else "편지\nletter"
 
@@ -345,7 +411,7 @@ func _read_save() -> Dictionary:
 
 
 func _saved() -> Array:   # every system that keeps something between visits, in the order they load (each saves and loads its own part of the one file)
-	return [calendar, treasury, stores, ground, view, plan, construction, groundworks, letters, plea]
+	return [calendar, treasury, stores, ground, view, plan, construction, groundworks, letters, plea, town, crew, war]
 
 
 func save_game() -> void:
@@ -387,7 +453,8 @@ func go_to_court() -> void:   # ride to Hanyang: the site is saved as it is, the
 	get_tree().change_scene_to_file("res://missions/fortress/court.tscn")
 
 
-func reset_game() -> void:   # (while developing) start the site over, from the King's council
+func reset_game() -> void:   # (while developing, and after a lost fortress) start the site over, from the King's council
+	get_tree().paused = false
 	Plea.trip = {}; Plea.back = {}
 	if FileAccess.file_exists(save_path): DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 	reloaded = true   # (so leaving doesn't save it straight back)
