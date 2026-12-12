@@ -23,6 +23,9 @@ const Bench = preload("res://missions/fortress/bench.gd")
 const Letters = preload("res://missions/fortress/letters.gd")
 const LetterView = preload("res://missions/fortress/letter_view.gd")
 const Plea = preload("res://missions/fortress/plea.gd")
+const KingsOrders = preload("res://missions/fortress/kings_orders.gd")
+var kings_orders: KingsOrders              # the King's orders and how far they're met (kings_orders.gd)
+var orders_b: Button
 var C: Dictionary = Lines.data("court")         # the council: the King's budget
 var plea: Plea                             # riding to court to plead for more money (plea.gd; the plea itself is in court.gd)
 var court_b: Button
@@ -199,12 +202,16 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	plea.changed.connect(func(): dirty_save = true)
 	court_b = _button(cl, "입궐\ncourt", 16, Vector2(116, 52)); court_b.pressed.connect(go_to_court)   # (ride to Hanyang to plead for money)
 	rice_b = _button(cl, "쌀 사기\nbuy rice", 16, Vector2(116, 52)); rice_b.pressed.connect(func(): rice_pc.visible = not rice_pc.visible)
+	orders_b = _button(cl, "어명\nKing's orders", 15, Vector2(116, 52)); orders_b.pressed.connect(func(): kings_orders.toggle())
 	_rice_panel(cl)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
 	work.setup(_button, _sb, groundworks, construction, view, box)
 	cl.add_child(box); construction.order_talk = order_talk   # (the box goes on top of everything)
 	letter_view = LetterView.new(); letter_view.name = "LetterView"; cl.add_child(letter_view); letter_view.setup(letters, _sb, _button)   # (over the box: you write while it waits)
+	kings_orders = KingsOrders.new(); kings_orders.name = "KingsOrders"; cl.add_child(kings_orders); kings_orders.setup(plan, construction, _sb, _button)
+	var orders_again := func(): if kings_orders.visible: kings_orders.show_list()
+	construction.changed.connect(orders_again); plan.changed.connect(orders_again)
 	get_viewport().size_changed.connect(_layout); _layout()
 
 
@@ -212,7 +219,8 @@ func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
 	fps_l.position = Vector2(r.x - 250, 22)
 	notes.layout(r)
-	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320); letter_b.position = Vector2(r.x - 130, 382); court_b.position = Vector2(r.x - 130, 444); rice_b.position = Vector2(r.x - 130, 506)
+	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320); letter_b.position = Vector2(r.x - 130, 382); court_b.position = Vector2(r.x - 130, 444); rice_b.position = Vector2(r.x - 130, 506); orders_b.position = Vector2(r.x - 256, 506)
+	kings_orders.layout(r)
 	rice_pc.position = Vector2(r.x - 140 - rice_pc.size.x, 440)
 	letter_view.layout(r)
 	work.layout(r)

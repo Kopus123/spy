@@ -919,6 +919,15 @@ func _market_check() -> void:
 	view.toggle_map()
 	for k in 300: _process(TICK)
 	_check(t_b(m).state == "done", "and it stands: no wall needed, nothing to fall")
+	# the King's orders: each counts once it's built and standing
+	var os: Array = kings_orders.orders()
+	_check(os.size() == 6 and os[3][1] and os[5][1], "어명: six orders; the market inside the walls is met, and the wages")
+	_check(not kings_orders.all_met(), "not all met yet: %s" % ", ".join(os.filter(func(o): return not o[1]).map(func(o): return String(o[0]).split(" · ")[1] + " (" + String(o[2]) + ")")))
+	await _finger(orders_b)
+	_check(kings_orders.visible and kings_orders.rows.get_child_count() == 6, "the 어명 button opens the list")
+	await get_tree().process_frame; await _shot("hwaseong_orders")
+	await _finger(orders_b)
+	_check(not kings_orders.visible, "and closes it")
 
 
 # ---------------------------------------------------------------- letters to Josiah
