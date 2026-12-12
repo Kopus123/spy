@@ -1,11 +1,16 @@
 extends Node
 ## Treasury: the money (냥) and rice (섬) the King gave for the fortress. It's the only thing that changes them:
 ## anything that costs something asks can_afford() and pay()s here. It shows nothing itself; the site's HUD reads it.
+## It also keeps the account the King asks about when you plead for more (plea.gd): what's been spent, how much of
+## it was wasted (fines, wrong orders, what fell down), and what he's granted since the council.
 
 signal changed                             # money or rice went up or down
 
 var _money := 0
 var _rice := 0
+var spent := 0                             # paid out, less what came back from orders called off
+var wasted := 0                            # of that, thrown away: fines, the wrong job done, what was built and fell
+var granted := 0                           # what the King gave on pleas (on top of the council's budget)
 
 
 func set_amounts(money_now: int, rice_now: int) -> void:   # a new game (the King's budget) or a loaded one
@@ -24,12 +29,22 @@ func can_afford(cost: int) -> bool:
 	return cost <= _money
 
 
-func pay(cost: int) -> void:   # wages, a fine, a structure's estimate (whoever calls it has already checked it can afford it)
-	_money -= cost; changed.emit()
+func pay(cost: int, waste := false) -> void:   # wages, a fine (waste), a structure's estimate (whoever calls it has already checked it can afford it)
+	_money -= cost; spent += cost
+	if waste: wasted += cost
+	changed.emit()
 
 
 func refund(n: int) -> void:   # an order called off: what wasn't done yet comes back
-	_money += n; changed.emit()
+	_money += n; spent -= n; changed.emit()
+
+
+func write_off(n: int) -> void:   # money already spent on something that's gone (it fell down)
+	wasted += n
+
+
+func grant(n: int) -> void:   # the King gave more on a plea
+	_money += n; granted += n; changed.emit()
 
 
 static func fmt(v: int) -> String:   # 870000 → 870,000
@@ -39,8 +54,9 @@ static func fmt(v: int) -> String:   # 870000 → 870,000
 
 
 func to_save() -> Dictionary:
-	return {"money": _money, "rice": _rice}
+	return {"money": _money, "rice": _rice, "spent": spent, "wasted": wasted, "granted": granted}
 
 
 func from_save(sv: Dictionary) -> void:   # (a save without them keeps what's there)
+	spent = int(sv.get("spent", 0)); wasted = int(sv.get("wasted", 0)); granted = int(sv.get("granted", 0))   # (a save from before 3.23: no account kept; it starts from here)
 	set_amounts(int(sv.get("money", _money)), int(sv.get("rice", _rice)))

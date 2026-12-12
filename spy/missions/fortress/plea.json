@@ -1,0 +1,20 @@
+{
+ "_about": "GENERATED from the doc '화성 · Lines to relay' (The plea) by lines_from_doc.py: don't edit. The King's lines at a plea (empty: a placeholder), the words that count in your plea (reason, polite; empty: not judged yet), new words' meanings.",
+ "lines": {
+  "asks": "",
+  "granted": "",
+  "part": "",
+  "greedy": "",
+  "wasteful": "",
+  "too_soon": "",
+  "angry": "",
+  "no_work": "",
+  "enough": "",
+  "no_amount": ""
+ },
+ "words": {
+  "reason": [],
+  "polite": []
+ },
+ "gloss": {}
+}

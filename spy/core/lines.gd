@@ -6,7 +6,7 @@
 static var _cache := {}
 const WHERE := {   # each part's data file, in its mission's or minigame's folder
 	"gala": "res://missions/gala/gala.json", "cover": "res://missions/gala/cover.json",
-	"court": "res://missions/fortress/court.json", "hwaseong": "res://missions/fortress/hwaseong.json", "site": "res://missions/fortress/site.json", "letters": "res://missions/fortress/letters.json",
+	"court": "res://missions/fortress/court.json", "hwaseong": "res://missions/fortress/hwaseong.json", "site": "res://missions/fortress/site.json", "letters": "res://missions/fortress/letters.json", "plea": "res://missions/fortress/plea.json",
 	"intercept": "res://minigames/intercept/intercept.json", "slip": "res://minigames/slip/slip.json", "parts": "res://minigames/parts/parts.json", "night": "res://minigames/night/night.json", "say": "res://minigames/say/say.json",
 }
 

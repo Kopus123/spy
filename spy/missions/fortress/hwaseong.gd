@@ -22,6 +22,10 @@ const Effects = preload("res://missions/fortress/effects.gd")
 const Bench = preload("res://missions/fortress/bench.gd")
 const Letters = preload("res://missions/fortress/letters.gd")
 const LetterView = preload("res://missions/fortress/letter_view.gd")
+const Plea = preload("res://missions/fortress/plea.gd")
+var C: Dictionary = Lines.data("court")         # the council: the King's budget
+var plea: Plea                             # riding to court to plead for more money (plea.gd; the plea itself is in court.gd)
+var court_b: Button
 var letters: Letters                       # what workers told you, your letters to Josiah in America, the firm's money there (letters.gd)
 var letter_view: LetterView                # the letter screen (letter_view.gd)
 var letter_b: Button
@@ -85,7 +89,7 @@ func _ready() -> void:
 	view.map_toggled.connect(_on_map_toggled); view.zoomed.connect(func(): if view.map_view: plan.look.draw_handles())
 	view.ride_changed.connect(func(t: String): ride_b.text = t)
 	view.taps_walk = func() -> bool: return not view.map_view   # (on the map a tap picks things; it never moves you there)
-	treasury.set_amounts(int(S.money), int(S.rice))   # (the King's budget; a save replaces it below)
+	treasury.set_amounts(int(C.money), int(C.rice))   # (the King's budget, from the council; a save replaces it below)
 	crew.notes = notes; crew.find_work = _find_work
 	crew.work_waiting = func() -> bool: return groundworks.wants_hands() or (not groundworks.busy() and construction.has_work())
 	crew.changed.connect(func(): dirty_save = true)
@@ -187,6 +191,9 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	groundworks.happened.connect(letters.heard); construction.happened.connect(letters.heard)
 	letters.changed.connect(func(): dirty_save = true; _letter_text())
 	letter_b = _button(cl, "편지\nletter", 16, Vector2(116, 52)); letter_b.pressed.connect(func(): letter_view.open())
+	plea = Plea.new(); plea.name = "Plea"; add_child(plea); plea.setup(treasury, construction.left_to_build, int(C.money))
+	plea.changed.connect(func(): dirty_save = true)
+	court_b = _button(cl, "입궐\ncourt", 16, Vector2(116, 52)); court_b.pressed.connect(go_to_court)   # (ride to Hanyang to plead for money)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
 	work.setup(_button, _sb, groundworks, construction, view, box)
@@ -199,7 +206,7 @@ func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
 	fps_l.position = Vector2(r.x - 250, 22)
 	notes.layout(r)
-	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320); letter_b.position = Vector2(r.x - 130, 382)
+	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320); letter_b.position = Vector2(r.x - 130, 382); court_b.position = Vector2(r.x - 130, 444)
 	letter_view.layout(r)
 	work.layout(r)
 	if plan != null: plan.layout(r)
@@ -224,6 +231,7 @@ func _unhandled_input(e: InputEvent) -> void:   # a touch: the plan's tools firs
 func _process(dt: float) -> void:
 	view.tick(dt)
 	crew.tick(dt)
+	plea.tick(dt)
 	groundworks.tick(dt)
 	construction.tick(dt)
 	notes.tick(dt)
@@ -296,7 +304,7 @@ func _read_save() -> Dictionary:
 
 
 func _saved() -> Array:   # every system that keeps something between visits, in the order they load (each saves and loads its own part of the one file)
-	return [treasury, stores, ground, view, plan, construction, groundworks, letters]
+	return [treasury, stores, ground, view, plan, construction, groundworks, letters, plea]
 
 
 func save_game() -> void:
@@ -316,7 +324,11 @@ func _restore(sv: Dictionary) -> void:   # after the land and plants are built: 
 	for s in _saved(): s.from_save(sv)
 	if groundworks.busy() or not stores.piles.is_empty(): crew.wake()
 	_letter_text()
-
+	var granted_before := treasury.granted
+	if plea.collect() != "":   # back from pleading at court
+		var got := treasury.granted - granted_before
+		notes.announce("Back from Hanyang: %s" % ("the King granted %s냥." % Treasury.fmt(got) if got > 0 else "the King gave nothing."), got == 0)
+		dirty_save = true
 
 func _notification(what: int) -> void:   # leaving: to the menu, the app sent to the background, or closed
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and view.player != null and not reloaded:
@@ -328,7 +340,14 @@ func _exit_tree() -> void:   # off to the menu
 	if view.player != null and not reloaded: save_game()
 
 
+func go_to_court() -> void:   # ride to Hanyang: the site is saved as it is, the court opens on your plea, and you come back here
+	save_game(); plea.go()
+	if test: return
+	get_tree().change_scene_to_file("res://missions/fortress/court.tscn")
+
+
 func reset_game() -> void:   # (while developing) start the site over, from the King's council
+	Plea.trip = {}; Plea.back = {}
 	if FileAccess.file_exists(save_path): DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 	reloaded = true   # (so leaving doesn't save it straight back)
 	get_tree().change_scene_to_file("res://missions/fortress/court.tscn")

@@ -4,7 +4,7 @@ Mission 2: build Hwaseong at Suwon (the user's design). Read this before changin
 when a system moves or changes what it owns, update this map in the same commit.
 
 ## Scenes
-- `court.tscn` / `court.gd`: the King's council (dialogue only), then off to the site.
+- `court.tscn` / `court.gd`: the King's council (dialogue only), then off to the site. Ridden to again from the site (입궐) to plead for money.
 - `hwaseong.tscn` / `hwaseong.gd`: the site. `hwaseong_test.tscn` is the same scene with the tests added (`hwaseong_test.gd`).
 
 ## The site's systems
@@ -24,8 +24,9 @@ creates them in order, hands each what it needs, and connects the signals.
 | services | Order book | `order_book.gd` | one system's orders under way: what, how many, how far; ticked done; saved by its owner (Groundworks and Construction each keep one) | `add`, `progress`, `shrink`, `drop`, `rows(cancel)` |
 | services | Effects | `effects.gd` | what's seen only while it happens: fire and smoke where the crew burns, stones tumbling and dust when something falls (not saved) | `ignite`, `collapse` |
 | services | Letters | `letters.gd`, checked by `letter_check.gd`, shown by `letter_view.gd` | the relay (the user's design): a worker tells you how the craft is done, in Korean, when a site event happens; you write it to Josiah, your partner in America, in English; which lines were said and are waiting, his questions, the firm's money in America, the letters. `letter_check.gd` reads a letter for each line's facts (word families, negation, phrases in any order; right / wrong / missing / unclear, no AI) | `heard(event)` (wired to the jobs' `happened`), `send`, `answer`; signals `changed`, `post_came` |
+| services | Plea | `plea.gd` (the plea itself at court: `court.gd`, `plea_view.gd`) | pleading to the King for more money: the site's clock, when you last pleaded, his anger, past pleas; `judge` (what he weighs: what you lack, waste, your sum and words, how often) and `amount` (a sum in Korean numbers or digits). The ride: `go()` puts what he weighs in the static `trip`, the court puts his verdict in `back`, the site `collect()`s it when it loads | `go`, `collect`, `judge`, `amount`, `english` |
 | services | Notes | `notes.gd` | the notes at the top, the 기록 log, the next-step line, the work list (rows kept and updated in place; a row's ✕, tapped twice, calls its order off) | `announce(text, warn, key)`, `set_next`, `set_rows` |
-| owners of state | Treasury | `treasury.gd` | money and rice | `can_afford`, `pay`; `Treasury.fmt(n)` |
+| owners of state | Treasury | `treasury.gd` | money and rice; the account the King asks about (spent, wasted, granted) | `can_afford`, `pay`; `Treasury.fmt(n)` |
 | owners of state | Stores | `stores.gd` | timber and the yard, log piles, earth and its mounds | add, take, reserve, find |
 | owners of state | Ground | `ground.gd` | the scale (`Ground.Q`: the land and everything on it at a quarter of real size), heights, what each cell is now, trees and brush (cut or burned), black burned ground, the stream, the land's mesh | `kind_of`, `height_at`, `has_plants`, `set_cell`, `remove_plant`, `burn_plant` |
 | owners of state | Map and player | `map_player.gd` | the camera and the map, gestures, you and the horse | `gesture`, `pointer`, `ground_hit`, `m_per_px`; signals `map_toggled`, `zoomed`, `ride_changed` |
@@ -42,8 +43,8 @@ it loads with nothing lost, its records move to Construction, and the converted 
 
 ## Data
 `site.json`: every line the foreman, the stonemason and you say, the glosses, the costs, and the tuning numbers
-(crew size, speeds, work times, how long unpacked walls take to crack and fall). `court.json`: the council.
-`hwaseong.json`: the terrain, made by `tools/hwaseong_terrain.py` from the repo root. `letters.json`: the relay's lines, GENERATED from the user's doc "화성 · Lines to relay" by `lines_from_doc.py` (the doc's ⋯ → Export → Markdown, then `python spy/missions/fortress/lines_from_doc.py`); never edit it by hand. The user writes the Korean and its meaning (never give them English sentences to translate); the facts and test letters under each line are ours, added once a line is written. Until then a line is a placeholder: said in brackets, in no letter. The tests use `test_saves/letters_example.json`, one worked line.
+(crew size, speeds, work times, how long unpacked walls take to crack and fall). `court.json`: the council, and the King's budget (520,000냥, less than the whole fortress costs; the rest is pleaded for).
+`hwaseong.json`: the terrain, made by `tools/hwaseong_terrain.py` from the repo root. `plea.json`: the King's lines at a plea and the words that count in yours, generated from the same doc. `letters.json`: the relay's lines, GENERATED from the user's doc "화성 · Lines to relay" by `lines_from_doc.py` (a tab per feature, Letters to Josiah and Pleading to the King: ⋯ → Export → Markdown on each, then `python spy/missions/fortress/lines_from_doc.py`); never edit it by hand. The user writes the Korean and its meaning (never give them English sentences to translate); the facts and test letters under each line are ours, added once a line is written. Until then a line is a placeholder: said in brackets, in no letter. The tests use `test_saves/letters_example.json`, one worked line.
 
 ## Keeping the shape
 `tools/check_structure.py` runs before every test (`python tools/spy.py test ...`). It fails the tests if a

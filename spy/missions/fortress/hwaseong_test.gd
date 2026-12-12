@@ -182,7 +182,7 @@ func _run_test() -> void:
 	_check(not view.riding and view.rider.position.y == 0.0 and view.player.position.distance_to(view.horse.position) > 0.8 * Ground.Q and ride_b.text.begins_with("말 타기"), "내리기: you get off beside him; he stays")
 	# site prep: paint on the map, order the crew in Korean
 	t_told().erase("intro")   # (the earlier map looks skipped his hello)
-	_check(t_workers().size() == 8 and crew.foreman != null and t_money() == S.money and res_l.text.contains("870,000"), "the crew waits at the camp; 870,000냥, 1,500 sacks of rice, no timber")
+	_check(t_workers().size() == 8 and crew.foreman != null and t_money() == C.money and res_l.text.contains("520,000"), "the crew waits at the camp; the council's 520,000냥, 1,500 sacks of rice, no timber")
 	await _finger(map_b)
 	_check(view.map_view and work.visible and box.visible and box.ko_text.begins_with("나리"), "지도: the foreman says paint where to clear; the cut / dig / erase bar")
 	while box.next_b.is_visible_in_tree(): await _finger(box.next_b)
@@ -851,6 +851,7 @@ func _run_test() -> void:
 	copy2.queue_free(); await get_tree().process_frame
 	view.toggle_map()
 	await _letters_check()
+	await _plea_check()
 	await _old_save_check()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
@@ -899,6 +900,35 @@ func _letters_check() -> void:
 	var copy: Node3D = load("res://missions/fortress/hwaseong.tscn").instantiate(); copy.reloaded = true; get_tree().root.add_child(copy)
 	await get_tree().process_frame
 	_check(copy.letters.dollars == letters.dollars and copy.letters.said.has("packing") and copy.letters.post.size() == letters.post.size(), "the letters and the firm's money are saved")
+	copy.queue_free(); await get_tree().process_frame
+
+
+# ---------------------------------------------------------------- pleading to the King
+## The account he weighs is kept as the site works (spent; wasted: what fell, the fines); riding to court takes it
+## there; what he grants comes back into the money when the site loads again; too soon, and he's displeased.
+func _plea_check() -> void:
+	_check(treasury.spent > 0 and treasury.wasted > 0 and construction.left_to_build() >= 0, "the account the King asks about: %s냥 spent, %s냥 of it wasted (what fell down, the fines)" % [Treasury.fmt(treasury.spent), Treasury.fmt(treasury.wasted)])
+	_check(Plea.amount("전하, 돈 십만 냥을 주십시오") == 100000 and Plea.amount("12만 5천냥") == 125000 and Plea.amount("다만 천천히 하겠습니다") == 0, "a sum in a plea: Korean numbers or digits (and 다만, 천천히 aren't sums)")
+	t_set_money(10000); plea.last_at = -1.0e9; plea.anger = 0
+	go_to_court()
+	_check(not Plea.trip.is_empty() and int(Plea.trip.money) == 10000, "입궐: the site is saved and what the King weighs goes with you to court")
+	var t: Dictionary = Plea.trip.duplicate(); t.left = 400000; t.wasted = 0
+	var v := Plea.judge(t, 100000, false, false, {})
+	_check(v.verdict == "granted" and int(v.granted) == 100000, "you lack 390,000냥 and ask 100,000: granted in full")
+	_check(Plea.judge(t, 900000, false, false, {}).verdict == "greedy" and int(Plea.judge(t, 900000, false, false, {}).anger) == 1, "ask far more than you lack: less, and he's displeased")
+	var w2: Dictionary = t.duplicate(); w2.wasted = int(w2.spent) / 4
+	_check(int(Plea.judge(w2, 100000, false, false, {}).granted) == 50000, "a quarter wasted: he gives half")
+	var s2: Dictionary = t.duplicate(); s2.money = 500000
+	_check(Plea.judge(s2, 100000, false, false, {}).verdict == "enough", "money enough for the rest of the plan: nothing")
+	_check(Plea.judge(t, 0, false, false, {}).verdict == "no_amount", "no sum he can make out: nothing")
+	Plea.back = v; Plea.trip = {}
+	save_game()
+	var copy: Node3D = load("res://missions/fortress/hwaseong.tscn").instantiate(); copy.reloaded = true; get_tree().root.add_child(copy)
+	await get_tree().process_frame
+	_check(copy.treasury.money() == 110000 and copy.treasury.granted == treasury.granted + 100000 and copy.plea.pleas.size() == plea.pleas.size() + 1 and Plea.back.is_empty(), "back at the site: the 100,000냥 he granted is in the money, the plea is remembered")
+	var t3: Dictionary = copy.plea.go()
+	_check(Plea.judge(t3, 100000, false, false, {}).verdict == "too_soon", "ride straight back and ask again: too soon, he's displeased")
+	Plea.trip = {}
 	copy.queue_free(); await get_tree().process_frame
 
 
@@ -960,7 +990,7 @@ func _load_and_save(text: String) -> Dictionary:   # a fresh copy of the site lo
 
 
 func _plain(sv: Dictionary) -> Dictionary:   # a save without the building records, ids and order rows (what's the same before and after 3.21)
-	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters")
+	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
 	for i in d.get("queued", {}): d.queued[i].erase("ref"); d.queued[i].erase("pay")
 	for w in d.plan.walls:
 		w.erase("id")

@@ -34,7 +34,7 @@ func _give(frame: String, v: Dictionary, f: int, heard: Callable) -> void:   # y
 	given.emit()
 	var lines: Array = [{"who": YOU, "ko": frame.replace("___", v.forms[f]) + "!"}]
 	if f != 0:   # -세요 / -십시오 to workers: they don't know what to do with it
-		treasury.pay(int(S.confused_cost)); lines.append({"who": F, "ko": S.confused})
+		treasury.pay(int(S.confused_cost), true); lines.append({"who": F, "ko": S.confused})
 		notes.announce("They didn't follow: %s is too polite for workers (use -아라/-어라). −%d냥, nothing done." % [v.forms[f], int(S.confused_cost)], true)
 	else:
 		heard.call(v, lines)
@@ -48,5 +48,5 @@ func can_pay(cost: int, lines: Array) -> bool:   # if not, the foreman says so a
 
 
 func wrong_word(v: Dictionary, wasted: int, lines: Array, after := "") -> void:   # the wrong job, done properly: the wages are gone
-	treasury.pay(wasted); lines.append({"who": F, "ko": v.says})   # (no "yes sir, right away" first: he's reporting what they did)
+	treasury.pay(wasted, true); lines.append({"who": F, "ko": v.says})   # (no "yes sir, right away" first: he's reporting what they did)
 	notes.announce("Wrong word: %s means \"%s\", so that's what they did. −%s냥 in wages wasted%s." % [v.stem, v.en, Treasury.fmt(wasted), after], true)

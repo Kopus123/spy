@@ -43,11 +43,7 @@
   },
   {
    "who": "호조판서 · Minister of Revenue",
-   "ko": "전하, 호조에서 돈 팔십칠만 냥과 쌀 천오백 섬을 내겠습니다."
-  },
-  {
-   "who": "호조판서 · Minister of Revenue",
-   "ko": "이 돈으로 끝내야 하네. 더는 줄 수 없으니 아껴 쓰게."
+   "ko": "전하, 호조에서 돈 오십이만 냥과 쌀 천오백 섬을 내겠습니다."
   },
   {
    "who": "장군 · the general",
@@ -140,7 +136,7 @@
   "전하": "Your Majesty",
   "호조에서": "the Ministry of Revenue (호조)",
   "돈": "money",
-  "팔십칠만": "870,000",
+  "오십이만": "520,000",
   "냥과": "냥 (coins) and",
   "쌀": "rice",
   "천오백": "1,500",
@@ -194,6 +190,6 @@
   "floodgates": true,
   "pay_wages": true
  },
- "money": 870000,
+ "money": 520000,
  "rice": 1500
 }

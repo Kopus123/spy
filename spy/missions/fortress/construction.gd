@@ -84,6 +84,18 @@ func left_of(d: Dictionary, w := {}, k := -1) -> float:   # the share still to b
 	return clampf(1.0 - _done_of(b) / maxf(_total(d, w, k), 1.0), 0.0, 1.0)
 
 
+func left_to_build() -> int:   # what the rest of the plan would cost: every piece never ordered, stopped part way, or fallen (the King weighs it on a plea)
+	var t := 0
+	for w in plan.walls:
+		for k in w.segs.size():
+			var st: String = state_of(w.segs[k]).get("state", "")
+			if st in ["", "stopped", "fallen"]: t += roundi(seg_cost(w, k) * (left_of(w.segs[k], w, k) if st == "stopped" else 1.0))
+	for p in plan.parts:
+		var st: String = state_of(p).get("state", "")
+		if st in ["", "stopped", "fallen"]: t += roundi(part_cost(p) * (left_of(p) if st == "stopped" else 1.0))
+	return t
+
+
 func state_of(d: Dictionary) -> Dictionary:   # a stretch's or a part's building record ({} if it was never ordered): state building / done / cracked / fallen, how far it's got
 	return built.get(d.get("id", -1), {})
 
@@ -668,6 +680,7 @@ func _settle(b: Dictionary, dt: float, kind: String, d: Dictionary, w := {}, k :
 		b.fall_in -= dt
 		if b.fall_in <= 0:
 			_bring_down(d, w, k)
+			treasury.write_off(seg_cost(w, k) if not w.is_empty() else part_cost(d))   # (what it cost is thrown away)
 			b.erase("fall_in"); b.state = "fallen"; _redo_piece(d, w, k); changed.emit()
 			if b.get("why", "") == "stream":
 				notes.announce("⚠ The stream washed the wall out: it dammed the water with no way through, the water rose behind it and broke it. A wall across the stream needs a floodgate there.", true)

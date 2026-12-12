@@ -1,12 +1,14 @@
-"""Reads the user's doc "화성 · Lines to relay" (exported as Markdown) into letters.json, the game's copy.
+"""Reads the user's doc "화성 · Lines to relay" (exported as Markdown) into letters.json and plea.json, the game's copies.
 
 The doc is the one source: the user writes each line's Korean there (who, when, Korean, meaning, new words) and the
 checker's facts and test letters sit under it. This turns it into data; never edit letters.json by hand.
 
-    python spy/missions/fortress/lines_from_doc.py [the exported .md]
+    python spy/missions/fortress/lines_from_doc.py [the exported .md files]
 
-A line with no facts (a placeholder, or Korean written but facts not added yet) is said in the game but isn't
-in any letter. With no file it takes the newest "화성 · Lines to relay*.md" in Downloads (the doc's ⋯ → Export → Markdown).
+The doc has a tab per feature: "Letters to Josiah" (## The lines) and "Pleading to the King". Give both tabs' exports
+(or one export of all tabs). With no files it takes, from Downloads, the newest .md holding each tab (the doc's
+⋯ → Export → Markdown, once on each tab). A line with no facts (a placeholder, or Korean written but facts not added
+yet) is said in the game but isn't in any letter.
 It stops on anything it can't read (a missing field, a When that isn't an event, a wrong letter naming no fact), and
 lists Korean words with no meaning yet (not in site.json's glosses or the line's New words).
 """
@@ -15,6 +17,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "letters.json"
+PLEA = HERE / "plea.json"
+PLEA_LINES = ["asks", "granted", "part", "greedy", "wasteful", "too_soon", "angry", "no_work", "enough", "no_amount"]   # (plea.gd's verdicts, and "asks": why you've come)
 FIELDS = ["who", "when", "korean", "means", "new words", "if all right", "facts", "right letters", "wrong letters"]
 
 
@@ -35,6 +39,7 @@ def words_of(ko):   # the words the talk box makes tappable, as its key_of finds
 def read(md):
     lines_part = md.split("\n## The lines", 1)
     if len(lines_part) < 2: sys.exit("No '## The lines' section in the doc.")
+    lines_part[1] = re.split(r"\n#+ Pleading to the King\s*\n", lines_part[1], maxsplit=1)[0]
     events = set(re.findall(r"^\|\s*([a-z][a-z\\_]*)\s*\|", md.split("\n## The lines", 1)[0], re.M)) - {"When"}
     events = {e.replace("\\_", "_") for e in events}
     out = []
@@ -95,13 +100,37 @@ def read(md):
     return out
 
 
+def read_plea(md):   # the King's lines at a plea (each "- key: Korean"), the words that count, new words
+    part = re.split(r"\n#+ Pleading to the King\s*\n", "\n" + md, maxsplit=1)
+    if len(part) < 2: sys.exit("No 'Pleading to the King' tab in the export.")
+    lines, words, gloss = {k: "" for k in PLEA_LINES}, {"reason": [], "polite": []}, {}
+    for raw in part[1].split("\n"):
+        if raw.startswith("# "): break
+        raw = raw.replace("\\_", "_")   # (the export escapes too\_soon)
+        m = re.match(r"^\s*- \s*([A-Za-z_ ]+?)\s*(?:\([^)]*\))?\s*:\s*(.*)$", raw)   # "- granted (he gives all you asked): 그의 말"
+        if m:
+            k = m.group(1).strip().lower().replace(" ", "_"); v = unescape(m.group(2))
+            if k in lines: lines[k] = v
+            elif k in words: words[k] = [x.strip() for x in re.split(r"[,，]", v) if x.strip()]
+            else: sys.exit(f"The plea: unknown '{m.group(1)}:' (lines: {', '.join(PLEA_LINES)}; words: reason, polite)")
+        elif re.match(r"^\s*- .+=", raw):
+            k, v = unescape(re.sub(r"^\s*- ", "", raw)).split("=", 1); gloss[k.strip()] = v.strip()
+    return {"_about": "GENERATED from the doc '화성 · Lines to relay' (The plea) by lines_from_doc.py: don't edit. The King's lines at a plea "
+                      "(empty: a placeholder), the words that count in your plea (reason, polite; empty: not judged yet), new words' meanings.",
+            "lines": lines, "words": words, "gloss": gloss}
+
+
 def main():
-    if len(sys.argv) > 1: src = Path(sys.argv[1])
+    if len(sys.argv) > 1: files = [Path(a) for a in sys.argv[1:]]
     else:
-        found = sorted((Path.home() / "Downloads").glob("화성 · Lines to relay*.md"), key=lambda p: p.stat().st_mtime)
-        if not found: sys.exit("No export found: in the doc, ⋯ → Export → Markdown (it goes to Downloads), or give the file's path.")
-        src = found[-1]
-    lines = read(src.read_text(encoding="utf8"))
+        found = sorted((Path.home() / "Downloads").glob("*.md"), key=lambda p: p.stat().st_mtime, reverse=True)
+        files = []
+        for mark in ["\n## The lines", "Pleading to the King"]:   # (the newest export holding each tab)
+            f = next((f for f in found if mark in f.read_text(encoding="utf8", errors="ignore")), None)
+            if f is None: sys.exit(f"No export of the tab with {mark.strip()!r} in Downloads: in the doc, open that tab, ⋯ → Export → Markdown.")
+            if f not in files: files.append(f)
+    md = "\n\n".join(f.read_text(encoding="utf8") for f in files)
+    lines = read(md)
     gloss = json.loads((HERE / "site.json").read_text(encoding="utf8")).get("gloss", {})
     data = {"_about": "GENERATED from the doc '화성 · Lines to relay' by lines_from_doc.py: don't edit; change the doc and run it again. "
                       "Each line: who says it, when (a site event), the Korean (empty: a placeholder, shown in brackets), its meaning, "
@@ -109,7 +138,10 @@ def main():
                       "against, your partner's question if it's left out, what it costs if wrong), and test letters (tested by _letters_check in hwaseong_test.gd). No facts: said, but in no letter.",
             "lines": lines}
     OUT.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
-    print(f"{len(lines)} lines from {src.name} → {OUT.name}")
+    plea = read_plea(md)
+    PLEA.write_text(json.dumps(plea, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
+    print(f"the plea: {sum(1 for v in plea['lines'].values() if v)} of {len(PLEA_LINES)} King's lines written; words: reason {len(plea['words']['reason'])}, polite {len(plea['words']['polite'])}")
+    print(f"{len(lines)} lines from {', '.join(f.name for f in files)} → {OUT.name}")
     for l in lines:
         if not l["ko"]: print(f"  {l['id']}: placeholder (no Korean yet)")
         elif not l["facts"]: print(f"  {l['id']}: written, its facts and test letters still to add (said, not in any letter yet)")

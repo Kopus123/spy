@@ -6,9 +6,16 @@ extends Node3D
 
 const Lines = preload("res://core/lines.gd")
 const TalkBox = preload("res://gui/talk_box.gd")
+const Plea = preload("res://missions/fortress/plea.gd")
+const PleaView = preload("res://missions/fortress/plea_view.gd")
 var D: Dictionary = Lines.data("court")
+var P: Dictionary = Lines.data("plea")       # the plea's lines and words (from the user's doc; empty: placeholders)
+var pleading := false                        # you rode in from the site to plead for money (plea.gd), not the first council
+var plea_view: PleaView
+var gloss := {}
 const KING_AT := Vector3(0, 0, -9)
 const STAND := Vector3(0, 0, -3.2)           # where you stop, before the dais
+const KING := "왕 · the King"
 var test := false
 var went := ""                               # (tester) where the scene would go next
 var mats := {}
@@ -28,11 +35,14 @@ var F_SONG: Font = load("res://fonts/SongMyung-Regular.ttf")
 
 func _ready() -> void:
 	test = "--courttest" in OS.get_cmdline_user_args()
+	pleading = not Plea.trip.is_empty()
+	gloss = D.gloss.duplicate(); gloss.merge(P.get("gloss", {}))
 	_materials(); _hall(); _throne(); _people(); _hud()
 	cam.position = player.position + Vector3(0.8, 2.6, 4.5); cam.look_at(KING_AT + Vector3(0, 2.4, 0))
 	var t := create_tween()   # you walk up the hall
-	t.tween_property(player, "position", STAND, 1.0 if test else 5.5)
-	t.parallel().tween_property(cam, "position", STAND + Vector3(0.8, 2.6, 4.5), 1.0 if test else 5.5)
+	var walk := 1.0 if test else 2.5 if pleading else 5.5
+	t.tween_property(player, "position", STAND, walk)
+	t.parallel().tween_property(cam, "position", STAND + Vector3(0.8, 2.6, 4.5), walk)
 	t.tween_callback(_arrive)
 	if test: _run_test()
 
@@ -145,7 +155,9 @@ func _hud() -> void:
 	title.add_theme_stylebox_override("panel", ts); title.position = Vector2(20, 14); title.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(title)
 	var tl := Label.new(); tl.text = "창덕궁 · the King's council, Hanyang"; tl.add_theme_font_size_override("font_size", 20); tl.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); title.add_child(tl)
 	box = TalkBox.new(); cl.add_child(box); box.line_shown.connect(_look_at_speaker)
-	menu_b = box.button(cl, "MENU", 22, Vector2(116, 52)); menu_b.pressed.connect(func(): _go("res://gui/menu.tscn"))
+	menu_b = box.button(cl, "MENU", 22, Vector2(116, 52)); menu_b.pressed.connect(func(): Plea.trip = {}; _go("res://gui/menu.tscn"))
+	plea_view = PleaView.new(); cl.add_child(plea_view); plea_view.setup(box.button)
+	plea_view.pleaded.connect(_on_plea); plea_view.leave.connect(_back)
 	skip_b = box.button(cl, "SKIP", 22, Vector2(116, 52)); skip_b.pressed.connect(_skip)
 	box.chevron(skip_b, "chev2.png", Vector2(22, 16))
 	fade = ColorRect.new(); fade.color = Color(0, 0, 0, 0); fade.set_anchors_preset(Control.PRESET_FULL_RECT); fade.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fade)
@@ -156,12 +168,36 @@ func _hud() -> void:
 func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
 	menu_b.position = Vector2(r.x - 130, 10); skip_b.position = Vector2(r.x - 130, 72)
+	plea_view.layout(r)
 
 
 func _arrive() -> void:   # you stop before the dais and bow; the King speaks
 	walking = false
 	var t := create_tween(); t.tween_property(player, "rotation:x", -0.35, 0.4); t.tween_property(player, "rotation:x", 0.0, 0.4)
-	box.say(D.lines, D.reply, D.gloss, _leave)
+	if pleading: box.say([{"who": KING, "ko": _pl("asks")}], "", gloss, plea_view.open)   # (he asks why you've come)
+	else: box.say(D.lines, D.reply, D.gloss, _leave)
+
+
+func _pl(key: String) -> String:   # one of the King's plea lines; not written yet: a placeholder
+	var ko: String = P.get("lines", {}).get(key, "")
+	return ko if ko != "" else "[ line to come ]"
+
+
+func _has(text: String, key: String) -> bool:   # the plea has one of the doc's words for this (a reason; addressing him properly)
+	return P.get("words", {}).get(key, []).any(func(w): return text.contains(String(w)))
+
+
+func _on_plea(text: String) -> void:   # the King weighs it and answers
+	var v := Plea.judge(Plea.trip, Plea.amount(text), _has(text, "reason"), _has(text, "polite"), P.get("words", {}))
+	Plea.back = v
+	plea_view.decided(Plea.english(v, Plea.trip))
+	box.say([{"who": KING, "ko": _pl(v.verdict)}], "", gloss, Callable())
+
+
+func _back() -> void:   # you bow out and ride back to Suwon (pleaded or not)
+	Plea.trip = {}
+	plea_view.visible = false
+	_leave()
 
 
 func _look_at_speaker(who: String) -> void:   # the camera turns to whoever's speaking, over your shoulder
@@ -185,7 +221,25 @@ func _go(scene: String) -> void:
 
 func _skip() -> void:   # (while developing) past the meeting
 	if box.visible: box.skip()
+	elif pleading: _back()
 	else: _go("res://missions/fortress/hwaseong.tscn")
+
+
+func _plea_test() -> void:   # riding in from the site to plead: the King asks, you plead in Korean, he decides, back to Suwon
+	box.skip(); went = ""
+	Plea.trip = {"money": 10000, "left": 400000, "spent": 300000, "wasted": 0, "budget": 520000, "since": 1.0e9, "anger": 0, "pleas": 0}
+	pleading = true; _arrive(); await get_tree().process_frame
+	_check(box.visible and box.who_l.text == "왕", "the King asks why you've come (a placeholder until the user writes it): " + box.ko_text)
+	while box.visible: await _finger(box.next_b)
+	_check(plea_view.visible and plea_view.pen.has_focus(), "then the paper to plead on, ready to type")
+	plea_view.pen.text = "전하, 성벽을 쌓을 돈이 모자랍니다. 돈 십만 냥을 주십시오."
+	await get_tree().process_frame; await _shot("court_plea")
+	await _finger(plea_view.plead_b)
+	_check(int(Plea.back.get("granted", 0)) == 100000 and plea_view.said_l.visible and plea_view.said_l.text.contains("100,000"), "he grants it, and says so in English too: " + plea_view.said_l.text)
+	while box.visible: await _finger(box.next_b)
+	await _finger(plea_view.leave_b); await get_tree().create_timer(0.3).timeout
+	_check(went == "res://missions/fortress/hwaseong.tscn" and Plea.trip.is_empty() and not Plea.back.is_empty(), "back to Suwon, with his verdict")
+	Plea.back = {}
 
 
 # ---------------------------------------------------------------- tester (python tools/spy.py test court)
@@ -234,17 +288,20 @@ func _run_test() -> void:
 		await _finger(box.next_b)
 	var all := " ".join(heard)
 	_check(whos.has("왕") and whos.has("호조판서") and whos.has("장군"), "the King, the Minister of Revenue and the general all speak")
-	_check(all.contains("동서남북") and all.contains("장터") and all.contains("수문") and all.contains("팔십칠만") and all.contains("적군"), "the deal: four gates, a market, floodgates, 870,000냥, an enemy army")
+	_check(all.contains("동서남북") and all.contains("장터") and all.contains("수문") and all.contains("오십이만") and all.contains("적군"), "the deal: four gates, a market, floodgates, 520,000냥 (less than it all costs: you'll plead for more), an enemy army")
 	_check(untapped == 0, "every word has a meaning to tap")
 	_check(box.reply_b.is_visible_in_tree() and box.reply_b.text.contains("분부대로"), "your reply: 분부대로 하겠습니다, 전하")
 	await _shot("court_reply")
 	await _finger(box.reply_b)
 	await get_tree().create_timer(0.3).timeout
 	_check(went == "res://missions/fortress/hwaseong.tscn", "then off to the site at Suwon")
+	var size0 := get_window().size
 	get_window().size = Vector2i(2000, 932); await get_tree().process_frame; await get_tree().process_frame
 	box.say([D.lines[0]], "", D.gloss, Callable()); await get_tree().process_frame
 	var r := get_viewport().get_visible_rect().size
 	_check(absf(box.frame.position.x + box.frame.size.x - (r.x - 10)) < 1 and skip_b.position.x + skip_b.size.x <= r.x, "on the phone's wide screen the box spans the width")
 	await _shot("court_wide")
+	get_window().size = size0; await get_tree().process_frame; await get_tree().process_frame   # (a finger's touch is in window pixels: back to where they match the screen's)
+	await _plea_test()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
