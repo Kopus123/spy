@@ -1,6 +1,8 @@
 extends "res://missions/fortress/hwaseong.gd"
 ## The site's tests (python tools/spy.py test hwaseong): runs as hwaseong_test.tscn, the site with these added.
 
+const LetterCheck = preload("res://missions/fortress/letter_check.gd")
+
 
 # ---------------------------------------------------------------- what the tests look at
 ## The tests read and change the site's state only through these. When a system moves out of the site (the
@@ -845,9 +847,52 @@ func _run_test() -> void:
 	_check(copy2.plan.walls.size() == plan.walls.size() and copy2.plan.walls[0].pts.size() == plan.walls[0].pts.size() and copy2.plan.parts.size() == plan.parts.size() and copy2.plan.walls[0].closed, "the plan is saved: walls, their settings, the parts")
 	copy2.queue_free(); await get_tree().process_frame
 	view.toggle_map()
+	await _letters_check()
 	await _old_save_check()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
+
+
+# ---------------------------------------------------------------- letters to Josiah
+## Every line in the user's doc: its When is an event the site announces, its right letters come out all right, and
+## each wrong letter gets the fact it names wrong and no other. Then the whole relay: the stonemason spoke when a wall
+## cracked (earlier in this test), you write with a fact left out, Josiah asks, you answer, the firm gains; a wrong
+## letter costs it; it's all saved.
+func _letters_check() -> void:
+	var bad: Array = []
+	for l in letters.lines:
+		if not l.when in Letters.EVENTS: bad.append("%s: When %s isn't an event" % [l.id, l.when])
+		for r in l.right:
+			var got := LetterCheck.check(r, l.facts)
+			if got.values().any(func(v): return v != "right"): bad.append("%s right letter %s → %s" % [l.id, r.left(40), got])
+		for w in l.wrong:
+			var got := LetterCheck.check(w[0], l.facts)
+			if got[w[1]] != "wrong" or got.keys().any(func(k): return k != w[1] and got[k] == "wrong"): bad.append("%s wrong letter %s → %s" % [l.id, String(w[0]).left(40), got])
+	_check(bad.is_empty(), "every line's test letters from the doc read as they should (%d lines)%s" % [letters.lines.size(), "" if bad.is_empty() else ": " + "; ".join(bad.slice(0, 4))])
+	_check(LetterCheck.check("They did not pound it, and never in thin layers.", letters.line("packing").facts) == {"pound": "wrong", "thin layers": "wrong", "until it bounces": "missing"}, "not and never turn a fact round; a fact not mentioned is missing, not wrong")
+	_check(letters.said.has("packing") and letters.waiting.has("packing"), "when the wall cracked, the stonemason told you how the earth should be packed (waiting for your letter)")
+	_check(letter_b.text.begins_with("편지 1"), "the letter button says one thing is waiting to be told")
+	var was := letters.dollars
+	await _finger(letter_b)
+	_check(letter_view.visible and not letter_view.send_b.disabled, "편지 opens the letter screen, ready to write")
+	letter_view.pen.text = "Dear Josiah, the mason says they pound the earth in thin layers, a hand deep at a time."
+	await get_tree().process_frame; await _shot("hwaseong_letter")
+	await _finger(letter_view.send_b)
+	_check(letters.asking.size() == 1 and letters.last_from_him().contains("How long did they pound each layer?") and letters.dollars == was, "a fact left out: Josiah asks about it instead of guessing; nothing lost yet")
+	letter_view.pen.text = "They keep ramming each layer until the rammer springs back."
+	await _finger(letter_view.send_b)
+	_check(letters.asking.is_empty() and letters.waiting.is_empty() and letters.dollars == was + 1800 and letters.last_from_him().contains("Boston"), "answered: every fact right, the firm gains $1,800 on the Boston job")
+	_check(letter_b.text == "편지\nletter" and letter_view.send_b.disabled, "nothing left to tell: the button's count goes, and there's nothing to send")
+	await _finger(letter_view.close_b)
+	_check(not letter_view.visible, "닫기 closes it")
+	letters.waiting = ["packing"]   # (told again, to try a wrong letter)
+	letters.send("They pound the earth in one thick layer until it bounces back.")
+	_check(letters.asking.is_empty() and letters.dollars == was + 1800 - 2400 and letters.last_from_him().contains("Hartford"), "a wrong fact: Josiah builds it that way and the firm loses $2,400")
+	save_game()
+	var copy: Node3D = load("res://missions/fortress/hwaseong.tscn").instantiate(); copy.reloaded = true; get_tree().root.add_child(copy)
+	await get_tree().process_frame
+	_check(copy.letters.dollars == letters.dollars and copy.letters.said.has("packing") and copy.letters.post.size() == letters.post.size(), "the letters and the firm's money are saved")
+	copy.queue_free(); await get_tree().process_frame
 
 
 # ---------------------------------------------------------------- old saves still load
@@ -908,7 +953,7 @@ func _load_and_save(text: String) -> Dictionary:   # a fresh copy of the site lo
 
 
 func _plain(sv: Dictionary) -> Dictionary:   # a save without the building records, ids and order rows (what's the same before and after 3.21)
-	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders")
+	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters")
 	for i in d.get("queued", {}): d.queued[i].erase("ref"); d.queued[i].erase("pay")
 	for w in d.plan.walls:
 		w.erase("id")

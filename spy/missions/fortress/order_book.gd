@@ -3,6 +3,7 @@ extends RefCounted
 ## (they know what's done; the site only shows the rows). Each order: what it is, how many cells or loads, how many
 ## are done; once done it stays on the list a few seconds, ticked. Saved with the system that keeps it.
 
+signal finished(kind: String, burn: bool)   # an order done in full (not called off part way): its owner turns it into a site event
 var notes                                   # Notes: "✓ Done: …" when an order finishes
 var orders: Array = []                      # {ref, kind, name, unit, total, done, burn, at_done (seconds, 0 = not yet)}
 var next_ref := 1
@@ -46,6 +47,7 @@ func _done(o: Dictionary) -> bool:
 
 func _finish(o: Dictionary, cut_short := false) -> void:
 	o.at_done = _now()
+	if not cut_short: finished.emit(String(o.kind), bool(o.burn))
 	if notes != null: notes.announce("✓ Done: %s (%d %s)%s%s" % [String(o.name).split(" · ")[-1], o.total, o.unit, ", no timber (burned)" if o.burn else "", ", the rest called off" if cut_short else ""])
 
 

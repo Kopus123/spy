@@ -20,6 +20,11 @@ const Crew = preload("res://missions/fortress/crew.gd")
 const WorkBar = preload("res://missions/fortress/work_bar.gd")
 const Effects = preload("res://missions/fortress/effects.gd")
 const Bench = preload("res://missions/fortress/bench.gd")
+const Letters = preload("res://missions/fortress/letters.gd")
+const LetterView = preload("res://missions/fortress/letter_view.gd")
+var letters: Letters                       # what workers told you, your letters to Josiah in America, the firm's money there (letters.gd)
+var letter_view: LetterView                # the letter screen (letter_view.gd)
+var letter_b: Button
 var effects: Effects                       # fire, and stones falling when something collapses (effects.gd)
 var work: WorkBar                          # the work tools at the bottom of the map (work_bar.gd)
 var construction: Construction              # building: picking, ordering, the work, the records of what's built (construction.gd)
@@ -178,10 +183,15 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	plan.construction = construction
 	construction.changed.connect(func(): dirty_save = true)
 	construction.ordered.connect(func(): told.built_any = true)
+	letters = Letters.new(); letters.name = "Letters"; add_child(letters); letters.setup(box, notes, S.gloss)
+	groundworks.happened.connect(letters.heard); construction.happened.connect(letters.heard)
+	letters.changed.connect(func(): dirty_save = true; _letter_text())
+	letter_b = _button(cl, "편지\nletter", 16, Vector2(116, 52)); letter_b.pressed.connect(func(): letter_view.open())
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
 	work.setup(_button, _sb, groundworks, construction, view, box)
 	cl.add_child(box); construction.order_talk = order_talk   # (the box goes on top of everything)
+	letter_view = LetterView.new(); letter_view.name = "LetterView"; cl.add_child(letter_view); letter_view.setup(letters, _sb, _button)   # (over the box: you write while it waits)
 	get_viewport().size_changed.connect(_layout); _layout()
 
 
@@ -189,7 +199,8 @@ func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
 	fps_l.position = Vector2(r.x - 250, 22)
 	notes.layout(r)
-	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320)
+	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320); letter_b.position = Vector2(r.x - 130, 382)
+	letter_view.layout(r)
 	work.layout(r)
 	if plan != null: plan.layout(r)
 
@@ -204,6 +215,7 @@ func _on_map_toggled(on: bool) -> void:   # the map opened or closed: the bars, 
 	plan.show_bar(on); plan.redraw()
 	if on and not told.has("intro"): told.intro = true; box.say(S.intro, "", S.gloss, Callable())
 func _unhandled_input(e: InputEvent) -> void:   # a touch: the plan's tools first, then two-finger gestures (the view's), then the work tools; what's left moves the view
+	if letter_view.visible: return   # (writing a letter: the site waits)
 	if view.map_view and plan.input(e): return
 	if view.gesture(e): work.stop_painting(); return   # (two fingers: zoom and slide, never paint)
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and box.visible: return   # (the talk box is up: taps are for it)
@@ -273,6 +285,10 @@ func _next_step() -> String:   # what to do now, so there's never a dead end
 
 # ---------------------------------------------------------------- saving: the site as you left it (the user: "every time I leave, my progress resets")
 
+func _letter_text() -> void:   # the letter button: how many things you've been told and not written yet
+	letter_b.text = "편지 %d\nletter" % letters.waiting.size() if not letters.waiting.is_empty() else "편지\nletter"
+
+
 func _read_save() -> Dictionary:
 	if not FileAccess.file_exists(save_path): return {}
 	var got: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path))
@@ -280,7 +296,7 @@ func _read_save() -> Dictionary:
 
 
 func _saved() -> Array:   # every system that keeps something between visits, in the order they load (each saves and loads its own part of the one file)
-	return [treasury, stores, ground, view, plan, construction, groundworks]
+	return [treasury, stores, ground, view, plan, construction, groundworks, letters]
 
 
 func save_game() -> void:
@@ -299,6 +315,7 @@ func _restore(sv: Dictionary) -> void:   # after the land and plants are built: 
 	for k in sv.get("told", []): told[k] = true
 	for s in _saved(): s.from_save(sv)
 	if groundworks.busy() or not stores.piles.is_empty(): crew.wake()
+	_letter_text()
 
 
 func _notification(what: int) -> void:   # leaving: to the menu, the app sent to the background, or closed

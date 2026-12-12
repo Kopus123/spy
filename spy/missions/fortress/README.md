@@ -23,13 +23,16 @@ creates them in order, hands each what it needs, and connects the signals.
 | services | Crew | `crew.gd` | the workers and the foreman: figures, walking, hauling logs, going home | `send_to_patch`, `send_to_team` (`in_place`, `lift`, `release`), `carry`, `wake`, `fetch_logs` |
 | services | Order book | `order_book.gd` | one system's orders under way: what, how many, how far; ticked done; saved by its owner (Groundworks and Construction each keep one) | `add`, `progress`, `shrink`, `drop`, `rows(cancel)` |
 | services | Effects | `effects.gd` | what's seen only while it happens: fire and smoke where the crew burns, stones tumbling and dust when something falls (not saved) | `ignite`, `collapse` |
+| services | Letters | `letters.gd`, checked by `letter_check.gd`, shown by `letter_view.gd` | the relay (the user's design): a worker tells you how the craft is done, in Korean, when a site event happens; you write it to Josiah, your partner in America, in English; which lines were said and are waiting, his questions, the firm's money in America, the letters. `letter_check.gd` reads a letter for each line's facts (word families, negation, phrases in any order; right / wrong / missing / unclear, no AI) | `heard(event)` (wired to the jobs' `happened`), `send`, `answer`; signals `changed`, `post_came` |
 | services | Notes | `notes.gd` | the notes at the top, the 기록 log, the next-step line, the work list (rows kept and updated in place; a row's ✕, tapped twice, calls its order off) | `announce(text, warn, key)`, `set_next`, `set_rows` |
 | owners of state | Treasury | `treasury.gd` | money and rice | `can_afford`, `pay`; `Treasury.fmt(n)` |
 | owners of state | Stores | `stores.gd` | timber and the yard, log piles, earth and its mounds | add, take, reserve, find |
 | owners of state | Ground | `ground.gd` | the scale (`Ground.Q`: the land and everything on it at a quarter of real size), heights, what each cell is now, trees and brush (cut or burned), black burned ground, the stream, the land's mesh | `kind_of`, `height_at`, `has_plants`, `set_cell`, `remove_plant`, `burn_plant` |
 | owners of state | Map and player | `map_player.gd` | the camera and the map, gestures, you and the horse | `gesture`, `pointer`, `ground_hit`, `m_per_px`; signals `map_toggled`, `zoomed`, `ride_changed` |
 
-Shared: `../../gui/talk_box.gd` (the dialogue box; only the Fortress uses it so far).
+Shared: `../../gui/talk_box.gd` (the dialogue box; only the Fortress uses it so far; its `closed` signal lets a line wait its turn).
+
+Site events: Groundworks and Construction announce `happened(event)` (cleared, burned, dug, packed, flooded, dammed, wall_built, gate_built, tower_built, floodgate_built, cracked, cracked_openings, fell, fell_loose, washed_out; `Letters.EVENTS`), from their order books' `finished` and from cracks and falls. The site connects them to Letters.
 
 ## Saving
 One file. Each system has `to_save()` (a dictionary of its own keys) and `from_save(sv)`; the site's `_saved()`
@@ -40,7 +43,7 @@ it loads with nothing lost, its records move to Construction, and the converted 
 ## Data
 `site.json`: every line the foreman, the stonemason and you say, the glosses, the costs, and the tuning numbers
 (crew size, speeds, work times, how long unpacked walls take to crack and fall). `court.json`: the council.
-`hwaseong.json`: the terrain, made by `tools/hwaseong_terrain.py` from the repo root.
+`hwaseong.json`: the terrain, made by `tools/hwaseong_terrain.py` from the repo root. `letters.json`: the relay's lines, GENERATED from the user's doc "화성 · Lines to relay" by `lines_from_doc.py` (the doc's ⋯ → Export → Markdown, then `python spy/missions/fortress/lines_from_doc.py`); never edit it by hand. The user writes the Korean; the facts and test letters under each line are ours.
 
 ## Keeping the shape
 `tools/check_structure.py` runs before every test (`python tools/spy.py test ...`). It fails the tests if a
@@ -51,5 +54,5 @@ missions (shared code doesn't name a mission; missions don't name each other).
 ## Tests
 `python tools/spy.py test hwaseong` plays the whole site end to end (about 80 s): clearing, digging, packing, mud
 and floods, planning, building walls, gates, towers and floodgates, cracking and collapse, the plan's locks and
-undo, saving and the old-save check. The tests read and change state only through the `t_*` helpers at the top of
+undo, the letters (every test letter in the doc, then a whole relay), saving and the old-save check. The tests read and change state only through the `t_*` helpers at the top of
 `hwaseong_test.gd`. `test court` plays the council. `python tools/spy.py bench` measures the site on the phone (`bench.gd`, on a copy of the save).

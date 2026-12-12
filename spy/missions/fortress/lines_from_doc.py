@@ -1,0 +1,114 @@
+"""Reads the user's doc "화성 · Lines to relay" (exported as Markdown) into letters.json, the game's copy.
+
+The doc is the one source: the user writes each line's Korean there (who, when, Korean, meaning, new words) and the
+checker's facts and test letters sit under it. This turns it into data; never edit letters.json by hand.
+
+    python spy/missions/fortress/lines_from_doc.py [the exported .md]
+
+With no file it takes the newest "화성 · Lines to relay*.md" in Downloads (the doc's ⋯ → Export → Markdown).
+It stops on anything it can't read (a missing field, a When that isn't an event, a wrong letter naming no fact), and
+lists Korean words with no meaning yet (not in site.json's glosses or the line's New words).
+"""
+import json, re, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+OUT = HERE / "letters.json"
+FIELDS = ["who", "when", "korean", "means", "new words", "if all right", "facts", "right letters", "wrong letters"]
+
+
+def unescape(s):
+    return re.sub(r"\\([\\`*_{}\[\]()#+\-.!|~>])", r"\1", s).strip()
+
+
+def money(s, where):   # "+1800 · text" → [1800, "text"]
+    m = re.match(r"\s*([+-−]?\s*\$?[\d,]+)\s*·\s*(.+)", s)
+    if not m: sys.exit(f"{where}: write it as  +1800 · what happens  (got: {s!r})")
+    return [abs(int(re.sub(r"[^\d]", "", m.group(1)))), m.group(2).strip()]
+
+
+def words_of(ko):   # the words the talk box makes tappable, as its key_of finds them (no punctuation)
+    return [re.sub(r"[.,!?\"'“”‘’…·:;()\[\]~]", "", w) for w in ko.split()]
+
+
+def read(md):
+    lines_part = md.split("\n## The lines", 1)
+    if len(lines_part) < 2: sys.exit("No '## The lines' section in the doc.")
+    events = set(re.findall(r"^\|\s*([a-z][a-z\\_]*)\s*\|", md.split("\n## The lines", 1)[0], re.M)) - {"When"}
+    events = {e.replace("\\_", "_") for e in events}
+    out = []
+    for block in re.split(r"\n### ", lines_part[1])[1:]:
+        head, *rest = block.split("\n")
+        name = unescape(head)
+        fields, cur = {}, None
+        for raw in rest:
+            if not raw.strip(): continue
+            if raw.startswith("## "): break
+            m = re.match(r"^- \s*(?:\*\*)?([A-Za-z ]+?):(?:\*\*)?\s*(.*)$", raw)
+            if m and m.group(1).lower() in FIELDS:
+                cur = m.group(1).lower(); fields[cur] = {"text": unescape(m.group(2)), "items": []}
+            elif re.match(r"^\s+- ", raw) and cur:
+                fields[cur]["items"].append(unescape(re.sub(r"^\s+- ", "", raw)))
+        where = f"line '{name}'"
+        for f in ["who", "when", "means", "facts"]:
+            if f not in fields or not (fields[f]["text"] or fields[f]["items"]): sys.exit(f"{where}: '{f.title()}:' is missing or empty")
+        when = fields["when"]["text"]
+        if when not in events: sys.exit(f"{where}: When: {when!r} isn't one of the events in the doc's table ({', '.join(sorted(events))})")
+        nw = fields.get("new words", {"text": "", "items": []})
+        words = {}
+        for item in nw["items"] + [p for p in re.split(r"\s*;\s*", nw["text"]) if p]:
+            if "=" not in item: sys.exit(f"{where}: New words: write each as  word = meaning  (got: {item!r})")
+            k, v = item.split("=", 1); words[k.strip()] = v.strip()
+        facts = []
+        for item in fields["facts"]["items"]:
+            parts = [p.strip() for p in item.split("|")]
+            fact = {"name": parts[0], "counts": [], "against": [], "ask": "", "loss": [0, ""]}
+            for p in parts[1:]:
+                k, _, v = p.partition(":"); k = k.strip().lower()
+                if k == "counts": fact["counts"] = [x.strip() for x in v.split(",") if x.strip()]
+                elif k == "against": fact["against"] = [x.strip() for x in v.split(",") if x.strip()]
+                elif k == "ask": fact["ask"] = v.strip()
+                elif k == "if wrong": fact["loss"] = money(v, f"{where}, fact '{parts[0]}', if wrong")
+                else: sys.exit(f"{where}, fact '{parts[0]}': unknown part {k!r} (counts, against, ask, if wrong)")
+            for need in ["counts", "ask"]:
+                if not fact[need]: sys.exit(f"{where}, fact '{parts[0]}': '{need}' is missing")
+            if not fact["loss"][1]: sys.exit(f"{where}, fact '{parts[0]}': 'if wrong' is missing")
+            facts.append(fact)
+        names = {f["name"] for f in facts}
+        wrong = []
+        for item in fields.get("wrong letters", {"items": []})["items"]:
+            letter, arrow, fact = item.rpartition("→")
+            if not arrow or fact.strip() not in names: sys.exit(f"{where}: each wrong letter ends with  → the fact it gets wrong  (one of: {', '.join(sorted(names))}); got {item!r}")
+            wrong.append([letter.strip(), fact.strip()])
+        if "if all right" not in fields: sys.exit(f"{where}: 'If all right:' is missing")
+        out.append({"id": name, "who": fields["who"]["text"], "when": when, "ko": fields.get("korean", {"text": ""})["text"],
+                    "means": fields["means"]["text"], "words": words, "gain": money(fields["if all right"]["text"], f"{where}, if all right"),
+                    "facts": facts, "right": fields.get("right letters", {"items": []})["items"], "wrong": wrong})
+    if len({l["id"] for l in out}) != len(out): sys.exit("Two lines have the same name after ###.")
+    return out
+
+
+def main():
+    if len(sys.argv) > 1: src = Path(sys.argv[1])
+    else:
+        found = sorted((Path.home() / "Downloads").glob("화성 · Lines to relay*.md"), key=lambda p: p.stat().st_mtime)
+        if not found: sys.exit("No export found: in the doc, ⋯ → Export → Markdown (it goes to Downloads), or give the file's path.")
+        src = found[-1]
+    lines = read(src.read_text(encoding="utf8"))
+    gloss = json.loads((HERE / "site.json").read_text(encoding="utf8")).get("gloss", {})
+    data = {"_about": "GENERATED from the doc '화성 · Lines to relay' by lines_from_doc.py: don't edit; change the doc and run it again. "
+                      "Each line: who says it, when (a site event), the Korean (empty: the game shows the meaning in brackets), its meaning, "
+                      "new words' meanings, what the firm gains if your letter gets every fact right, the facts (words that count for and "
+                      "against, your partner's question if it's left out, what it costs if wrong), and test letters (letters_test in hwaseong_test.gd).",
+            "lines": lines}
+    OUT.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
+    print(f"{len(lines)} lines from {src.name} → {OUT.name}")
+    for l in lines:
+        if not l["ko"]: print(f"  {l['id']}: no Korean yet (the game shows the meaning in brackets)")
+        missing = [w for w in words_of(l["ko"]) if w and w not in gloss and w not in l["words"]]
+        if missing: print(f"  {l['id']}: words with no meaning yet: {', '.join(missing)}")
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf8")
+    main()

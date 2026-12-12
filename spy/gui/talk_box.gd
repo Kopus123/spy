@@ -30,6 +30,7 @@ var ask_l: Label
 var close_b: Button
 var ko_text := ""                    # the line on screen, plain (for testers)
 signal line_shown(who: String)       # each time a line comes up (who's speaking)
+signal closed                        # the box went away (someone waiting to speak can now)
 var opened := 0                      # counts say() / choose(): a choice whose answer opens nothing new closes the box
 var taps: Array = [[-9999, Vector2(-999, -999)], [-9999, Vector2(-999, -999)]]   # the last two presses anywhere: [msec, where]
 
@@ -222,5 +223,5 @@ func skip() -> void:   # (while developing) straight to the end, as if you'd rep
 
 
 func _end() -> void:
-	visible = false
+	visible = false; closed.emit()
 	if then.is_valid(): then.call()

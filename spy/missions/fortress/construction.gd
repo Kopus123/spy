@@ -13,6 +13,7 @@ extends Node3D
 signal changed                             # something to save
 signal picks_changed                       # what's picked to build changed: the cost line
 signal ordered                            # something was ordered (the site notes that building has begun)
+signal happened(event: String)            # something a worker would talk about: built, dammed, cracked, fell, washed out (Letters)
 
 const TalkBox = preload("res://gui/talk_box.gd")
 const OrderBook = preload("res://missions/fortress/order_book.gd")
@@ -53,6 +54,7 @@ func setup(p: Node3D, lines: Dictionary, talk_box: TalkBox, material: Callable, 
 	plan = p; S = lines; box = talk_box; mat = material; blk = box_fn
 	meshes = ConstructionMeshes.new(); meshes.name = "Meshes"; add_child(meshes); meshes.setup(self)
 	book.notes = notes
+	book.finished.connect(func(kind: String, _burn: bool): happened.emit({"build": "wall_built", "gate": "gate_built", "tower": "tower_built", "floodgate": "floodgate_built"}.get(kind, kind)))
 
 
 func B() -> Dictionary:
@@ -582,7 +584,7 @@ func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into th
 		b.stage = "stone"; job.units = gate_stone(p); job.next = 0; job.reserved = 0; job.due = job.units; b.stone = 0; _show_pile(job)   # dammed: the bed's dry below it; now the stone
 		_send(job, job.units, _quarry(), false)
 		notes.announce("✓ The stream is dammed above the floodgate: the bed below is dry to work in. Ox carts bring stone for the piers and arches.")
-		_foreman("dam_done")
+		_foreman("dam_done"); happened.emit("dammed")
 		return
 	if b.stage == "stone":
 		b.done += 1
@@ -658,10 +660,10 @@ func _settle(b: Dictionary, dt: float, kind: String, d: Dictionary, w := {}, k :
 			b.erase("crack_in"); b.state = "cracked"; _redo_piece(d, w, k); changed.emit()
 			if b.get("why", "") == "flat":
 				notes.announce("⚠ The %s cracked above its openings: flat tops with no arch can't hold the stone over them. Use arches (아치, 홍예)." % ("watchtower's windows" if kind == "tower" else "floodgate"), true)
-				_foreman(pre + "flat")
+				_foreman(pre + "flat"); happened.emit("cracked_openings")
 			else:
 				notes.announce("⚠ Cracked: a %s built on unpacked trench is sinking. Next time pack (다지기) before building." % name, true)
-				_foreman(pre + "cracked")
+				_foreman(pre + "cracked"); happened.emit("cracked")
 	if b.has("fall_in"):
 		b.fall_in -= dt
 		if b.fall_in <= 0:
@@ -669,13 +671,13 @@ func _settle(b: Dictionary, dt: float, kind: String, d: Dictionary, w := {}, k :
 			b.erase("fall_in"); b.state = "fallen"; _redo_piece(d, w, k); changed.emit()
 			if b.get("why", "") == "stream":
 				notes.announce("⚠ The stream washed the wall out: it dammed the water with no way through, the water rose behind it and broke it. A wall across the stream needs a floodgate there.", true)
-				box.say([{"who": "십장 · the foreman", "ko": B().wash}], "", S.gloss, Callable())
+				box.say([{"who": "십장 · the foreman", "ko": B().wash}], "", S.gloss, Callable()); happened.emit("washed_out")
 			elif kind != "wall" and b.get("loose", false):
 				notes.announce("⚠ The %s collapsed: it wasn't joined to a wall, so nothing held it up. The money's gone." % name, true)
-				box.say([{"who": "십장 · the foreman", "ko": B()[pre + "fell_loose"]}], "", S.gloss, Callable())
+				box.say([{"who": "십장 · the foreman", "ko": B()[pre + "fell_loose"]}], "", S.gloss, Callable()); happened.emit("fell_loose")
 			else:
 				notes.announce("⚠ A %s collapsed: most of the ground under it was never packed. The money's gone; pack the trench and build it again." % name, true)
-				box.say([{"who": "십장 · the foreman", "ko": B()[pre + "fallen"]}], "", S.gloss, Callable())
+				box.say([{"who": "십장 · the foreman", "ko": B()[pre + "fallen"]}], "", S.gloss, Callable()); happened.emit("fell")
 			plan.redraw()
 
 

@@ -8,6 +8,7 @@ extends Node3D
 signal changed                             # something to save
 signal marks_changed                       # what's marked (or ordered) changed: the cost line
 signal work_ordered                        # new work: idle hands should come and look
+signal happened(event: String)             # something a worker would talk about: cleared, burned, dug, packed, flooded (Letters)
 
 const JOBS := ["cut", "dig", "pack", "drain"]
 const NAMES := {"cut": "베기 · cutting brush & trees", "dig": "파기 · digging the trench", "pack": "다지기 · packing the trench", "drain": "물 빼기 · draining the mud"}
@@ -56,6 +57,9 @@ var flood_total := 0
 func setup(land: Ground, store: Stores, money: Treasury, site_notes: Notes, talk: OrderTalk, map_player: MapPlayer, talk_box: TalkBox, lines: Dictionary, told_dict: Dictionary, material: Callable) -> void:
 	ground = land; stores = store; treasury = money; notes = site_notes; order_talk = talk; view = map_player; box = talk_box; S = lines; told = told_dict; mat = material
 	W = ground.W; H = ground.H; STEP = ground.STEP; book.notes = notes
+	book.finished.connect(func(kind: String, burn: bool):
+		var ev: String = {"cut": "burned" if burn else "cleared", "dig": "dug", "pack": "packed"}.get(kind, "")
+		if ev != "": happened.emit(ev))
 	var pm := PlaneMesh.new(); pm.size = Vector2(STEP, STEP)
 	paint_mm = MultiMesh.new(); paint_mm.transform_format = MultiMesh.TRANSFORM_3D; paint_mm.use_colors = true; paint_mm.mesh = pm
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = paint_mm
@@ -74,6 +78,7 @@ func tick(dt: float) -> void:   # (the site calls it each frame, so the tester's
 		if flood_note_t <= 0 or floods.is_empty():
 			flood_total += flood_batch; flood_batch = 0
 			notes.announce("⚠ Flooded: %d cells dug in mud without draining filled with water and caved in. Drain them (물 빼기), then dig again." % flood_total, true, "flood")
+			happened.emit("flooded")
 
 
 func _say(key: String) -> void:   # one line from the foreman
