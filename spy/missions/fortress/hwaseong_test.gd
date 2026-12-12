@@ -872,6 +872,7 @@ func _run_test() -> void:
 	view.toggle_map()
 	await _market_check()
 	await _letters_check()
+	_calendar_check()
 	await _plea_check()
 	await _old_save_check()
 	print("DONE %d failed" % _fails)
@@ -976,6 +977,12 @@ func _letters_check() -> void:
 	copy.queue_free(); await get_tree().process_frame
 
 
+# ---------------------------------------------------------------- the calendar
+func _calendar_check() -> void:
+	_check(calendar.text(0) == "1794년 2월 28일" and calendar.text(2) == "1794년 3월 2일" and calendar.text(307) == "1795년 1월 1일", "the date: the work began 28 Feb 1794; two days on it's 3월 2일; the year turns")
+	_check(date_l.text == calendar.text() and calendar.clock > 0.0, "the date shows on the site, and the clock has been running (%s)" % calendar.text())
+
+
 # ---------------------------------------------------------------- pleading to the King
 ## The account he weighs is kept as the site works (spent; wasted: what fell, the fines); riding to court takes it
 ## there; what he grants comes back into the money when the site loads again; too soon, and he's displeased.
@@ -1063,7 +1070,7 @@ func _load_and_save(text: String) -> Dictionary:   # a fresh copy of the site lo
 
 
 func _plain(sv: Dictionary) -> Dictionary:   # a save without the building records, ids and order rows (what's the same before and after 3.21)
-	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
+	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("calendar"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
 	for i in d.get("queued", {}): d.queued[i].erase("ref"); d.queued[i].erase("pay")
 	for w in d.plan.walls:
 		w.erase("id")

@@ -105,8 +105,8 @@ many tiny files.
 
 ## The user and the game
 - The user is a beginner at Korean. Any button with words they haven't been taught shows
-  English too. Dialogue is Korean, every word tappable for its meaning, and a player who skips
-  the Korean still gets an English note for everything that happens.
+  English too. Dialogue is Korean, every word tappable for its meaning. What people tell you
+  (warnings, predictions, clues) stays in Korean: no English note that gives it away.
 - No faces: people are faceless or masked.
 - The missions are the user's designs: build what they ask and fill in details the way the
   real thing works; don't pitch features for their missions.

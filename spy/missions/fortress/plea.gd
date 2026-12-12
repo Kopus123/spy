@@ -1,7 +1,7 @@
 extends Node
 ## Pleading to the King for more money (the user's design: the council's budget is less than the whole fortress
 ## costs; you ride to Hanyang when you need more, and he can refuse, or grow angry if you ask too often).
-## The site owns the plea's state (this node, saved with the site); the court scene is where it happens. Going: the site
+## The site owns the plea's state (this node, saved with the site; its time is the site's calendar); the court scene is where it happens. Going: the site
 ## saves, go() puts what the King will weigh in `trip`, and the court opens on the plea. There you plead in Korean;
 ## judge() decides; the court puts the verdict in `back` and returns; the site, loading again, collect()s it.
 ## (Static, so they outlive the change of scene. If the game is closed at court, nothing was granted: the site's save
@@ -27,7 +27,7 @@ const FIRST_WORK := 0.1                     # of the council's budget spent on t
 static var trip := {}                       # going to court: what he weighs (set by go(), read by the court)
 static var back := {}                       # coming back: his verdict (set by the court, read by collect())
 
-var clock := 0.0                            # site seconds since the work began (the site's own time: the 10× and 20× count)
+var now: Callable                           # → the site's clock (calendar.gd), in site seconds
 var last_at := -1.0e9                       # when you last pleaded
 var anger := 0                              # 0 calm, 1 displeased, 2 won't hear you
 var pleas: Array = []                       # [[clock, asked, granted, verdict]]
@@ -36,18 +36,17 @@ var left_to_build: Callable                 # → what the rest of the plan woul
 var budget := 0                             # the council's budget
 
 
-func setup(money: Treasury, left: Callable, council_budget: int) -> void:
-	treasury = money; left_to_build = left; budget = council_budget
+func setup(money: Treasury, left: Callable, council_budget: int, clock: Callable) -> void:
+	treasury = money; left_to_build = left; budget = council_budget; now = clock
 
 
-func tick(dt: float) -> void:
-	clock += dt
-	if anger > 0 and clock - last_at > COOL * anger: anger -= 1; changed.emit()
+func tick() -> void:
+	if anger > 0 and float(now.call()) - last_at > COOL * anger: anger -= 1; changed.emit()
 
 
 func go() -> Dictionary:   # what the King will weigh, for the court
 	trip = {"money": treasury.money(), "left": int(left_to_build.call()), "spent": treasury.spent, "wasted": treasury.wasted,
-		"budget": budget, "since": clock - last_at, "anger": anger, "pleas": pleas.size()}
+		"budget": budget, "since": float(now.call()) - last_at, "anger": anger, "pleas": pleas.size()}
 	return trip
 
 
@@ -55,8 +54,8 @@ func collect() -> String:   # back from court: what he granted comes in. Returns
 	if back.is_empty(): return ""
 	var v: Dictionary = back; back = {}; trip = {}
 	if int(v.granted) > 0: treasury.grant(int(v.granted))
-	last_at = clock; anger = int(v.anger)
-	pleas.append([clock, int(v.asked), int(v.granted), String(v.verdict)])
+	last_at = float(now.call()); anger = int(v.anger)
+	pleas.append([last_at, int(v.asked), int(v.granted), String(v.verdict)])
 	changed.emit()
 	return String(v.verdict)
 
@@ -139,9 +138,9 @@ static func _value(w: String) -> int:   # "십이만오천" → 125000, "12만" 
 
 
 func to_save() -> Dictionary:
-	return {"plea": {"clock": clock, "last_at": last_at, "anger": anger, "pleas": pleas}}
+	return {"plea": {"last_at": last_at, "anger": anger, "pleas": pleas}}
 
 
 func from_save(sv: Dictionary) -> void:
 	var d: Dictionary = sv.get("plea", {})
-	clock = float(d.get("clock", 0.0)); last_at = float(d.get("last_at", -1.0e9)); anger = int(d.get("anger", 0)); pleas = d.get("pleas", [])
+	last_at = float(d.get("last_at", -1.0e9)); anger = int(d.get("anger", 0)); pleas = d.get("pleas", [])

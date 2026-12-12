@@ -24,6 +24,9 @@ const Letters = preload("res://missions/fortress/letters.gd")
 const LetterView = preload("res://missions/fortress/letter_view.gd")
 const Plea = preload("res://missions/fortress/plea.gd")
 const KingsOrders = preload("res://missions/fortress/kings_orders.gd")
+const Calendar = preload("res://missions/fortress/calendar.gd")
+var calendar: Calendar                     # the date, and the site's clock (calendar.gd)
+var date_l: Label
 var kings_orders: KingsOrders              # the King's orders and how far they're met (kings_orders.gd)
 var orders_b: Button
 var C: Dictionary = Lines.data("court")         # the council: the King's budget
@@ -73,6 +76,7 @@ var F_GOWUN: Font = load("res://fonts/GowunBatang-Regular.ttf")
 
 func _ready() -> void:
 	treasury = Treasury.new(); treasury.name = "Treasury"; add_child(treasury)
+	calendar = Calendar.new(); calendar.name = "Calendar"; add_child(calendar)
 	test = "--hwaseongtest" in OS.get_cmdline_user_args() and not reloaded
 	if test or reloaded: save_path = "user://hwaseong_test_save.json"
 	if test and FileAccess.file_exists(save_path): DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))   # (each test starts clean)
@@ -104,6 +108,7 @@ func _ready() -> void:
 	_restore(sv)
 	view.place_camera()
 	treasury.changed.connect(_money_line); stores.changed.connect(_money_line); _money_line()
+	calendar.day_passed.connect(func(): date_l.text = calendar.text()); date_l.text = calendar.text()
 	if benching: var bench := Bench.new(); bench.name = "Bench"; bench.site = self; add_child(bench)
 	var ms := func(a: int, b: int) -> float: return (b - a) / 1000.0
 	print("load: save file %.0f ms, land %.0f, plants %.0f, sky/effects %.0f, systems and screen %.0f, restoring the save %.0f; all %.0f ms" % [ms.call(t0, t1), ground.build_ms.land, ground.build_ms.plants, ms.call(t1, t2) - ground.build_ms.land - ground.build_ms.plants, ms.call(t2, t3), ms.call(t3, Time.get_ticks_usec()), ms.call(t0, Time.get_ticks_usec())])   # (on the phone it's in the log: adb logcat)
@@ -179,7 +184,9 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 		else: reset_game())
 	var rt := PanelContainer.new(); rt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); rt.position = Vector2(20, 14); rt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(rt)   # (money, rice, timber, earth: the one tag always up)
 	notes = Notes.new(); notes.name = "Notes"; add_child(notes); notes.setup(cl, _sb)   # the notes, the log, the next-step line, the work list
-	res_l = Label.new(); res_l.add_theme_font_size_override("font_size", 22); res_l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12)); res_l.add_theme_font_override("font", F_SONG); rt.add_child(res_l)
+	var rcol := VBoxContainer.new(); rcol.add_theme_constant_override("separation", 0); rcol.mouse_filter = Control.MOUSE_FILTER_IGNORE; rt.add_child(rcol)
+	date_l = Label.new(); date_l.add_theme_font_size_override("font_size", 18); date_l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); date_l.add_theme_font_override("font", F_SONG); rcol.add_child(date_l)   # (the date: 1794년 2월 28일)
+	res_l = Label.new(); res_l.add_theme_font_size_override("font_size", 22); res_l.add_theme_color_override("font_color", Color(0.56, 0.16, 0.12)); res_l.add_theme_font_override("font", F_SONG); rcol.add_child(res_l)
 	work = WorkBar.new(); work.name = "WorkBar"; cl.add_child(work)   # (set up below, once what it orders is up; on the screen now, under the plan's switch)
 	box = TalkBox.new()
 	order_talk = OrderTalk.new(); order_talk.name = "OrderTalk"; add_child(order_talk); order_talk.setup(box, S, treasury, notes)
@@ -198,7 +205,7 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	groundworks.happened.connect(letters.heard); construction.happened.connect(letters.heard)
 	letters.changed.connect(func(): dirty_save = true; _letter_text())
 	letter_b = _button(cl, "편지\nletter", 16, Vector2(116, 52)); letter_b.pressed.connect(func(): letter_view.open())
-	plea = Plea.new(); plea.name = "Plea"; add_child(plea); plea.setup(treasury, construction.left_to_build, int(C.money))
+	plea = Plea.new(); plea.name = "Plea"; add_child(plea); plea.setup(treasury, construction.left_to_build, int(C.money), func() -> float: return calendar.clock)
 	plea.changed.connect(func(): dirty_save = true)
 	court_b = _button(cl, "입궐\ncourt", 16, Vector2(116, 52)); court_b.pressed.connect(go_to_court)   # (ride to Hanyang to plead for money)
 	rice_b = _button(cl, "쌀 사기\nbuy rice", 16, Vector2(116, 52)); rice_b.pressed.connect(func(): rice_pc.visible = not rice_pc.visible)
@@ -246,7 +253,8 @@ func _unhandled_input(e: InputEvent) -> void:   # a touch: the plan's tools firs
 func _process(dt: float) -> void:
 	view.tick(dt)
 	crew.tick(dt)
-	plea.tick(dt)
+	calendar.tick(dt)
+	plea.tick()
 	treasury.eat(crew.working() * dt / 3600.0 * float(S.rice.eat_per_hour))   # (the crew at work eats)
 	worked_s += crew.working() * dt
 	groundworks.tick(dt)
@@ -337,7 +345,7 @@ func _read_save() -> Dictionary:
 
 
 func _saved() -> Array:   # every system that keeps something between visits, in the order they load (each saves and loads its own part of the one file)
-	return [treasury, stores, ground, view, plan, construction, groundworks, letters, plea]
+	return [calendar, treasury, stores, ground, view, plan, construction, groundworks, letters, plea]
 
 
 func save_game() -> void:
