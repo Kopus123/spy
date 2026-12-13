@@ -373,7 +373,7 @@ func _give(v: Dictionary, lines: Array) -> void:   # the order was understood: w
 		if ok.is_empty(): pass
 		elif timber > stores.timber():
 			lines.append({"who": F, "ko": B().no_timber_gate if gates > 0 else B().no_timber})
-			notes.announce("Not enough timber: %d needed (pavilions, doors, kilns for brick), you have %d. Cut more pines (they go to the yard)." % [timber, stores.timber()], true)
+			notes.announce("목재 · timber: %d needed, you have %d." % [timber, stores.timber()], true)   # (the numbers only: the foreman has said what to do)
 		elif dam_earth > stores.earth():
 			lines.append({"who": F, "ko": B().no_earth_dam}); notes.announce("Not enough earth to dam the stream: the floodgate needs %d 흙 for its cofferdam, you have %d. Dig somewhere dry first." % [dam_earth, stores.earth()], true)
 		elif not order_talk.can_pay(total, lines): pass

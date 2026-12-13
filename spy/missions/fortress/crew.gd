@@ -163,6 +163,10 @@ func logs_carried() -> int:   # logs on someone's back right now
 	return n
 
 
+func hauling() -> int:   # on their way to a pile or carrying logs to the yard
+	return workers.filter(func(w): return w.state in ["fetch", "haul"]).size()
+
+
 func fetch_logs(w: Dictionary) -> bool:   # a pile waiting to go to the yard: load up from it
 	var p := stores.pile_to_fetch((w.node as Node3D).position)
 	if p.is_empty(): return false

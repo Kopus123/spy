@@ -15,6 +15,8 @@ var box: TalkBox
 var S: Dictionary                           # site.json: the prompts, the endings, the foreman's answers, the glosses
 var treasury: Treasury
 var notes: Notes
+var endings_right := 0                      # right endings in a row: once you've got it (LEARNED), the endings' English labels go (a wrong one brings them back)
+const LEARNED := 3
 
 
 func setup(talk_box: TalkBox, lines: Dictionary, money: Treasury, site_notes: Notes) -> void:
@@ -25,20 +27,30 @@ func ask(job: Dictionary, frame: String, heard: Callable) -> void:   # job: {rig
 	var verbs: Array = [job.right.duplicate()]; verbs[0].right = true
 	for w in job.wrong: verbs.append(w)
 	verbs.shuffle()
-	box.choose(YOU, frame, S.ask_verb, verbs.map(func(v): return [v.stem + "\n" + v.en, v]), S.gloss, func(v: Dictionary):
+	box.choose(YOU, frame, String(job.get("ask", S.ask_verb)), verbs.map(func(v): return [v.stem + "\n" + v.en, v]), S.gloss, func(v: Dictionary):
 		var forms := [0, 1, 2]; forms.shuffle()
-		box.choose(YOU, frame.replace("___", "___  (" + v.en + ")"), S.ask_ending, forms.map(func(f): return [v.forms[f] + "\n" + S.endings_en[f], f]), S.gloss, func(f: int): _give(frame, v, f, heard)))
+		var labels := endings_right < LEARNED   # (the user: the labels give the answer away once it's learned)
+		box.choose(YOU, frame.replace("___", "___  (" + v.en + ")"), S.ask_ending if labels else S.ask_ending_learned, forms.map(func(f): return [v.forms[f] + ("\n" + S.endings_en[f] if labels else ""), f]), S.gloss, func(f: int): _give(frame, v, f, heard)))
 
 
 func _give(frame: String, v: Dictionary, f: int, heard: Callable) -> void:   # you call it out; how it lands
 	given.emit()
 	var lines: Array = [{"who": YOU, "ko": frame.replace("___", v.forms[f]) + "!"}]
+	endings_right = endings_right + 1 if f == 0 else 0
 	if f != 0:   # -세요 / -십시오 to workers: they don't know what to do with it
 		treasury.pay(int(S.confused_cost), true); lines.append({"who": F, "ko": S.confused})
 		notes.announce("They didn't follow: %s is too polite for workers (use -아라/-어라). −%d냥, nothing done." % [v.forms[f], int(S.confused_cost)], true)
 	else:
 		heard.call(v, lines)
 	box.say(lines, "", S.gloss, Callable())
+
+
+func to_save() -> Dictionary:
+	return {"order_talk": {"endings_right": endings_right}}
+
+
+func from_save(sv: Dictionary) -> void:
+	endings_right = int(sv.get("order_talk", {}).get("endings_right", 0))
 
 
 func can_pay(cost: int, lines: Array) -> bool:   # wages (money, and part in rice): if not, the foreman says so and a note says how short you are

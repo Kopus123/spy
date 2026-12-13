@@ -112,6 +112,18 @@ func _price(kind: String, i: int) -> int:   # one cell's wages
 	return int({"r": c.dig_rock, "m": c.dig_mud}.get(ground.kind_of(i), c.dig))
 
 
+func trench_cost(cells: Array) -> int:   # wages to make these cells a packed trench, from how they are now: cut what grows, drain mud, dig, pack (the plan's estimate)
+	var t := 0
+	for i in cells:
+		var k := ground.kind_of(i)
+		if k == "p": continue
+		if ground.has_plants(i): t += _price("cut", i)
+		if k in ["m", "x"]: t += _price("drain", i)
+		if k != "d": t += _price("dig", i)
+		t += _price("pack", i)
+	return t
+
+
 func paint_at(at: Vector2, tool: String) -> bool:   # a round brush, the same size on the screen at any zoom (cut: only where something grows; dig: only bare ground). true: the foreman spoke, stop painting
 	var g: Variant = view.ground_hit(at)
 	if g == null: return false
@@ -276,6 +288,10 @@ func _pile_spot(cells: Array) -> Vector3:   # where this job's logs get stacked:
 
 func busy() -> bool:   # ordered cells not finished yet
 	return not queued.is_empty()
+
+
+func cutting() -> bool:   # trees or brush ordered cut and not all down yet
+	return queued.values().any(func(q): return q.kind == "cut")
 
 
 func packing() -> bool:   # a packing team at work (or forming)

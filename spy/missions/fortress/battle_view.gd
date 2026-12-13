@@ -22,6 +22,8 @@ var view := Rect2()                         # the part of the land shown (game m
 var speed := 2.0
 var acc := 0.0
 var skipping := false
+var waiting := true                         # (it comes up still: a tap on 시작 starts it, so it never plays out unseen)
+var start_b: Button
 const BUDGET := 12                          # ms a frame for stepping the fight (skipping: as many steps as fit)
 var title_l: Label
 var count_l: Label
@@ -42,6 +44,7 @@ func setup(land_tex: Texture2D, size_m: Vector2, stylebox: Callable, button: Cal
 	var col := VBoxContainer.new(); col.add_theme_constant_override("separation", 0); tag.add_child(col)
 	title_l = Label.new(); title_l.add_theme_font_size_override("font_size", 22); title_l.add_theme_color_override("font_color", ARMY); title_l.add_theme_font_override("font", font); col.add_child(title_l)
 	count_l = Label.new(); count_l.add_theme_font_size_override("font_size", 17); count_l.add_theme_color_override("font_color", INK); col.add_child(count_l)
+	start_b = button.call(top, "시작\nstart", 16, Vector2(116, 52)); start_b.pressed.connect(func(): waiting = false; start_b.visible = false)
 	speed_b = button.call(top, "2×", 22, Vector2(116, 52)); speed_b.pressed.connect(func(): speed = {2.0: 4.0, 4.0: 8.0}.get(speed, 2.0); speed_b.text = "%d×" % int(speed))
 	skip_b = button.call(top, "건너뛰기\nskip", 16, Vector2(116, 52)); skip_b.pressed.connect(func(): skipping = true; skip_b.visible = false)
 	result_pc = PanelContainer.new(); result_pc.add_theme_stylebox_override("panel", stylebox.call("tag.png", 10, Vector4(24, 16, 24, 16))); result_pc.visible = false; add_child(result_pc)
@@ -51,7 +54,7 @@ func setup(land_tex: Texture2D, size_m: Vector2, stylebox: Callable, button: Cal
 
 
 func show_fight(b: RefCounted, title: String) -> void:
-	battle = b; acc = 0.0; skipping = false; title_l.text = title; result_pc.visible = false; skip_b.visible = true; speed_b.visible = true
+	battle = b; acc = 0.0; skipping = false; waiting = true; start_b.visible = true; title_l.text = title; result_pc.visible = false; skip_b.visible = true; speed_b.visible = true
 	view = _frame(); visible = true; queue_redraw()
 
 
@@ -75,7 +78,7 @@ func _frame() -> Rect2:   # the walls and the town, with room round them for the
 
 
 func _process(dt: float) -> void:
-	if not visible or battle == null or battle.over: return
+	if not visible or battle == null or battle.over or (waiting and not skipping): return
 	var t0 := Time.get_ticks_msec()
 	if skipping:
 		while not battle.over and Time.get_ticks_msec() - t0 < BUDGET: battle.step()
@@ -96,11 +99,11 @@ func _counts() -> void:
 func _finish() -> void:   # the fight is over: what happened, until you close it
 	_counts(); queue_redraw()
 	var r: Dictionary = battle.result()
-	skip_b.visible = false; speed_b.visible = false
+	skip_b.visible = false; speed_b.visible = false; start_b.visible = false
 	result_l.text = ("✓ 막아냈습니다 · They were beaten off." if r.held else "⚠ 뚫렸습니다 · They broke into the town.") + \
 		"\nEnemy dead: %d · soldiers lost: %d of %d%s" % [r.enemy_dead, r.soldiers_dead, battle.friends.size(), ("\nTownspeople killed: %d" % r.civilians_dead) if int(r.civilians_dead) > 0 else ""]
 	result_pc.visible = true; result_pc.reset_size()
-	var scr := get_viewport_rect().size; result_pc.position = (scr - result_pc.size) / 2
+	var scr := get_viewport_rect().size; result_pc.position = Vector2(scr.x - result_pc.size.x - 16, scr.y - result_pc.size.y - 16)   # (in a corner: the map shows where they got in)
 
 
 func _p(m: Vector2) -> Vector2:   # a point on the land → the screen
@@ -139,8 +142,23 @@ func _draw() -> void:
 			_:
 				if e.state == battle.CLIMB and e.hp > 0: draw_line(at, _p(e.entry.at), Color(0.55, 0.4, 0.22), 2.0)   # its ladder
 				_person(at, r, ARMY if e.kind == "army" else BANDIT, e.hp <= 0)
+	if battle.over: _ways_in()
 	draw_string_outline(font, _p(battle.town) + Vector2(-34, -battle.TOWN_R * k - 6), "마을 · town", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 4, Color(0.95, 0.9, 0.78))
 	draw_string(font, _p(battle.town) + Vector2(-34, -battle.TOWN_R * k - 6), "마을 · town", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
+
+
+const HOW := {"no_wall": "성벽 없음 · no wall here", "breach": "무너진 성벽 · wall broken by cannon", "ladders": "사다리 · over the wall on ladders",
+	"no_gate": "성문 없음 · gate not built", "rammed": "성문 부서짐 · gate rammed open", "around": "돌아서 · round the end of the walls"}
+
+
+func _ways_in() -> void:   # the fight's over: where they got in, ringed, with how and how many
+	for w in battle.ways_in.values():
+		var at := _p(w.at)
+		draw_arc(at, 22.0, 0, TAU, 32, Color(0.95, 0.15, 0.08), 4.0)
+		var t := "%s (%d)" % [HOW[w.how], w.n]
+		var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x; var lx := 26.0 if at.x + 26.0 + tw < get_viewport_rect().size.x else -26.0 - tw   # (kept on the screen)
+		draw_string_outline(font, at + Vector2(lx, 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 5, Color(0.98, 0.94, 0.84))
+		draw_string(font, at + Vector2(lx, 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.6, 0.08, 0.04))
 
 
 func _person(at: Vector2, r: float, col: Color, dead: bool) -> void:   # from above: shoulders and a hat (no face)

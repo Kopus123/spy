@@ -284,6 +284,7 @@
    ]
   },
   "hire": {
+   "ask": "What do you tell the foreman?",
    "frame": "일꾼을 ___",
    "right": {
     "stem": "구하다",
@@ -322,6 +323,7 @@
  },
  "ask_verb": "What should the workers do?",
  "ask_ending": "How do you say it to workers?",
+ "ask_ending_learned": "How do you say it?",
  "endings_en": [
   "to workers (-아라/-어라)",
   "polite (-세요)",
@@ -332,6 +334,7 @@
  "confused_cost": 30,
  "need_cut": "나리, 거기는 나무부터 베어야 팔 수 있습니다.",
  "broke": "나리, 돈이 모자랍니다.",
+ "done_lines": ["done_cut", "done_dig", "done_pack", "done_drain", "build.done", "build.gate_arch", "build.gate_done", "build.tower_body", "build.tower_done", "build.dam_done", "build.flood_arch", "build.flood_done"],
  "done_cut": "나리, 다 베었습니다.",
  "done_dig": "나리, 다 팠습니다.",
  "gloss": {
@@ -896,11 +899,15 @@
   "loot": 0.05,
   "hire_fee": 400,
   "settlers": {
-   "per_day": 3,
-   "market_per_day": 8,
-   "after_win": 150
+   "per_day": 4,
+   "market_per_day": 6,
+   "room": 2500,
+   "market_room": 6000,
+   "after_win": 50
   },
   "warn_line": "",
+  "held_line": "",
+  "finish_line": "",
   "raid_bad": [
    0.1,
    2.5

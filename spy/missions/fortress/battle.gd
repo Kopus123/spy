@@ -79,6 +79,7 @@ var civilians_dead := 0
 var in_town := 0                            # enemies in the town now
 var broke_in := false
 var got_in := 0                             # enemies that got inside the walls (they're who catch the workers)
+var ways_in := {}                           # where they got in: key → {at, how (no_wall, breach, ladders, no_gate, rammed, around), n}
 var people := 0                             # how many live in the town
 var rng := RandomNumberGenerator.new()
 var _foes: Array = []                       # (this step: the enemies still fighting, the soldiers still standing, the enemies inside, the gates a ram is at)
@@ -273,8 +274,19 @@ func _enemy(e: Unit) -> void:
 				else: e.goal = town + Vector2(rng.randf_range(-6, 6), rng.randf_range(-6, 6))
 		TOWN:
 			e.pos += Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * SPEED * DT
-	if not e.entered and (e.state == INSIDE or e.state == TOWN): e.entered = true; got_in += 1
+	if not e.entered and (e.state == INSIDE or e.state == TOWN): e.entered = true; got_in += 1; _came_in(e.entry)
 	if e.kind == "army" or e.kind == "bandit": _fight(e, _ours, false)
+
+
+func _came_in(en: Dictionary) -> void:   # one more through this way in (for the map after a fight: the user wants to see where they got in)
+	var how := "around"
+	match String(en.kind):
+		"gap": how = "breach" if float(en.seg.harm) >= BREACH else "no_wall"
+		"wall": how = "breach" if float(en.seg.harm) >= BREACH else "ladders"
+		"gate": how = "no_gate" if en.gate.get("open", false) else "rammed"
+	var key := "%s %d %d" % [how, roundi(en.at.x), roundi(en.at.y)]
+	if not ways_in.has(key): ways_in[key] = {"at": en.at, "how": how, "n": 0}
+	ways_in[key].n += 1
 
 
 func _climb_near(g: Dictionary) -> Dictionary:   # the stretch beside a gate, to put ladders to
@@ -380,4 +392,4 @@ func result() -> Dictionary:   # what happened: {held, broke_in, civilians_dead,
 	if market.size() > 0 and float(market.harm) > 0.0: harm[market.id] = float(market.harm)
 	return {"held": not broke_in, "broke_in": broke_in, "civilians_dead": civilians_dead,
 		"enemy_dead": enemies.filter(func(e): return e.hp <= 0).size(), "soldiers_dead": friends.filter(func(f): return f.hp <= 0).size(),
-		"harm": harm, "reached_town": in_town, "got_in": got_in}
+		"harm": harm, "reached_town": in_town, "got_in": got_in, "ways_in": ways_in.values()}

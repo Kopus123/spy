@@ -91,7 +91,7 @@ func layout(r: Vector2) -> void:
 	var x := 128.0
 	for k in ["wall", "gate", "tower", "floodgate", "market", "delete", "_undo"]: tool_bs[k].position = Vector2(x, 12); x += 126
 	tool_bs["_review"].position = Vector2(x, 12); x += 140
-	info_l.position = Vector2(x, 12)
+	_place_info()
 	panel.position = Vector2(16, 14)   # (at the top: tall settings stay clear of the tool bar)
 
 
@@ -248,6 +248,7 @@ func _release(at: Vector2) -> void:
 	sketch.clear(); look.draw_sketch()
 	if not tap: return
 	# a tap
+	if tool in ["gate", "tower", "floodgate", "market"] and hit_part(at) >= 0: _select(at); return   # (tapped on one that's there: it opens; never a second on top of it)
 	match tool:
 		"gate":
 			if not _gate_end(at): _place(tool, at)
@@ -350,6 +351,8 @@ func _delete_at(at: Vector2) -> void:   # a part (not the King's gates), a point
 	var pk := hit_part(at)
 	if pk >= 0 and parts[pk].king: return   # (tapping the King's gate does nothing: not the gate, not the wall corner on it)
 	if pk >= 0 and locked(parts[pk]): notes.announce("That's being built (or built): it stays."); return
+	if pk >= 0:   # (a part under the finger goes first: not the wall point beside it)
+		_save_undo(); parts.remove_at(pk); sel = {}; redraw(); _changed(); panel.refresh(); return
 	var h := _hit_handle(at)
 	if not h.is_empty():
 		if _refuse_wall(walls[h.wall]): return
@@ -359,10 +362,6 @@ func _delete_at(at: Vector2) -> void:   # a part (not the King's gates), a point
 		if w.pts.size() < 2 or (w.closed and w.pts.size() < 3): walls.erase(w)
 		elif w.closed and w.segs.size() != w.pts.size(): w.segs.resize(w.pts.size())
 		sel = {}; redraw(); _changed(); panel.refresh(); return
-	var pi := hit_part(at)
-	if pi >= 0:
-		if parts[pi].king: return   # (the King's gates stay)
-		_save_undo(); parts.remove_at(pi); sel = {}; redraw(); _changed(); panel.refresh(); return
 	var s := hit_seg(at)
 	if not s.is_empty():
 		if _refuse_wall(walls[s.wall]): return
@@ -455,8 +454,21 @@ func deselect() -> void:   # nothing picked: the panel closes
 	sel = {}; redraw(); panel.refresh()
 
 
-func toggle_scope() -> void:   # settings change the whole wall, or just the stretch
-	scope_all = not scope_all; panel.refresh()
+func toggle_scope() -> void:   # settings change the whole wall, or just the stretch; to the whole wall: the rest of it takes this stretch's settings now (undo goes back)
+	scope_all = not scope_all
+	if scope_all and sel.has("wall") and sel.has("seg"):
+		var from: Dictionary = walls[sel.wall].segs[sel.seg]
+		if walls[sel.wall].segs.any(func(x): return not locked(x) and not is_same(x, from) and _settings(x) != _settings(from)):
+			_save_undo()
+			for x in walls[sel.wall].segs:
+				if not locked(x):
+					for key in _settings(from): x[key] = from[key]
+			redraw(); _changed()
+	panel.refresh()
+
+
+func _settings(s: Dictionary) -> Dictionary:   # a stretch's settings (not which building record it is)
+	var d := s.duplicate(); d.erase("id"); d.erase("b"); return d
 
 
 func apply_set(d: Dictionary, key: String, v: Variant) -> void:   # one stretch, or the whole wall (the stretches not built yet)
@@ -503,11 +515,26 @@ func total_cost() -> int:
 	return roundi(t)
 
 
+func earth_cost() -> int:   # the trench under it all, from the ground as it is now (worked out again only when the plan changed)
+	footprint()
+	if _ec_key != _fp_key: _ec = groundworks.trench_cost(_fp.keys()) if groundworks != null else 0; _ec_key = _fp_key
+	return _ec
+
+
+var _ec := 0
+var _ec_key := -1
+
+
 func _info() -> void:
 	if info_l == null: return
 	var n := 0.0
 	for w in walls: n += wall_len(w)
-	info_l.text = "성벽 %d m (실제) · 문 %d\n예상 %s냥\nwall %d m, %d gates · estimate" % [roundi(n / Q), parts.filter(func(p): return p.kind == "gate").size(), Treasury.fmt(total_cost()), roundi(n / Q), parts.filter(func(p): return p.kind == "gate").size()]   # (the King's gates count from the start)
+	info_l.text = "성벽 %d m · 문 %d\n예상 %s냥 + 땅 %s냥\nestimate: building + earthworks" % [roundi(n / Q), parts.filter(func(p): return p.kind == "gate").size(), Treasury.fmt(total_cost()), Treasury.fmt(earth_cost())]   # (the King's gates count from the start; real metres)
+	_place_info()
+
+
+func _place_info() -> void:   # just above the bar, left of both columns of buttons (right of 검토 it ran off the screen)
+	info_l.reset_size(); info_l.position = Vector2(get_viewport().get_visible_rect().size.x - info_l.size.x - 270, -info_l.size.y - 8)
 
 
 func wall_h_near(q: Vector2) -> float:   # the planned height of the wall where a part sits (real metres)
@@ -648,10 +675,7 @@ func problem_list() -> Array:   # [english, korean]
 func review() -> void:   # the stonemason looks it over; then you can mark the trench along it
 	var who: String = S.plan.who; var R: Dictionary = S.plan.review
 	var found := problems()
-	var pl := problem_list()
-	if walls.is_empty(): notes.announce("Stonemason: draw the walls first (성벽).", true)
-	elif pl.is_empty(): notes.announce("Stonemason: no problems. You can mark the trench along it.")
-	else: notes.announce("Stonemason: %d problem%s — %s." % [pl.size(), "" if pl.size() == 1 else "s", "; ".join(pl.map(func(p): return p[0]))], true)
+	# (no English note repeating him: what people tell you stays in Korean, every word tappable)
 	var lines: Array = []
 	for t in found: lines.append({"who": who, "ko": t})
 	if found.is_empty(): lines.append({"who": who, "ko": R.good})

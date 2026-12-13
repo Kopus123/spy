@@ -43,12 +43,16 @@ func _box(st: SurfaceTool, c: Vector3, along: Vector3, w: float, h: float, col: 
 
 
 const HURT := Color(0.85, 0.08, 0.05, 0.6)   # damaged by an attack: to mend
+const BUILT := Color(0.5, 0.48, 0.45, 0.9)   # (on the map) built and standing: stone grey
+const GOING_UP := Color(0.62, 0.55, 0.42, 0.75)   # (on the map) a gate, tower or floodgate being built
 
 func draw() -> void:   # the walls as a see-through model in place, the surveyors' stakes and string, the parts; the points and the names
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var cols := {"stone": Color(0.5, 0.72, 1.0, 0.2), "brick": Color(1.0, 0.6, 0.5, 0.22), "both": Color(0.5, 0.72, 1.0, 0.2)}   # (blueprint blue, faint: a plan, not a wall)
 	var sv := SurfaceTool.new(); sv.begin(Mesh.PRIMITIVE_TRIANGLES)   # the surveyors' stakes and string along each wall's line
 	var hcount := 0
+	var on_map: bool = plan.view != null and plan.view.map_view   # (the user: on the map, what's built shows solid grey; on the site the real walls stand there instead)
+	var wmin: float = 5.0 * plan.view.m_per_px_out() if on_map else 0.0   # (and nothing thinner than a few pixels, or it can't be seen)
 	for wi in plan.walls.size():
 		var w: Dictionary = plan.walls[wi]
 		for k in plan.seg_count(w):
@@ -71,16 +75,17 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 					_box(sv, mid3, Vector3(q2.x - q.x, 0, q2.y - q.y), 0.02, 0.02, Color(0.93, 0.9, 0.8))
 			var n := maxi(1, ceili(a.distance_to(b) / 3.0))
 			for j in n:   # in short pieces that follow the ground
-				if (j + 0.5) / n < f0: continue
+				var built_here := (j + 0.5) / n < f0
+				if built_here and not on_map: continue
 				var p0 := a.lerp(b, float(j) / n); var p1 := a.lerp(b, float(j + 1) / n); var m := (p0 + p1) / 2
 				var y := minf(plan.ground.height_at(p0.x, p0.y), plan.ground.height_at(p1.x, p1.y)) - 0.2
-				var h := float(s.h) * plan.Q; var t := float(s.t) * plan.Q   # (true to scale, like the people)
-				var col: Color = Color(1, 0.85, 0.3, 0.45) if picked else (Color(1, 0.55, 0.1, 0.5) if to_build else (HURT if hurt else cols[s.mat]))
+				var h := float(s.h) * plan.Q; var t := maxf(float(s.t) * plan.Q, wmin)   # (true to scale, like the people)
+				var col: Color = Color(1, 0.85, 0.3, 0.45) if picked else (Color(1, 0.55, 0.1, 0.5) if to_build else (HURT if hurt else (BUILT if built_here else cols[s.mat])))
 				var along := Vector3(p1.x - p0.x, 0, p1.y - p0.y)
-				if s.mat == "both" and not (picked or to_build or hurt):
+				if s.mat == "both" and not (picked or to_build or hurt or built_here):
 					_box(st, Vector3(m.x, y, m.y), along, t, h * 0.55, cols.stone); _box(st, Vector3(m.x, y + h * 0.55, m.y), along, t, h * 0.45, cols.brick)
 				else: _box(st, Vector3(m.x, y, m.y), along, t, h, col)
-				if s.parapet != "none":   # merlons along the top, a gap (gun hole) every few metres
+				if s.parapet != "none" and not built_here:   # merlons along the top, a gap (gun hole) every few metres
 					var gap := float(s.gap) * plan.Q; var L := p0.distance_to(p1); var cnt := maxi(1, floori(L / gap))
 					for q in cnt:
 						var mid := p0.lerp(p1, (q + 0.5) / cnt); var dd := (p1 - p0).normalized()
@@ -90,9 +95,10 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 							_box(st, Vector3(mid.x + off.x, y + h, mid.y + off.y), Vector3(dd.x, 0, dd.y) * gap * 0.6, 0.18, 0.35 * V, col.darkened(0.1))
 	for i in plan.parts.size():   # parts: a gate is a block with a passage, a tower a taller block, a floodgate a low block of arches
 		var p: Dictionary = plan.parts[i]; var c := Vector3(p.x, plan.ground.height_at(p.x, p.z) - 0.2, p.z)
-		var hurt_p: bool = plan.record_of(p).get("state", "") == "damaged"
-		if plan.locked(p) and not hurt_p: continue   # (being built, or built: the real thing stands there; damaged: shown red over it)
+		var rec: Dictionary = plan.record_of(p); var hurt_p: bool = rec.get("state", "") == "damaged"
+		if plan.locked(p) and not hurt_p and not on_map: continue   # (being built, or built: the real thing stands there; damaged: shown red over it)
 		var col := Color(1, 0.85, 0.3, 0.5) if plan.sel.get("part", -1) == i else (Color(1, 0.55, 0.1, 0.5) if plan.construction != null and plan.construction.is_picked_part(p) else (HURT if hurt_p else (Color(0.5, 0.72, 1.0, 0.3) if not plan.loose(p) else (Color(0.9, 0.88, 0.8, 0.22) if plan.only_a_spot(p) else Color(0.95, 0.2, 0.15, 0.5)))))
+		if plan.locked(p) and not hurt_p and plan.sel.get("part", -1) != i and not plan.construction.is_picked_part(p): col = GOING_UP if rec.get("state", "") in ["building", "stopped"] else BUILT   # (not picked: built grey, going up tan)
 		var sz := float(p.size)
 		var dir := plan.wall_dir_near(Vector2(p.x, p.z))
 		match p.kind:

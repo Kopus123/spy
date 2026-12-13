@@ -53,6 +53,7 @@ var construction: Construction              # building: picking, ordering, the w
 var plan: Planning                          # planning the fortress: walls, gates, towers, floodgates (planning.gd)
 var log_b: Button
 var res_l: Label
+var res_tag: PanelContainer                 # the tag at the top left: the date, money, rice, timber, earth
 var treasury: Treasury                     # money and rice (treasury.gd)
 var view: MapPlayer                        # the camera, the map, gestures, you and the horse (map_player.gd)
 var ground: Ground                         # the land: heights, cells, plants, the stream (ground.gd)
@@ -73,6 +74,8 @@ var order_talk: OrderTalk                     # calling orders out to the forema
 var notes: Notes                           # the notes at the top, the log, the next-step line, the work list (notes.gd)
 var jobs_t := 0.0
 var next_t := 0.0
+var done_lines := {}                        # the foreman's 'it's done' lines (site.json done_lines): while one's up the site runs tenfold slower
+var general_up := false                     # the general's warning is being said: the site waits for it
 var idle_t := 0.0                          # (real seconds nobody's been working: the next-step line comes up after a few)
 var test := false
 var map_b: Button
@@ -186,13 +189,12 @@ func _hud() -> void:
 	log_b = _button(cl, "기록
 log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())   # the notes so far (at 20× they go by fast)
 	speed_b = _button(cl, "1×", 22, Vector2(116, 52))   # (while developing: run the site 1×, 10× or 20× as fast)
-	speed_b.pressed.connect(func():
-		Engine.time_scale = {1.0: 10.0, 10.0: 20.0}.get(Engine.time_scale, 1.0); speed_b.text = "%d×" % int(Engine.time_scale))
+	speed_b.pressed.connect(func(): _speed({1.0: 10.0, 10.0: 20.0}.get(Engine.time_scale, 1.0)))
 	reset_b = _button(cl, "RESET", 20, Vector2(116, 52))   # (while developing: start the site over; tap twice)
 	reset_b.pressed.connect(func():
 		if reset_b.text == "RESET": reset_b.text = "SURE?\ntap again"; reset_b.add_theme_font_size_override("font_size", 16); get_tree().create_timer(6.0, true, false, true).timeout.connect(func(): if is_instance_valid(reset_b): reset_b.text = "RESET"; reset_b.add_theme_font_size_override("font_size", 20))
 		else: reset_game())
-	var rt := PanelContainer.new(); rt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); rt.position = Vector2(20, 14); rt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(rt)   # (money, rice, timber, earth: the one tag always up)
+	var rt := PanelContainer.new(); res_tag = rt; rt.add_theme_stylebox_override("panel", _sb("tag.png", 10, Vector4(16, 4, 16, 4))); rt.position = Vector2(20, 14); rt.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(rt)   # (money, rice, timber, earth: the one tag always up)
 	notes = Notes.new(); notes.name = "Notes"; add_child(notes); notes.setup(cl, _sb)   # the notes, the log, the next-step line, the work list
 	var rcol := VBoxContainer.new(); rcol.add_theme_constant_override("separation", 0); rcol.mouse_filter = Control.MOUSE_FILTER_IGNORE; rt.add_child(rcol)
 	date_l = Label.new(); date_l.add_theme_font_size_override("font_size", 18); date_l.add_theme_color_override("font_color", Color(0.137, 0.09, 0.063)); date_l.add_theme_font_override("font", F_SONG); rcol.add_child(date_l)   # (the date: 1794년 2월 28일)
@@ -233,6 +235,11 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	war.held_off = test   # (the tests start each fight themselves)
 	war.changed.connect(func(): dirty_save = true; _war_buttons())
 	war.happened.connect(letters.heard)
+	for path in S.done_lines:
+		var v: Variant = S
+		for k in String(path).split("."): v = v[k]
+		done_lines[v] = true
+	war.happened.connect(func(ev: String): if ev == "warned": general_up = true; _speed(1.0))   # (the general rides in: back to 1×, and the site waits on his word)
 	war.fight.connect(_on_fight); war.ended.connect(_on_end)
 	calendar.day_passed.connect(func(): town.new_day(); war.new_day(); _war_buttons())
 	crew.changed.connect(_war_buttons)
@@ -249,7 +256,7 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
 	fps_l.position = Vector2(r.x - 250, 22)
-	notes.layout(r)
+	notes.layout(r, res_tag.position.y + res_tag.get_combined_minimum_size().y + 4)   # (the jobs tab and the next-step line under the tag, not over its money line)
 	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320); letter_b.position = Vector2(r.x - 130, 382); court_b.position = Vector2(r.x - 130, 444); rice_b.position = Vector2(r.x - 130, 506); orders_b.position = Vector2(r.x - 256, 506); hire_b.position = Vector2(r.x - 256, 444); skip_b.position = Vector2(r.x - 256, 382)
 	kings_orders.layout(r)
 	_place_rice()
@@ -274,23 +281,26 @@ func _unhandled_input(e: InputEvent) -> void:   # a touch: the plan's tools firs
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and box.visible: return   # (the talk box is up: taps are for it)
 	if work.input(e): return   # (a tool in hand: painting, or picking what to build)
 	view.pointer(e)
-func _process(dt: float) -> void:
-	view.tick(dt)
+func _process(real_dt: float) -> void:
+	view.tick(real_dt)
+	if general_up and not box.visible: general_up = false
+	var dt := real_dt * (0.0 if general_up else 0.1 if box.visible and done_lines.has(box.ko_text) else 1.0)   # (the user: a 'done' line slows the site tenfold until you tap it away; the general's warning stops it)
 	crew.tick(dt)
-	calendar.tick(dt)
+	var at_work := crew.working()
+	if at_work > 0: calendar.tick(dt)   # (the user: time moves while the workers work; planning, reading and choosing take none)
 	plea.tick()
-	treasury.eat(crew.working() * dt / 3600.0 * float(S.rice.eat_per_hour))   # (the crew at work eats)
-	worked_s += crew.working() * dt
+	treasury.eat(at_work * dt / 3600.0 * float(S.rice.eat_per_hour))   # (the crew at work eats)
+	worked_s += at_work * dt
 	groundworks.tick(dt)
 	construction.tick(dt)
-	notes.tick(dt)
-	jobs_t -= dt
+	notes.tick(real_dt)
+	jobs_t -= real_dt
 	if jobs_t <= 0.0: jobs_t = 0.25; _jobs(); _money_line(); fps_l.text = "FPS %d" % Engine.get_frames_per_second()   # (four times a second is plenty: not every frame)
-	next_t -= dt
+	next_t -= real_dt
 	if next_t <= 0.0: next_t = 0.5; notes.set_next("다음 · next:  " + _next_step())
-	idle_t = idle_t + dt / maxf(Engine.time_scale, 1.0) if _waiting_on_you() else 0.0
+	idle_t = idle_t + real_dt / maxf(Engine.time_scale, 1.0) if _waiting_on_you() else 0.0
 	notes.show_next(idle_t > 6.0 and not box.visible)   # (the next-step line only when nothing's being done: then it's up to you)
-	save_t += dt
+	save_t += real_dt
 	if save_t > 5.0:   # every few seconds, if anything changed
 		save_t = 0.0
 		if dirty_save: save_game()
@@ -302,7 +312,8 @@ func _find_work(w: Dictionary) -> void:   # a worker is free: ground jobs first,
 	if treasury.rice() <= 0:   # no rice: they won't work hungry
 		if not notes.is_showing("no_rice"): notes.announce("Out of rice: the workers have stopped and gone back to the camp. Buy rice (쌀 사기) and they'll come back.", true, "no_rice")
 		crew.go_home(w); return
-	if groundworks.busy():
+	if groundworks.busy():   # (once the cutting's done, a quarter of the crew at most hauls the logs to the yard: the timber comes in while the digging goes on)
+		if not groundworks.cutting() and crew.hauling() < maxf(1.0, crew.size() / 4.0) and crew.fetch_logs(w): return
 		if not groundworks.take_task(w, (w.node as Node3D).position): crew.go_home(w)
 		return
 	if crew.fetch_logs(w) or construction.assign(w): return
@@ -338,9 +349,9 @@ func _next_step() -> String:   # what to do now, so there's never a dead end
 		for k in plan.seg_count(w):
 			all += 1
 			if not (construction.standing(w.segs[k]) or construction.state_of(w.segs[k]).get("state", "") == "building"): left += 1
-	var gates: Array = plan.parts.filter(func(p): return p.kind in ["gate", "tower", "floodgate"]); var g_left: int = gates.filter(func(p): return not (construction.standing(p) or construction.state_of(p).get("state", "") == "building")).size()
-	if left > 0 or g_left > 0: return "쌓기 → 고르고 명령하기 · Build: pick stretches, gates, towers or floodgates on the map, then Order (%d of %d stretches, %d of %d gates, towers and floodgates left)" % [left, all, g_left, gates.size()]
-	return "성이 다 섰습니다 · the walls, gates, towers and floodgates are all up"
+	var gates: Array = plan.parts.filter(func(p): return p.kind in ["gate", "tower", "floodgate", "market"]); var g_left: int = gates.filter(func(p): return not (construction.standing(p) or construction.state_of(p).get("state", "") == "building")).size()
+	if left > 0 or g_left > 0: return "쌓기 → 고르고 명령하기 · Build: pick stretches, gates, towers, floodgates or the market on the map, then Order (%d of %d stretches, %d of %d gates, towers, floodgates and markets left)" % [left, all, g_left, gates.size()]
+	return "성이 다 섰습니다 · the walls, gates, towers, floodgates and market are all up"
 
 
 # ---------------------------------------------------------------- saving: the site as you left it (the user: "every time I leave, my progress resets")
@@ -386,7 +397,12 @@ func _hire() -> void:   # workers to replace the dead: you tell the foreman, in 
 		notes.announce("Hired %d workers to replace the dead, %s냥 to take them on." % [n, Treasury.fmt(cost)]); dirty_save = true; _war_buttons())
 
 
+func _speed(s: float) -> void:   # the site's speed (1×, 10×, 20×)
+	Engine.time_scale = s; speed_b.text = "%d×" % int(s)
+
+
 func _on_fight(b: RefCounted, title: String) -> void:   # an attack: the site stops while you watch
+	_speed(1.0)
 	if box.visible: box.hide()
 	kings_orders.visible = false; rice_pc.visible = false
 	get_tree().paused = true
@@ -416,7 +432,7 @@ func _read_save() -> Dictionary:
 
 
 func _saved() -> Array:   # every system that keeps something between visits, in the order they load (each saves and loads its own part of the one file)
-	return [calendar, treasury, stores, ground, view, plan, construction, groundworks, letters, plea, town, crew, war]
+	return [calendar, treasury, stores, ground, view, plan, construction, groundworks, letters, plea, town, crew, war, order_talk]
 
 
 func save_game() -> void:

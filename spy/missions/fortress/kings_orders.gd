@@ -55,7 +55,7 @@ func show_list() -> void:
 		l.add_theme_font_size_override("font_size", 18); l.add_theme_color_override("font_color", GOOD if o[1] else INK); rows.add_child(l)
 
 
-func orders() -> Array:   # [the order (Korean · English), met?, what's still missing]
+func orders() -> Array:   # [the order (Korean only: the King said it; the user: no English giving it away), met?, what's still missing]
 	var out: Array = []
 	# 성벽은 성을 빙 둘러야 한다: a ring of wall, every stretch of it standing
 	var ring := not plan.walls.is_empty() and plan.problem_list().all(func(p): return not String(p[0]).begins_with("the walls don't go all the way round"))
@@ -64,30 +64,30 @@ func orders() -> Array:   # [the order (Korean · English), met?, what's still m
 		for k in w.segs.size():
 			all_segs += 1
 			if _standing(w.segs[k]): standing += 1
-	out.append(["성벽이 성을 빙 두름 · a ring of wall all the way round", ring and all_segs > 0 and standing == all_segs,
+	out.append(["성벽이 성을 빙 두름", ring and all_segs > 0 and standing == all_segs,
 		"the plan isn't a closed ring yet" if not ring else "%d of %d stretches built and standing" % [standing, all_segs]])
 	# 문은 동서남북에 하나씩: the King's four gates
 	var kings: Array = plan.parts.filter(func(p): return p.get("king", false) and p.kind == "gate")
 	var up: Array = kings.filter(func(p): return _standing(p))
-	out.append(["동서남북에 문 · a gate east, west, south and north", kings.size() >= 4 and up.size() == kings.size(),
+	out.append(["동서남북에 문", kings.size() >= 4 and up.size() == kings.size(),
 		"built: %s" % (", ".join(up.map(func(p): return String(p.get("key", "")))) if not up.is_empty() else "none yet")])
 	# 북문이 가장 커야 한다: the north gate the biggest
 	var north: Array = kings.filter(func(p): return p.get("key", "") == "north")
 	var biggest: bool = not north.is_empty() and plan.parts.filter(func(p): return p.kind == "gate").all(func(p): return float(p.size) <= float(north[0].size) + 0.001)
-	out.append(["북문이 가장 큼 · the north gate the biggest", biggest and not north.is_empty() and _standing(north[0]),
+	out.append(["북문이 가장 큼", biggest and not north.is_empty() and _standing(north[0]),
 		"another gate is wider than the north gate" if not biggest else "the north gate isn't built yet"])
 	# 성 안에 장터: a market inside the walls
 	var markets: Array = plan.parts.filter(func(p): return p.kind == "market")
 	var inside: Array = markets.filter(func(p): return plan.inside_walls(Vector2(p.x, p.z)))
-	out.append(["성 안에 장터 · a market inside the walls", inside.any(func(p): return _standing(p)),
+	out.append(["성 안에 장터", inside.any(func(p): return _standing(p)),
 		"none planned (설계 → 장터)" if markets.is_empty() else ("it's outside the walls" if inside.is_empty() else "not built yet")])
 	# 물길에는 수문: a floodgate wherever the wall crosses the stream
 	var crossing := plan.problem_list().any(func(p): return String(p[0]).begins_with("no floodgate where the wall crosses"))
 	var gates: Array = plan.parts.filter(func(p): return p.kind == "floodgate")
-	out.append(["물길에 수문 · floodgates where the stream crosses", not crossing and not gates.is_empty() and gates.all(func(p): return _standing(p)),
+	out.append(["물길에 수문", not crossing and not gates.is_empty() and gates.all(func(p): return _standing(p)),
 		"a crossing has no floodgate planned" if crossing else ("none planned" if gates.is_empty() else "not all built yet")])
 	# 품삯을 제대로 주어라: wages paid properly (every job pays the proper wage, in money and rice)
-	out.append(["품삯을 제대로 줌 · the workers paid properly", true, ""])
+	out.append(["품삯을 제대로 줌", true, ""])
 	return out
 
 

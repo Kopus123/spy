@@ -40,7 +40,8 @@ func setup(parent: Control, stylebox: Callable) -> void:
 	log_pc.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: log_pc.visible = false)
 
 
-func layout(r: Vector2) -> void:
+func layout(r: Vector2, top := 62.0) -> void:   # top: just under the tag with the money
+	tab_b.position.y = top; next_tag.position.y = top + 4; list.position.y = top + 56
 	box.position = Vector2(470, 14); box.size.x = r.x - 470 - 290   # (top middle: right of the money, left of the FPS and the buttons)
 	width = box.size.x
 

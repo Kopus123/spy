@@ -23,6 +23,7 @@ const SIDES := {"north": Vector2(0, -1), "east": Vector2(1, 0), "south": Vector2
 const SIDE_EN := {"north": "north", "east": "east", "south": "south", "west": "west"}
 const CONF_EN := {"certain": "certain", "sure": "pretty sure", "unsure": "unsure", "low": "very low chance"}
 const GENERAL := "장군 · the general"
+const MESSENGER := "전령 · the King's messenger"
 
 var W: Dictionary                           # site.json "war": the numbers
 var calendar: Node
@@ -161,7 +162,8 @@ func settle() -> void:   # the fight is over (watched or skipped): what it did
 		return
 	if res.held:
 		treasury.grant(int(W.reward)); plea.please(); town.arrive(int(W.settlers.after_win))
-		notes.announce("The attack was beaten off. The King sends %s냥 and is pleased; more people come to settle. %s" % [Treasury.fmt(int(W.reward)), what])
+		notes.announce("+%s냥. %s" % [Treasury.fmt(int(W.reward)), what])
+		_line(MESSENGER, "held_line", "the King sends %s냥 · he's pleased · people come to settle" % Treasury.fmt(int(W.reward)))
 		happened.emit("attack_held")
 	else:
 		var loot := roundi(treasury.money() * float(W.loot))
@@ -184,7 +186,13 @@ func _damage_text(h: Dictionary) -> String:
 func declare_finished() -> void:   # 완공: from now the big attack is coming, in a year or two
 	if finished: return
 	finished = true; _plan_final()
-	notes.announce("You've told Hanyang the fortress is finished. The enemy will come in its own time: keep building, or skip ahead.")
+	_line(MESSENGER, "finish_line", "word of 완공 reached Hanyang · the enemy will come in its own time")
+	notes.announce("Keep building, or skip ahead (건너뛰기).")
+
+
+func _line(who: String, key: String, facts: String) -> void:   # someone tells you something: the user's Korean line (site.json war), or until it's written the bare facts in brackets
+	var line: String = String(W.get(key, ""))
+	box.say([{"who": who, "ko": line if line != "" else "[ line to come · %s ]" % facts}], "", gloss, Callable())
 
 
 func _plan_final() -> void:

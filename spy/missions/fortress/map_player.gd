@@ -112,7 +112,7 @@ func place_camera() -> void:
 		var half := (top - map_h) / top * Vector2(ground.W, ground.H) * ground.STEP / 2   # (zoomed in, you can slide to the edges, not past them)
 		var mid := Vector2(ground.W, ground.H) * ground.STEP / 2
 		map_at = Vector2(clampf(map_at.x, mid.x - half.x, mid.x + half.x), clampf(map_at.y, mid.y - half.y, mid.y + half.y))
-		var down := 60.0 * m_per_px()   # (half the bar's height: what's at map_at shows in the middle of the open space, not behind the bar)
+		var down := (BAR_PX - TOP_PX) / 2.0 * m_per_px()   # (what's at map_at shows in the middle of the open space, not behind the bar or the tags)
 		cam.position = Vector3(map_at.x, map_h, map_at.y + down + 0.01); cam.look_at(Vector3(map_at.x, 0, map_at.y + down), Vector3(0, 0, -1)); return
 	var focus := player.position + Vector3(0, 0.4, 0)
 	var off := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch)) * dist
@@ -120,10 +120,16 @@ func place_camera() -> void:
 	cam.position.y = maxf(cam.position.y, ground.height_at(cam.position.x, cam.position.z) + 0.3)   # never under the hill
 	cam.look_at(focus, Vector3.UP)
 
-func map_top() -> float:   # zoomed all the way out: the whole site fits between the top of the screen and the bar
+const TOP_PX := 185.0                       # the screen's top: the tags, the notes and the next-step line (nothing of the map hidden under them)
+const BAR_PX := 120.0                       # the tool bar along the bottom
+
+func map_top() -> float:   # zoomed all the way out: the whole site fits between the tags at the top and the bar
 	var vp := get_viewport().get_visible_rect().size
-	var mpp := maxf(ground.H * ground.STEP * 1.04 / (vp.y - 120.0), ground.W * ground.STEP * 1.04 / vp.x)
+	var mpp := maxf(ground.H * ground.STEP * 1.04 / (vp.y - BAR_PX - TOP_PX), ground.W * ground.STEP * 1.04 / vp.x)
 	return mpp * vp.y / (2.0 * tan(deg_to_rad(cam.fov / 2.0)))
+
+func m_per_px_out() -> float:   # the same, zoomed all the way out (things drawn for the map are sized so they show at this)
+	return 2.0 * map_top() * tan(deg_to_rad(cam.fov / 2.0)) / get_viewport().get_visible_rect().size.y
 
 func m_per_px() -> float:   # on the map: how many metres one screen pixel covers
 	return 2.0 * map_h * tan(deg_to_rad(cam.fov / 2.0)) / get_viewport().get_visible_rect().size.y

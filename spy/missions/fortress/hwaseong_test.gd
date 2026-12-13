@@ -137,7 +137,7 @@ func _run_test() -> void:
 	await _shot("hwaseong_map")
 	_check(view.map_view and view.cam.position.y > 400, "지도: the whole site from above")
 	var vp := get_viewport().get_visible_rect().size
-	var g: Variant = view.ground_hit(Vector2(vp.x / 2, (vp.y - 120) / 2))
+	var g: Variant = view.ground_hit(Vector2(vp.x / 2, (view.TOP_PX + vp.y - view.BAR_PX) / 2))   # (the middle of the open space: below the tags, above the bar)
 	_check(g != null and absf(g.x - W * STEP / 2) < 30 and absf(g.z - H * STEP / 2) < 30, "tap the map: it finds the ground under your finger")
 	var lo := view.cam.unproject_position(Vector3(W * STEP / 2, 0, (H - 1) * STEP)); var hi := view.cam.unproject_position(Vector3(W * STEP / 2, 0, 0))
 	_check(lo.y < vp.y - 120 and hi.y > 0, "the whole map shows above the tool bar (bottom edge at %d px, bar at %d)" % [lo.y, vp.y - 120])
@@ -421,6 +421,7 @@ func _run_test() -> void:
 		if t_queued().is_empty() and t_piles().is_empty() and t_workers().all(func(w): return w.get("logs", 0) == 0): break
 		if not t_piles().is_empty(): most = maxi(most, int(t_piles()[0].logs))
 		if not t_queued().is_empty() and t_workers().any(func(w): return w.state == "haul"): hauled_during = true
+		if box.visible and done_lines.has(box.ko_text): box.skip()   # (you tap the foreman's "done" away: it slows the site while it's up)
 		_process(TICK)
 		if t_workers().any(func(w): return w.node.get_node("jige").visible): saw_jige = true
 		if not t_piles().is_empty() and int(t_piles()[0].logs) >= 12 and not t_told().has("_shot"):
@@ -474,7 +475,7 @@ func _run_test() -> void:
 	var r_far := roundi(Groundworks.BRUSH_PX * view.m_per_px() / STEP)
 	view.zoom(0.25); view.map_at = Vector2(hill.x + 30, hill.y); view.place_camera(); await get_tree().process_frame
 	var r_near := roundi(Groundworks.BRUSH_PX * view.m_per_px() / STEP)
-	_check(view.map_h < 200 and r_near < r_far, "pinch in on the map: the brush stays the same size on screen, so it covers less ground (%d → %d cells)" % [r_far, r_near])
+	_check(view.map_h < view.map_top() * 0.3 and r_near < r_far, "pinch in on the map: the brush stays the same size on screen, so it covers less ground (%d → %d cells)" % [r_far, r_near])
 	await _shot("hwaseong_map_zoom")
 	# planning the fortress: the King's gates are marked; draw the walls through them, set them, place parts, the stonemason's review
 	view.toggle_map(); view.toggle_map(); await get_tree().process_frame
@@ -927,7 +928,7 @@ func _market_check() -> void:
 	# the King's orders: each counts once it's built and standing
 	var os: Array = kings_orders.orders()
 	_check(os.size() == 6 and os[3][1] and os[5][1], "어명: six orders; the market inside the walls is met, and the wages")
-	_check(not kings_orders.all_met(), "not all met yet: %s" % ", ".join(os.filter(func(o): return not o[1]).map(func(o): return String(o[0]).split(" · ")[1] + " (" + String(o[2]) + ")")))
+	_check(not kings_orders.all_met(), "not all met yet: %s" % ", ".join(os.filter(func(o): return not o[1]).map(func(o): return String(o[0]) + " (" + String(o[2]) + ")")))
 	await _finger(orders_b)
 	_check(kings_orders.visible and kings_orders.rows.get_child_count() == 6, "the 어명 button opens the list")
 	await get_tree().process_frame; await _shot("hwaseong_orders")
@@ -1037,6 +1038,8 @@ func _war_check() -> void:
 	for c in cols: red = red or (Vector4(c.r, c.g, c.b, c.a) - Vector4(plan.look.HURT.r, plan.look.HURT.g, plan.look.HURT.b, plan.look.HURT.a)).length() < 0.01   # (stored in less precision)
 	_check(red, "on the map it shows red, to find and mend")
 	_check(construction.repair_cost(seg, plan.walls[wi], k) == roundi(construction.seg_cost(plan.walls[wi], k) * 0.4 * construction.REPAIR), "mending it costs by how bad it is: %s냥" % Treasury.fmt(construction.repair_cost(seg, plan.walls[wi], k)))
+	while box.visible and box.next_b.visible: await _finger(box.next_b)   # (the messenger's line after the attack: heard first)
+	await get_tree().create_timer(0.5).timeout   # (not taken for a fast second tap on 다음)
 	t_set_money(300000)
 	construction.selected.clear(); construction.psel.clear(); construction.selected.append([wi, k])
 	await _finger(work.order_b)
@@ -1077,6 +1080,8 @@ func _war_check() -> void:
 	for n in 3000:
 		await get_tree().process_frame
 		if battle_view.result_pc.visible: break
+	_check(battle_view.result_pc.visible and (not war.battle.broke_in or not war.battle.ways_in.is_empty()), "where they got in, kept for the map (%s)" % ", ".join(war.battle.ways_in.values().map(func(w): return "%s %d" % [w.how, w.n])))
+	await get_tree().process_frame; await _shot("hwaseong_battle_end")
 	await _finger(battle_view.close_b)
 	_check(war.outcome in ["won", "lost"] and end_pc != null and end_pc.visible, "the end: the fortress %s" % ("held: mission complete" if war.outcome == "won" else "fell: mission failed"))
 	await get_tree().process_frame; await _shot("hwaseong_end")
@@ -1184,7 +1189,7 @@ func _load_and_save(text: String) -> Dictionary:   # a fresh copy of the site lo
 
 
 func _plain(sv: Dictionary) -> Dictionary:   # a save without the building records, ids and order rows (what's the same before and after 3.21)
-	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("calendar"); d.erase("crew"); d.erase("town"); d.erase("war"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
+	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("calendar"); d.erase("crew"); d.erase("town"); d.erase("war"); d.erase("order_talk"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
 	for i in d.get("queued", {}): d.queued[i].erase("ref"); d.queued[i].erase("pay")
 	for w in d.plan.walls:
 		w.erase("id")
