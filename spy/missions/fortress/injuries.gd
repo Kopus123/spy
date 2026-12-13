@@ -13,7 +13,7 @@ const Treasury = preload("res://missions/fortress/treasury.gd")
 const Calendar = preload("res://missions/fortress/calendar.gd")
 const TalkBox = preload("res://gui/talk_box.gd")
 const F := "십장 · the foreman"
-const WHAT := {"fall": "a worker fell from the wall", "flood": "the trench flooded on a worker", "battle": "a worker wounded in the attack", "sick": "a worker is sick"}
+const WHAT := {"fall": "a worker fell from the wall", "flood": "the trench flooded on a worker", "battle": "a worker wounded in the attack", "sick": "a worker is sick", "cold": "a worker sick from the cold (no bed in a shed)", "wet": "a worker sick from the wet (no bed in a shed)"}
 
 var I: Dictionary                          # site.json's injuries: the odds, the days, the doctor's fees, the lines
 var crew: Crew
@@ -64,6 +64,14 @@ func wounded(got_in: int) -> void:   # the enemy got inside: some of the workers
 		var i := rng.randi() % pool.size(); _hurt(pool[i], "battle"); pool.remove_at(i)
 
 
+func exposed(n: int, p: float, why: String) -> void:   # (the weather) n with no bed in a shed, out in the cold or the wet: each may get sick
+	if held_off or n <= 0: return
+	var pool := crew.workers.filter(func(w): return not w.get("doomed", false) and int(w.get("hurt", 0)) <= 0)
+	for k in mini(n, pool.size()):
+		var i := rng.randi() % pool.size(); var w: Dictionary = pool[i]; pool.remove_at(i)
+		if rng.randf() < p: _hurt(w, why)
+
+
 func rest_day() -> void:   # the foreman gave the crew a day off: the day that passes now isn't a work day
 	resting = true
 
@@ -87,7 +95,7 @@ func new_day() -> void:   # (the calendar's day) the hurt get better; a work day
 
 func _hurt(w: Dictionary, cause: String) -> void:   # how bad, the doctor, and the foreman tells you
 	if w.get("doomed", false) or int(w.get("hurt", 0)) > 0: return
-	var o: Array = I.odds[cause]; var r := rng.randf()
+	var o: Array = I.odds["sick" if cause in ["cold", "wet"] else cause]; var r := rng.randf()
 	var how := "light" if r < float(o[0]) else "bad" if r < float(o[0]) + float(o[1]) else "worst"
 	var fee := mini(int(I.doctor[how]), treasury.money()); treasury.pay(fee)
 	if how == "worst": crew.retire(w)

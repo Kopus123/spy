@@ -30,10 +30,12 @@ var date_l: Label
 const War = preload("res://missions/fortress/war.gd")
 const Injuries = preload("res://missions/fortress/injuries.gd")
 const Roads = preload("res://missions/fortress/roads.gd")
+const Weather = preload("res://missions/fortress/weather.gd")
 const Town = preload("res://missions/fortress/town.gd")
 const BattleView = preload("res://missions/fortress/battle_view.gd")
 var war: War                               # the attacks: the generals' warnings, the fights, the big attack (war.gd)
 var injuries: Injuries                     # workers hurt: falls, floods, wounds, sickness; days off (injuries.gd)
+var weather: Weather                       # each day's weather, the seasons: rain, snow, frozen ground, the monsoon (weather.gd)
 var roads: Roads                           # roads: drawn, built from the mounds' earth, faster going for carts and crew (roads.gd)
 var town: Town                             # the people living inside the walls (town.gd)
 var battle_view: BattleView                # an attack, seen from above (battle_view.gd)
@@ -253,8 +255,11 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	war.fight.connect(_on_fight); war.ended.connect(_on_end)
 	injuries = Injuries.new(); injuries.name = "Injuries"; add_child(injuries); injuries.setup(S.injuries, crew, treasury, calendar, box, S.gloss, float(S.rice.eat_per_hour) * Calendar.DAY / 3600.0)
 	injuries.changed.connect(func(): dirty_save = true); injuries.held_off = test
+	weather = Weather.new(); weather.name = "Weather"; weather.treasury = treasury; weather.stores = stores; weather.crew = crew; weather.groundworks = groundworks; weather.construction = construction; weather.injuries = injuries; weather.ground = ground; add_child(weather)
+	weather.setup(S.weather, calendar, box, S.gloss, sun); weather.held_off = test; groundworks.frozen = weather.frozen
+	weather.changed.connect(func(): dirty_save = true; _date_line())
 	construction.set_load.connect(injuries.fell); groundworks.flooded.connect(injuries.flooded); war.got_inside.connect(injuries.wounded)
-	calendar.day_passed.connect(func(): injuries.new_day(); town.new_day(); war.new_day(); _war_buttons())
+	calendar.day_passed.connect(func(): weather.new_day(); injuries.new_day(); town.new_day(); war.new_day(); _war_buttons())
 	crew.changed.connect(_war_buttons)
 	battle_view = BattleView.new(); battle_view.name = "BattleView"; cl.add_child(battle_view); battle_view.setup(ground.ground_tex, Vector2(ground.W, ground.H) * ground.STEP, _sb, _button, F_SONG)
 	battle_view.closed.connect(func(): get_tree().paused = false; war.settle())
@@ -299,14 +304,16 @@ func _process(real_dt: float) -> void:
 	view.tick(real_dt)
 	if general_up and not box.visible: general_up = false
 	var dt := real_dt * (0.0 if general_up else 0.1 if box.visible and done_lines.has(box.ko_text) else 1.0)   # (the user: a 'done' line slows the site tenfold until you tap it away; the general's warning stops it)
-	crew.tick(dt)
+	var wdt := dt * weather.pace()   # (rain, snow and cold slow the work, not the days)
+	crew.tick(wdt)
 	var at_work := crew.working()
-	if at_work > 0: calendar.tick(dt)   # (the user: time moves while the workers work; planning, reading and choosing take none)
+	if at_work > 0 or weather.waiting_out(): calendar.tick(dt)   # (the user: time moves while the workers work; planning, reading and choosing take none; a frozen winter passes)
+	weather.follow(view.cam, view.map_view)
 	plea.tick()
 	treasury.eat(at_work * dt / 3600.0 * float(S.rice.eat_per_hour))   # (the crew at work eats)
 	worked_s += at_work * dt
-	groundworks.tick(dt)
-	construction.tick(dt)
+	groundworks.tick(wdt)
+	construction.tick(wdt)
 	notes.tick(real_dt)
 	jobs_t -= real_dt
 	if jobs_t <= 0.0: jobs_t = 0.25; _jobs(); _money_line(); fps_l.text = "FPS %d" % Engine.get_frames_per_second()   # (four times a second is plenty: not every frame)
@@ -390,7 +397,9 @@ func _place_rice() -> void:   # left of both button columns, its foot level with
 
 
 func _date_line() -> void:   # the date, and how many live in the town
-	date_l.text = calendar.text() + ("  ·  백성 %s명 · townspeople" % Treasury.fmt(town.people) if town.people > 0 else "")
+	var sky := weather.sky_text() if weather != null else ""
+	date_l.text = calendar.text() + ("  ·  " + sky if sky != "" else "") + ("  ·  백성 %s명 · townspeople" % Treasury.fmt(town.people) if town.people > 0 else "")
+	res_tag.reset_size(); notes.layout(get_viewport().get_visible_rect().size, res_tag.position.y + res_tag.size.y + 4, res_tag.position.x + res_tag.size.x)   # (the notes move right as the tag grows)
 
 
 func _market_inside() -> bool:   # (the town grows faster once the King's market stands inside the walls)
@@ -458,7 +467,7 @@ func _read_save() -> Dictionary:
 
 
 func _saved() -> Array:   # every system that keeps something between visits, in the order they load (each saves and loads its own part of the one file)
-	return [calendar, treasury, stores, ground, view, plan, construction, groundworks, letters, plea, town, crew, war, order_talk, injuries, roads]
+	return [calendar, treasury, stores, ground, view, plan, construction, groundworks, letters, plea, town, crew, war, order_talk, injuries, roads, weather]
 
 
 func save_game() -> void:

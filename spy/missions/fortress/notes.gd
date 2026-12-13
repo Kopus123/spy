@@ -40,9 +40,13 @@ func setup(parent: Control, stylebox: Callable) -> void:
 	log_pc.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: log_pc.visible = false)
 
 
-func layout(r: Vector2, top := 62.0) -> void:   # top: just under the tag with the money
+var left := 470.0                          # where the notes start: right of the money tag (it grows with the date line)
+
+
+func layout(r: Vector2, top := 62.0, from_x := -1.0) -> void:   # top: just under the tag with the money; from_x: its right edge
+	if from_x >= 0.0: left = maxf(470.0, from_x + 12.0)
 	tab_b.position.y = top; next_tag.position.y = top + 4; _place_list()
-	box.position = Vector2(470, 14); box.size.x = r.x - 470 - 290   # (top middle: right of the money, left of the FPS and the buttons)
+	box.position = Vector2(left, 14); box.size.x = r.x - left - 290   # (top middle: right of the money, left of the FPS and the buttons)
 	width = box.size.x
 
 

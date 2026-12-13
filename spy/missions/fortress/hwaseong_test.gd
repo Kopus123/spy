@@ -894,6 +894,7 @@ func _run_test() -> void:
 	await _plea_check()
 	await _roads_check()
 	await _sheds_check()
+	await _weather_check()
 	await _injuries_check()
 	await _war_check()
 	await _old_save_check()
@@ -1232,6 +1233,56 @@ func _sheds_check() -> void:
 	crew.from_save({"crew": n}); _check(crew.size() == n, "a crew past eight is saved and loaded at its size")
 
 
+# ---------------------------------------------------------------- weather and seasons
+## Each day's weather by the month; rain slows the work and spoils timber in the open (a shed by the yard keeps it dry);
+## the monsoon floods dug trench by the stream; the ground freezes in midwinter (no digging till it thaws; the days pass).
+func _days_to(m: int, d: int) -> int:   # (tester) days from today to the next m/d
+	var n := 1
+	while true:
+		var t := calendar.date(calendar.days() + n)
+		if int(t[1]) == m and int(t[2]) == d: return n
+		n += 1
+	return n
+
+
+func _weather_check() -> void:
+	if box.visible: box.skip()
+	var Wd: Dictionary = weather.Wd; var chance0: Array = (Wd.chance as Array).duplicate()
+	weather.held_off = false; weather.rng.seed = 5
+	Wd.chance = chance0.map(func(_c): return 1.0)
+	calendar.skip(_days_to(7, 10))
+	if box.visible: box.skip()
+	_check(weather.today == "rain" and weather.pace() < 1.0 and date_l.text.contains("비 · rain"), "July: rain (the 장마), the work outside slower (×%.1f); the date says so: %s" % [weather.pace(), date_l.text])
+	if view.map_view: view.toggle_map()
+	for k in 30: weather.follow(view.cam, view.map_view); await get_tree().process_frame
+	await _shot("hwaseong_rain")
+	var yard: Vector3 = stores.yard_pos()
+	var covered: bool = construction.sheds_up().any(func(p): return Vector2(p.x, p.z).distance_to(Vector2(yard.x, yard.z)) < float(Wd.shed_by_yard_m) * 0.25)
+	t_set_timber(100); calendar.skip(1)
+	if box.visible: box.skip()
+	_check(t_timber() == (100 if covered else 95), "a wet day: timber in the open spoils (100 → %d), unless a shed stands by the yard (%s)" % [t_timber(), "one does" if covered else "none does"])
+	var stream: Array = ground.D.stream[0]; var sp := Vector2(stream[stream.size() / 2][0], stream[stream.size() / 2][1]) + Vector2(3.0, 0)
+	var cell := int(sp.y / STEP) * W + int(sp.x / STEP)
+	t_set_cell(cell, "d"); Wd.flood_chance = 1.0
+	weather._floods()
+	for k in 3: _process(TICK)
+	_check(ground.kind_of(cell) == "x", "monsoon rain: the stream rises into dug trench beside it")
+	t_set_cell(cell, ""); Wd.flood_chance = 0.35
+	if box.visible: box.skip()
+	calendar.skip(_days_to(1, 10))
+	if box.visible: box.skip()
+	_check(weather.frozen() and weather.today == "snow" and date_l.text.contains("얼었음"), "January: snow, the ground frozen hard: " + date_l.text)
+	var dig := int(sp.y / STEP) * W + int(sp.x / STEP) + 6
+	t_queued()[dig] = {"kind": "dig", "burn": false, "ref": 0, "pay": 0}
+	var w: Dictionary = t_workers()[0]
+	_check(not groundworks.take_task(w, (w.node as Node3D).position) and weather.waiting_out() and not groundworks.wants_hands(), "no digging till it thaws; the days still pass, waiting for spring")
+	t_queued().erase(dig)
+	calendar.skip(_days_to(3, 1))
+	if box.visible: box.skip()
+	_check(not weather.frozen(), "March: the ground's thawed")
+	Wd.chance = chance0; weather.held_off = true; weather.today = "clear"; weather._show(); _date_line()
+
+
 # ---------------------------------------------------------------- workers hurt
 ## Falls when working high, floods, wounds when the enemy gets in, sickness with no day off: light (days), bad (weeks) or
 ## the worst (never works again); a doctor each time; the foreman says it. A day off, ordered in Korean, rests them.
@@ -1370,7 +1421,7 @@ func _load_and_save(text: String) -> Dictionary:   # a fresh copy of the site lo
 
 
 func _plain(sv: Dictionary) -> Dictionary:   # a save without the building records, ids and order rows (what's the same before and after 3.21)
-	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("calendar"); d.erase("crew"); d.erase("town"); d.erase("war"); d.erase("order_talk"); d.erase("hurt"); d.erase("injuries"); d.erase("roads"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
+	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("calendar"); d.erase("crew"); d.erase("town"); d.erase("war"); d.erase("order_talk"); d.erase("hurt"); d.erase("injuries"); d.erase("roads"); d.erase("weather"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
 	for i in d.get("queued", {}): d.queued[i].erase("ref"); d.queued[i].erase("pay")
 	for w in d.plan.walls:
 		w.erase("id")

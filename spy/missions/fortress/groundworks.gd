@@ -13,6 +13,7 @@ signal flooded(cells: Array)               # water came into these dug cells (th
 
 const JOBS := ["cut", "dig", "pack", "drain"]
 const NAMES := {"cut": "베기 · cutting brush & trees", "dig": "파기 · digging the trench", "pack": "다지기 · packing the trench", "drain": "물 빼기 · draining the mud"}
+const FROZEN := ["dig", "pack", "drain"]             # the jobs frozen ground stops (cutting goes on)
 const BRUSH_PX := 34.0                     # the paint brush's radius on the screen: the same size however far you zoom
 const F := "십장 · the foreman"
 const Ground = preload("res://missions/fortress/ground.gd")
@@ -43,6 +44,7 @@ var painted := {}                          # cell → "cut" / "dig" / "pack" / "
 var queued := {}                           # cell → {kind, burn, ref, pay, taken}: ordered (ref: its order in the book; pay: its wages), waiting for (or being worked by) the crew
 var book := OrderBook.new()                # the orders under way, for the work list
 var effects: Node3D                        # the site's effects: fire where the crew burns (set before setup)
+var frozen: Callable                       # () → the ground is frozen (Weather): no digging, packing or draining
 var teams: Array = []                      # packing teams: {cells, members, center, state: forming / ram, t, need, ram}
 var floods := {}                           # dug-in-mud cell → seconds until the water's in
 var mud_warned := false
@@ -295,6 +297,15 @@ func team_short() -> bool:   # a packing team waiting on hands
 	return teams.any(func(t): return t.state == "forming" and t.members.size() < team_size())
 
 
+func frozen_work() -> bool:   # digging, packing or draining ordered, waiting for the ground to thaw
+	return queued.values().any(func(q): return q.kind in FROZEN and not q.get("taken", false))
+
+
+func flood_soon(cells: Array) -> void:   # (the monsoon) water's coming into these dug cells now
+	for i in cells:
+		if ground.kind_of(i) in ["d", "p"]: floods[i] = 0.0
+
+
 func pack_open() -> bool:   # packing nobody's started yet
 	return queued.values().any(func(q): return q.kind == "pack" and not q.get("taken", false))
 
@@ -304,13 +315,15 @@ func packing() -> bool:   # a packing team at work (or forming)
 
 
 func wants_hands() -> bool:   # a patch nobody has taken, or a packing team that's short
-	return queued.keys().any(func(i): return not queued[i].get("taken", false)) or team_short()
+	var cold: bool = frozen.is_valid() and frozen.call()
+	return queued.keys().any(func(i): return not queued[i].get("taken", false) and not (cold and queued[i].kind in FROZEN)) or team_short()
 
 
 func take_task(w: Dictionary, from: Vector3) -> bool:   # sends the worker to a patch nobody has taken (the jobs in the order you gave them, the nearest patch of it), or to a place in a packing team; false: nothing for them
 	var best := -1; var bd := INF; var br := 1 << 62   # (the playtest: nearest-first left a drain at 47/75 for seven months while cutting nearer the camp went on)
+	var cold: bool = frozen.is_valid() and frozen.call()   # (frozen ground: no digging, packing or draining till it thaws)
 	for i in queued:
-		if queued[i].get("taken", false): continue
+		if queued[i].get("taken", false) or (cold and queued[i].kind in FROZEN): continue
 		var r := int(queued[i].get("ref", 0))
 		if r > br: continue
 		var d := Vector2((i % W) * STEP - from.x, (i / W) * STEP - from.z).length_squared()
