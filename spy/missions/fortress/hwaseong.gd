@@ -31,10 +31,12 @@ const War = preload("res://missions/fortress/war.gd")
 const Injuries = preload("res://missions/fortress/injuries.gd")
 const Roads = preload("res://missions/fortress/roads.gd")
 const Weather = preload("res://missions/fortress/weather.gd")
+const RoyalVisit = preload("res://missions/fortress/royal_visit.gd")
 const Town = preload("res://missions/fortress/town.gd")
 const BattleView = preload("res://missions/fortress/battle_view.gd")
 var war: War                               # the attacks: the generals' warnings, the fights, the big attack (war.gd)
 var injuries: Injuries                     # workers hurt: falls, floods, wounds, sickness; days off (injuries.gd)
+var royal: RoyalVisit                      # the King's visits: mid-build and at 완공; the walk with him, his judgement (royal_visit.gd)
 var weather: Weather                       # each day's weather, the seasons: rain, snow, frozen ground, the monsoon (weather.gd)
 var roads: Roads                           # roads: drawn, built from the mounds' earth, faster going for carts and crew (roads.gd)
 var town: Town                             # the people living inside the walls (town.gd)
@@ -259,14 +261,19 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	weather.setup(S.weather, calendar, box, S.gloss, sun); weather.held_off = test; groundworks.frozen = weather.frozen
 	weather.changed.connect(func(): dirty_save = true; _date_line())
 	construction.set_load.connect(injuries.fell); groundworks.flooded.connect(injuries.flooded); war.got_inside.connect(injuries.wounded)
-	calendar.day_passed.connect(func(): weather.new_day(); injuries.new_day(); town.new_day(); war.new_day(); _war_buttons())
+	calendar.day_passed.connect(func(): weather.new_day(); injuries.new_day(); town.new_day(); war.new_day(); royal.new_day(); _war_buttons())
 	crew.changed.connect(_war_buttons)
 	battle_view = BattleView.new(); battle_view.name = "BattleView"; cl.add_child(battle_view); battle_view.setup(ground.ground_tex, Vector2(ground.W, ground.H) * ground.STEP, _sb, _button, F_SONG)
 	battle_view.closed.connect(func(): get_tree().paused = false; war.settle())
 	hire_b = _button(cl, "일꾼 구하기\nhire", 15, Vector2(116, 52)); hire_b.pressed.connect(_hire)
 	rest_b = _button(cl, "쉬는 날\nday off", 15, Vector2(116, 52)); rest_b.pressed.connect(_rest)
 	skip_b = _button(cl, "건너뛰기\nskip ahead", 15, Vector2(116, 52)); skip_b.pressed.connect(func(): war.skip_ahead())
-	kings_orders.finish = war.declare_finished; kings_orders.is_finished = func() -> bool: return war.finished
+	royal = RoyalVisit.new(); royal.name = "RoyalVisit"; royal.calendar = calendar; royal.notes = notes; royal.treasury = treasury; royal.plea = plea; royal.kings_orders = kings_orders; royal.plan = plan; royal.construction = construction; royal.view = view
+	royal.mat = func(k: String, c: Color) -> Material: return _mat(k, c)
+	royal.blk = _blk; royal.ball = _ball; add_child(royal); royal.setup(S.royal, box, S.gloss); royal.held_off = test; kings_orders.extra = royal.orders
+	royal.changed.connect(func(): dirty_save = true); royal.started.connect(func(): if view.map_view: view.toggle_map()); royal.started.connect(_speed.bind(1.0))
+	kings_orders.finish = func(): war.declare_finished(); royal.at_finish()
+	kings_orders.is_finished = func() -> bool: return war.finished
 	var orders_again := func(): if kings_orders.visible: kings_orders.show_list()
 	construction.changed.connect(orders_again); plan.changed.connect(orders_again)
 	get_viewport().size_changed.connect(_layout); _layout()
@@ -303,7 +310,7 @@ func _unhandled_input(e: InputEvent) -> void:   # a touch: the plan's tools firs
 func _process(real_dt: float) -> void:
 	view.tick(real_dt)
 	if general_up and not box.visible: general_up = false
-	var dt := real_dt * (0.0 if general_up else 0.1 if box.visible and done_lines.has(box.ko_text) else 1.0)   # (the user: a 'done' line slows the site tenfold until you tap it away; the general's warning stops it)
+	var dt := real_dt * (0.0 if general_up or royal.walking() else 0.1 if box.visible and done_lines.has(box.ko_text) else 1.0)   # (the user: a 'done' line slows the site tenfold until you tap it away; the general's warning stops it)
 	var wdt := dt * weather.pace()   # (rain, snow and cold slow the work, not the days)
 	crew.tick(wdt)
 	var at_work := crew.working()
@@ -467,7 +474,7 @@ func _read_save() -> Dictionary:
 
 
 func _saved() -> Array:   # every system that keeps something between visits, in the order they load (each saves and loads its own part of the one file)
-	return [calendar, treasury, stores, ground, view, plan, construction, groundworks, letters, plea, town, crew, war, order_talk, injuries, roads, weather]
+	return [calendar, treasury, stores, ground, view, plan, construction, groundworks, letters, plea, town, crew, war, order_talk, injuries, roads, weather, royal]
 
 
 func save_game() -> void:

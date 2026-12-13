@@ -103,6 +103,11 @@ func toggle_map() -> void:   # the whole site from above, and back (the site rea
 	place_camera()
 	map_toggled.emit(map_view)
 
+func walk_beside(k: Vector3) -> void:   # (someone you walk with: the King on his visit) you at their side, the camera on them
+	player.position = k + Vector3(-0.9, 0, -0.4); player.position.y = ground.height_at(player.position.x, player.position.z)
+	target = k; place_camera()
+
+
 func place_camera() -> void:
 	if cam == null or player == null: return
 	env.fog_enabled = not map_view   # (no haze over the map)

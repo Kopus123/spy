@@ -2,7 +2,7 @@ extends Control
 ## The King's orders (what he asked for at the council, court.json "requirements"), and how far the fortress meets
 ## each: a list you open from the site (어명 · King's orders). Each order counts only once it's built and standing, not
 ## just planned. It reads Planning and Construction and changes nothing.
-## Presenting the finished fortress to the King isn't built yet: that waits for the user's design.
+## What he adds when a visit didn't please him comes from the visits (royal_visit.gd).
 ## At the bottom, 완공: you say the fortress is finished (tap twice), and the big attack is coming (war.gd).
 
 const Planning = preload("res://missions/fortress/planning.gd")
@@ -18,6 +18,7 @@ var rows: VBoxContainer
 var finish: Callable                        # (the site) you've said it's finished: War plans the big attack
 var is_finished: Callable                   # → said already
 var finish_b: Button
+var extra: Callable                         # → what the King added at a visit (royal_visit.gd), the same shape as orders()
 
 
 func setup(the_plan: Planning, the_construction: Construction, stylebox: Callable, button: Callable) -> void:
@@ -88,6 +89,7 @@ func orders() -> Array:   # [the order (Korean only: the King said it; the user:
 		"a crossing has no floodgate planned" if crossing else ("none planned" if gates.is_empty() else "not all built yet")])
 	# 품삯을 제대로 주어라: wages paid properly (every job pays the proper wage, in money and rice)
 	out.append(["품삯을 제대로 줌", true, ""])
+	if extra.is_valid(): out.append_array(extra.call())
 	return out
 
 

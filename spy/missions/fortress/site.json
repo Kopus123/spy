@@ -405,6 +405,50 @@
   "walk_mult": 1.5,
   "no_road": ""
  },
+ "royal": {
+  "_about": "The King's visits (the user's design): once while it's going up (a day nobody knows, first: days after the start, warned a month ahead), and finish_after days after 완공. He walks it with you; at each of up to stops things standing he asks what it is and you answer formally. Pleased (score over pleased_mid / pleased_finish): up to reward_mid / reward_finish from the palace. Not: pleas harder, and he adds an order. grand_m: the real Hwaseong's wall (m).",
+  "first": [
+   240,
+   600
+  ],
+  "warn": 30,
+  "finish_after": 15,
+  "walk_speed": 1.4,
+  "stops": 5,
+  "pleased_mid": 0.45,
+  "pleased_finish": 0.6,
+  "reward_mid": 50000,
+  "reward_finish": 150000,
+  "grand_m": 5744,
+  "towers_wanted": 10,
+  "nouns": {
+   "wall": "성벽",
+   "gate": "성문",
+   "tower": "망루",
+   "floodgate": "수문",
+   "market": "장터",
+   "shed": "막사"
+  },
+  "nouns_en": {
+   "wall": "wall",
+   "gate": "gate",
+   "tower": "watchtower",
+   "floodgate": "floodgate",
+   "market": "market",
+   "shed": "shed"
+  },
+  "lines": {
+   "warn": "",
+   "coming": "",
+   "arrive": "",
+   "ask": "",
+   "right": "",
+   "wrong_word": "",
+   "casual": "",
+   "pleased": "",
+   "displeased": ""
+  }
+ },
  "weather": {
   "_about": "Weather and seasons (the user's design), the way Suwon's runs: dry winters, the 장마 monsoon in July. chance: of rain (snow when frozen) a day, January to December. Rain and snow slow outside work (wet_pace); the cold slows it too (cold_pace). Rain spoils timber with no shed within shed_by_yard_m of the yard, and rice with no shed at all. Frozen from freeze to thaw: no digging, packing or draining. Monsoon rain floods dug cells within flood_m of the stream. The ones with no bed in a shed may get sick (cold_sick, wet_sick a day).",
   "chance": [

@@ -30,6 +30,7 @@ static var back := {}                       # coming back: his verdict (set by t
 
 var now: Callable                           # → the site's clock (calendar.gd), in site seconds
 var last_at := -1.0e9                       # when you last pleaded
+var angry_at := -1.0e9                      # when a visit last displeased him (his anger eases from the later of the two)
 var anger := 0                              # 0 calm, 1 displeased, 2 won't hear you
 var favour := 0                             # attacks beaten off: each makes him trust you a little more
 var pleas: Array = []                       # [[clock, asked, granted, verdict]]
@@ -43,7 +44,7 @@ func setup(money: Treasury, left: Callable, council_budget: int, clock: Callable
 
 
 func tick() -> void:
-	if anger > 0 and float(now.call()) - last_at > COOL * anger: anger -= 1; changed.emit()
+	if anger > 0 and float(now.call()) - maxf(last_at, angry_at) > COOL * anger: anger -= 1; changed.emit()
 
 
 func go() -> Dictionary:   # what the King will weigh, for the court
@@ -54,6 +55,10 @@ func go() -> Dictionary:   # what the King will weigh, for the court
 
 func please() -> void:   # an attack was beaten off: he's pleased with you
 	anger = 0; favour += 1; changed.emit()
+
+
+func displease() -> void:   # the King wasn't pleased at a visit: pleas are harder for a while, and he trusts you a little less
+	anger = mini(anger + 1, 2); angry_at = float(now.call()); favour = maxi(0, favour - 1); changed.emit()
 
 
 func collect() -> String:   # back from court: what he granted comes in. Returns the verdict ("" if you weren't at court)
@@ -144,9 +149,9 @@ static func _value(w: String) -> int:   # "십이만오천" → 125000, "12만" 
 
 
 func to_save() -> Dictionary:
-	return {"plea": {"last_at": last_at, "anger": anger, "favour": favour, "pleas": pleas}}
+	return {"plea": {"last_at": last_at, "angry_at": angry_at, "anger": anger, "favour": favour, "pleas": pleas}}
 
 
 func from_save(sv: Dictionary) -> void:
 	var d: Dictionary = sv.get("plea", {})
-	last_at = float(d.get("last_at", -1.0e9)); anger = int(d.get("anger", 0)); favour = int(d.get("favour", 0)); pleas = d.get("pleas", [])
+	last_at = float(d.get("last_at", -1.0e9)); angry_at = float(d.get("angry_at", -1.0e9)); anger = int(d.get("anger", 0)); favour = int(d.get("favour", 0)); pleas = d.get("pleas", [])

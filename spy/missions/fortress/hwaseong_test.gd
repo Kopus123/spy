@@ -895,6 +895,7 @@ func _run_test() -> void:
 	await _roads_check()
 	await _sheds_check()
 	await _weather_check()
+	await _royal_check()
 	await _injuries_check()
 	await _war_check()
 	await _old_save_check()
@@ -1283,6 +1284,61 @@ func _weather_check() -> void:
 	Wd.chance = chance0; weather.held_off = true; weather.today = "clear"; weather._show(); _date_line()
 
 
+# ---------------------------------------------------------------- the King's visits
+## He comes (mid-build, a messenger's month of warning; and after 완공), the site stops, and he walks it with you: at each
+## thing standing he asks what it is, and you answer formally. Pleased: money; not: pleas harder, and a new order.
+func _royal_walk(answers: Array) -> void:   # (tester) walk with him; answers per stop: right, casual, wrong
+	var i := 0
+	for k in 4000:
+		if royal.state == "": return
+		if royal.state == "noun" and box.visible:
+			var what: String = royal.stops[royal.at][1]; var how: String = answers[mini(i, answers.size() - 1)]
+			var pick: String = royal.R.nouns[what] if how != "wrong" else royal.R.nouns["shed" if what != "shed" else "gate"]
+			await _finger(box.choice(pick)); await get_tree().process_frame
+			await _finger(box.choice(royal.forms(pick)[1 if how == "casual" else 0][0])); i += 1
+			continue
+		if box.visible and royal.state != "noun": await _finger(box.next_b); continue
+		royal._process(0.5); await get_tree().process_frame
+
+
+func _royal_check() -> void:
+	if box.visible: box.skip()
+	royal.held_off = false
+	var d0 := calendar.days(); var m0 := t_money()
+	royal.come("mid")
+	_check(royal.walking() and royal.party.size() == 4 and box.visible and box.ko_text.contains("line to come"), "the King comes: his party (masked, a red parasol over him), the messenger's word (a line to come); %d stops" % royal.stops.size())
+	for k in 30: _process(TICK)
+	_check(calendar.days() == d0, "while he's here the site waits on him: no time passes")
+	if box.visible: await _finger(box.next_b)
+	for k in 400:
+		if royal.state != "walk": break
+		royal._process(0.5); await get_tree().process_frame
+	if royal.state == "ask":
+		await get_tree().process_frame; await _shot("hwaseong_king")
+	_check(royal.state == "ask" and box.ko_text.contains("asks what this is"), "at the first thing standing he stops and asks what it is (a line to come)")
+	await _finger(box.next_b)
+	_check(royal.state == "noun" and box.choice(royal.R.nouns.gate) != null and box.choice(royal.R.nouns.tower) != null, "you say what it is: 성문, 망루, 수문…")
+	var w: String = royal.R.nouns[royal.stops[0][1]]
+	await _finger(box.choice(w)); await get_tree().process_frame
+	_check(box.choice(w + "입니다") != null and box.choice(royal.forms(w)[1][0]) != null, "then how, to the King: %s, %s, %s" % [royal.forms(w)[0][0], royal.forms(w)[1][0], royal.forms(w)[2][0]])
+	await _finger(box.choice(w + "입니다"))
+	_check(royal.right == 1 and box.ko_text.contains("pleased with the answer"), "%s: formal, as he's owed; he's pleased" % (w + "입니다"))
+	var pm: float = royal.R.pleased_mid; royal.R.pleased_mid = 0.0
+	await _royal_walk(["casual", "wrong", "right"])
+	royal.R.pleased_mid = pm
+	var v: Array = royal.visits.back() if not royal.visits.is_empty() else []
+	_check(not v.is_empty() and v[3] and t_money() == m0 + int(v[4]) and int(v[4]) > 0 and not royal.walking() and royal.party.is_empty(), "he judges it (answers, nothing broken, fine work, how grand, his orders): pleased, %s냥 from the palace; he leaves" % (Treasury.fmt(int(v[4])) if not v.is_empty() else "?"))
+	var anger0: int = plea.anger; var n0: int = kings_orders.orders().size()
+	royal.R.pleased_mid = 1.01
+	royal.come("mid"); await _royal_walk(["wrong"])
+	royal.R.pleased_mid = pm
+	_check(not royal.visits.back()[3] and plea.anger > anger0 and royal.asked.size() == 1 and kings_orders.orders().size() == n0 + 1, "not pleased: no reward, pleas harder for a while, and he adds an order to the 어명 list (%s)" % (kings_orders.orders().back()[0] if not kings_orders.orders().is_empty() else ""))
+	plea.anger = anger0; royal.asked.clear()
+	royal.at_finish()
+	_check(royal.final_day == calendar.days() + int(royal.R.finish_after) and box.visible and box.ko_text.contains("finished"), "완공: a messenger says he's coming to see it finished, in %d days" % int(royal.R.finish_after))
+	box.skip(); royal.final_day = -1; royal.mid_day = -1; royal.held_off = true
+
+
 # ---------------------------------------------------------------- workers hurt
 ## Falls when working high, floods, wounds when the enemy gets in, sickness with no day off: light (days), bad (weeks) or
 ## the worst (never works again); a doctor each time; the foreman says it. A day off, ordered in Korean, rests them.
@@ -1421,7 +1477,7 @@ func _load_and_save(text: String) -> Dictionary:   # a fresh copy of the site lo
 
 
 func _plain(sv: Dictionary) -> Dictionary:   # a save without the building records, ids and order rows (what's the same before and after 3.21)
-	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("calendar"); d.erase("crew"); d.erase("town"); d.erase("war"); d.erase("order_talk"); d.erase("hurt"); d.erase("injuries"); d.erase("roads"); d.erase("weather"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
+	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("calendar"); d.erase("crew"); d.erase("town"); d.erase("war"); d.erase("order_talk"); d.erase("hurt"); d.erase("injuries"); d.erase("roads"); d.erase("weather"); d.erase("royal"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
 	for i in d.get("queued", {}): d.queued[i].erase("ref"); d.queued[i].erase("pay")
 	for w in d.plan.walls:
 		w.erase("id")
