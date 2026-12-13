@@ -16,6 +16,7 @@ signal changed                             # something to save
 signal picks_changed                       # what's picked to build changed: the cost line
 signal ordered                            # something was ordered (the site notes that building has begun)
 signal happened(event: String)            # something a worker would talk about: built, dammed, cracked, fell, washed out (Letters)
+signal set_load(at: Vector3, piece: String, h: float)   # a load set in place: on a wall this high (real m), or on a gate, tower… (h -1): how high they work (Injuries)
 
 const TalkBox = preload("res://gui/talk_box.gd")
 const OrderBook = preload("res://missions/fortress/order_book.gd")
@@ -723,6 +724,7 @@ func _foreman(key: String) -> void:
 
 func _placed(job: Dictionary) -> void:   # one more section of wall, its bank behind it
 	var b: Dictionary = built[job.wall.segs[job.seg].id]
+	set_load.emit(job.pos, "wall", float(job.wall.segs[job.seg].h))
 	b.done += 1; redo["s%d" % job.wall.segs[job.seg].id] = [job.wall, job.seg, int(b.done) - 1]; changed.emit()
 	book.progress(int(job.ref))
 	if stores.earth() >= int(B().earth_per_unit): stores.take_earth(job.pos, int(B().earth_per_unit))
@@ -742,6 +744,7 @@ func _placed(job: Dictionary) -> void:   # one more section of wall, its bank be
 
 func _placed_gate(job: Dictionary) -> void:   # one more load set: stone into the base or body, or timber into the pavilion
 	var p: Dictionary = job.part; var b: Dictionary = built[p.id]; var tower: bool = p.kind == "tower"
+	set_load.emit(job.pos, "dam" if b.stage == "dam" else String(p.kind), -1.0)
 	redo["p%d" % p.id] = [p]; changed.emit()
 	book.progress(int(job.ref))
 	if b.stage == "dam":   # one more basket of earth on the cofferdam

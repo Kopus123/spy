@@ -62,7 +62,7 @@ func lose(n: int) -> void:   # killed in an attack: the ones at the camp at once
 
 func _bury() -> void:
 	for w in workers.duplicate():
-		if w.get("doomed", false) and w.state in ["idle", "home", "pick"]: (w.node as Node3D).queue_free(); workers.erase(w)
+		if w.get("doomed", false) and w.state in ["idle", "home", "pick", "hurt_go", "hurt"]: (w.node as Node3D).queue_free(); workers.erase(w)
 	burying = workers.any(func(w): return w.get("doomed", false))
 
 
@@ -71,12 +71,15 @@ func missing() -> int:   # workers short of a full crew (the dead, not yet repla
 
 
 func to_save() -> Dictionary:
-	return {"crew": workers.filter(func(w): return not w.get("doomed", false)).size()}
+	var alive := workers.filter(func(w): return not w.get("doomed", false))
+	return {"crew": alive.size(), "hurt": alive.filter(func(w): return int(w.get("hurt", 0)) > 0).map(func(w): return int(w.hurt))}
 
 
 func from_save(sv: Dictionary) -> void:   # (a crew made smaller by an attack stays smaller)
 	var n := int(sv.get("crew", workers.size()))
 	while workers.size() > n: var w: Dictionary = workers.pop_back(); (w.node as Node3D).queue_free()
+	var hurt: Array = sv.get("hurt", [])
+	for k in mini(hurt.size(), workers.size()): workers[k].hurt = int(hurt[k]); workers[k].state = "hurt"   # (laid up at the camp, where they start)
 
 
 func _person(robe: Color, mask: String) -> Node3D:   # a worker (a rag over the face) or the foreman (a carved wooden mask): no faces
@@ -111,8 +114,37 @@ func size() -> int:
 	return workers.size()
 
 
-func working() -> int:   # on the job (not idle at the camp or gone home): they're the ones eating the site's rice
-	return workers.filter(func(w): return not w.state in ["idle", "home"]).size()
+func working() -> int:   # on the job (not idle at the camp, gone home or laid up): they're the ones eating the site's rice
+	return workers.filter(func(w): return not w.state in ["idle", "home", "hurt_go", "hurt"]).size()
+
+
+func able() -> int:   # the ones who can work: not killed, not hurt (a team of four is made from these)
+	return workers.filter(func(w): return not w.get("doomed", false) and int(w.get("hurt", 0)) <= 0).size()
+
+
+func hurt(w: Dictionary, days: int) -> void:   # off work for days; one at work finishes the load in hand first (so no job is left holding them), then goes to the camp
+	w.hurt = maxi(int(w.get("hurt", 0)), days)
+	if w.state in ["idle", "home"]: w.state = "hurt_go"; _hands(w, false)   # (at the camp already, or on the way)
+	changed.emit()
+
+
+func heal(days: int) -> void:   # days went by: the hurt get better; the ones well again come back to work
+	var back := false
+	for w in workers:
+		if int(w.get("hurt", 0)) <= 0: continue
+		w.hurt = int(w.hurt) - days
+		if int(w.hurt) > 0: continue
+		w.erase("hurt"); back = true
+		if w.state in ["hurt_go", "hurt"]: w.state = "pick"; _hands(w, true)
+	if back: changed.emit()
+
+
+func retire(w: Dictionary) -> void:   # hurt too badly to work again: he goes home for good once the load in hand is down (hired back like the dead)
+	w.doomed = true; burying = true; changed.emit()
+
+
+func laid_up() -> int:
+	return workers.filter(func(w): return int(w.get("hurt", 0)) > 0).size()
 
 
 func wake() -> void:   # new work: the idle and the ones walking home come and look
@@ -189,7 +221,11 @@ func _work(w: Dictionary, dt: float) -> void:   # the job at hand; logs go on th
 	var n: Node3D = w.node
 	match w.state:
 		"pick":
-			if not w.get("doomed", false): find_work.call(w)
+			if int(w.get("hurt", 0)) > 0: w.state = "hurt_go"; _hands(w, false)
+			elif not w.get("doomed", false): find_work.call(w)
+		"hurt_go":   # hurt: back to the camp, to be looked after
+			if walk(w, w.home, dt): w.state = "hurt"
+		"hurt": pass
 		"go":
 			var STEP := ground.STEP; var c: int = w.cells[0]
 			if walk(w, Vector3((c % ground.W) * STEP + STEP / 2, 0, (c / ground.W) * STEP + STEP / 2), dt):

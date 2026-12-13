@@ -28,12 +28,15 @@ const Calendar = preload("res://missions/fortress/calendar.gd")
 var calendar: Calendar                     # the date, and the site's clock (calendar.gd)
 var date_l: Label
 const War = preload("res://missions/fortress/war.gd")
+const Injuries = preload("res://missions/fortress/injuries.gd")
 const Town = preload("res://missions/fortress/town.gd")
 const BattleView = preload("res://missions/fortress/battle_view.gd")
 var war: War                               # the attacks: the generals' warnings, the fights, the big attack (war.gd)
+var injuries: Injuries                     # workers hurt: falls, floods, wounds, sickness; days off (injuries.gd)
 var town: Town                             # the people living inside the walls (town.gd)
 var battle_view: BattleView                # an attack, seen from above (battle_view.gd)
 var hire_b: Button
+var rest_b: Button
 var skip_b: Button
 var end_pc: PanelContainer                 # the end: the fortress held, or it fell
 var kings_orders: KingsOrders              # the King's orders and how far they're met (kings_orders.gd)
@@ -242,11 +245,15 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 		done_lines[v] = true
 	war.happened.connect(func(ev: String): if ev == "warned": general_up = true; _speed(1.0))   # (the general rides in: back to 1×, and the site waits on his word)
 	war.fight.connect(_on_fight); war.ended.connect(_on_end)
-	calendar.day_passed.connect(func(): town.new_day(); war.new_day(); _war_buttons())
+	injuries = Injuries.new(); injuries.name = "Injuries"; add_child(injuries); injuries.setup(S.injuries, crew, treasury, calendar, box, S.gloss, float(S.rice.eat_per_hour) * Calendar.DAY / 3600.0)
+	injuries.changed.connect(func(): dirty_save = true); injuries.held_off = test
+	construction.set_load.connect(injuries.fell); groundworks.flooded.connect(injuries.flooded); war.got_inside.connect(injuries.wounded)
+	calendar.day_passed.connect(func(): injuries.new_day(); town.new_day(); war.new_day(); _war_buttons())
 	crew.changed.connect(_war_buttons)
 	battle_view = BattleView.new(); battle_view.name = "BattleView"; cl.add_child(battle_view); battle_view.setup(ground.ground_tex, Vector2(ground.W, ground.H) * ground.STEP, _sb, _button, F_SONG)
 	battle_view.closed.connect(func(): get_tree().paused = false; war.settle())
 	hire_b = _button(cl, "일꾼 구하기\nhire", 15, Vector2(116, 52)); hire_b.pressed.connect(_hire)
+	rest_b = _button(cl, "쉬는 날\nday off", 15, Vector2(116, 52)); rest_b.pressed.connect(_rest)
 	skip_b = _button(cl, "건너뛰기\nskip ahead", 15, Vector2(116, 52)); skip_b.pressed.connect(func(): war.skip_ahead())
 	kings_orders.finish = war.declare_finished; kings_orders.is_finished = func() -> bool: return war.finished
 	var orders_again := func(): if kings_orders.visible: kings_orders.show_list()
@@ -258,7 +265,7 @@ func _layout() -> void:
 	var r := get_viewport().get_visible_rect().size
 	fps_l.position = Vector2(r.x - 250, 22)
 	notes.layout(r, res_tag.position.y + res_tag.get_combined_minimum_size().y + 4)   # (the jobs tab and the next-step line under the tag, not over its money line)
-	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320); letter_b.position = Vector2(r.x - 130, 382); court_b.position = Vector2(r.x - 130, 444); rice_b.position = Vector2(r.x - 130, 506); orders_b.position = Vector2(r.x - 256, 506); hire_b.position = Vector2(r.x - 256, 444); skip_b.position = Vector2(r.x - 256, 382)
+	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320); letter_b.position = Vector2(r.x - 130, 382); court_b.position = Vector2(r.x - 130, 444); rice_b.position = Vector2(r.x - 130, 506); orders_b.position = Vector2(r.x - 256, 506); hire_b.position = Vector2(r.x - 256, 444); skip_b.position = Vector2(r.x - 256, 382); rest_b.position = Vector2(r.x - 256, 320)
 	kings_orders.layout(r)
 	_place_rice()
 	letter_view.layout(r)
@@ -314,7 +321,7 @@ func _find_work(w: Dictionary) -> void:   # a worker is free: ground jobs first,
 		if not notes.is_showing("no_rice"): notes.announce("Out of rice: the workers have stopped and gone back to the camp. Buy rice (쌀 사기) and they'll come back.", true, "no_rice")
 		crew.go_home(w); return
 	if groundworks.busy():   # (a quarter of the crew at most hauls the logs to the yard: the timber comes in while the cutting and digging go on)
-		var haulers := 0.0 if groundworks.team_short() else float(crew.size() % groundworks.team_size()) if groundworks.pack_open() else maxf(1.0, crew.size() / 4.0)   # (packing: whole teams of four first, only the hands left over haul; else a team of three waited forever for a fourth who kept hauling)
+		var haulers := 0.0 if groundworks.team_short() else float(crew.able() % groundworks.team_size()) if groundworks.pack_open() else maxf(1.0, crew.able() / 4.0)   # (packing: whole teams of four first, only the hands left over haul; else a team of three waited forever for a fourth who kept hauling)
 		if crew.hauling() < haulers and crew.fetch_logs(w): return   # (the playtest: 176 logs sat by a long cutting job for three months while the build waited for timber)
 		if not groundworks.take_task(w, (w.node as Node3D).position): crew.go_home(w)
 		return
@@ -399,6 +406,12 @@ func _hire() -> void:   # workers to replace the dead: you tell the foreman, in 
 		notes.announce("Hired %d workers to replace the dead, %s냥 to take them on." % [n, Treasury.fmt(cost)]); dirty_save = true; _war_buttons())
 
 
+func _rest() -> void:   # a day off for the crew: you tell the foreman, in Korean; the day passes at once (time moves only while they work)
+	order_talk.ask(S.jobs.rest, S.jobs.rest.frame, func(v: Dictionary, lines: Array):
+		if not v.get("right", false): order_talk.wrong_word(v, 30, lines); return
+		lines.append({"who": OrderTalk.F, "ko": S.yes}); injuries.rest_day(); calendar.skip(1); dirty_save = true)
+
+
 func _speed(s: float) -> void:   # the site's speed (1×, 10×, 20×)
 	Engine.time_scale = s; speed_b.text = "%d×" % int(s)
 
@@ -434,7 +447,7 @@ func _read_save() -> Dictionary:
 
 
 func _saved() -> Array:   # every system that keeps something between visits, in the order they load (each saves and loads its own part of the one file)
-	return [calendar, treasury, stores, ground, view, plan, construction, groundworks, letters, plea, town, crew, war, order_talk]
+	return [calendar, treasury, stores, ground, view, plan, construction, groundworks, letters, plea, town, crew, war, order_talk, injuries]
 
 
 func save_game() -> void:

@@ -16,6 +16,7 @@ signal changed                              # something to save
 signal fight(battle: RefCounted, title: String)   # an attack starts: the site shows it, then calls settle()
 signal happened(event: String)              # for the letters: warned, attack_held, attack_lost, final_held, final_lost
 signal ended(won: bool)                     # the big attack is over
+signal got_inside(n: int)                   # how many enemies got inside: some of the workers there are wounded (Injuries)
 
 const Battle = preload("res://missions/fortress/battle.gd")
 const Treasury = preload("res://missions/fortress/treasury.gd")
@@ -151,6 +152,7 @@ func settle() -> void:   # the fight is over (watched or skipped): what it did
 		if hurt.has(got): hurt[got] += 1
 	var workers := mini(crew.size(), int(res.got_in) / 6)
 	if workers > 0: crew.lose(workers)
+	if int(res.got_in) > 0: got_inside.emit(int(res.got_in))
 	if int(res.civilians_dead) > 0: town.lose(int(res.civilians_dead))
 	raids.append([calendar.days(), coming.side, res.held, final])
 	var what := _damage_text(hurt) + ("%d workers killed. " % workers if workers > 0 else "") + ("%d townspeople killed. " % int(res.civilians_dead) if int(res.civilians_dead) > 0 else "")

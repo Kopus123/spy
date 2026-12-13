@@ -319,7 +319,7 @@ func _run_test() -> void:
 			killed = true; var tm: Dictionary = t_teams().filter(func(t): return t.state == "ram")[0]
 			tm.members[0].doomed = true; crew.burying = true
 			for w in t_workers():
-				if not tm.members.has(w): w.state = "idle"
+				if not t_teams().any(func(t): return t.members.has(w)): w.state = "idle"   # (the ones in no team; a team still forming keeps its own)
 		if saw_team and not shot_done:
 			shot_done = true; await get_tree().process_frame; await _shot("hwaseong_pack")
 	if box.visible: box.skip()
@@ -892,6 +892,7 @@ func _run_test() -> void:
 	await _letters_check()
 	_calendar_check()
 	await _plea_check()
+	await _injuries_check()
 	await _war_check()
 	await _old_save_check()
 	print("DONE %d failed" % _fails)
@@ -1126,6 +1127,57 @@ func _ring_field(gap: bool) -> Dictionary:   # (tester) a made-up fortress: a ri
 	return {"segs": segs, "gates": gates, "towers": towers, "market": {}, "town": c, "inside": func(p): return Geometry2D.is_point_in_polygon(p, pts), "ring": true}
 
 
+# ---------------------------------------------------------------- workers hurt
+## Falls when working high, floods, wounds when the enemy gets in, sickness with no day off: light (days), bad (weeks) or
+## the worst (never works again); a doctor each time; the foreman says it. A day off, ordered in Korean, rests them.
+func _injuries_check() -> void:
+	if box.visible: box.skip()
+	crew.hire(crew.missing()); crew.heal(999)
+	for k in 5: _process(TICK)
+	injuries.held_off = false; injuries.rng.seed = 3
+	var I: Dictionary = injuries.I; var odds0: Dictionary = I.odds.duplicate(true); var fall0: float = I.fall_per_m
+	var n0 := crew.size(); var m0 := t_money()
+	I.odds.battle = [1.0, 0.0, 0.0]
+	injuries.wounded(int(I.wounded_per))   # (enough enemies inside for one worker's wound)
+	var hurt := t_workers().filter(func(w): return int(w.get("hurt", 0)) > 0)
+	_check(hurt.size() == 1 and int(hurt[0].hurt) == int(I.days.light) and t_money() == m0 - int(I.doctor.light), "the enemy got in: a worker wounded, lightly (back in %d days); the doctor paid (%d냥)" % [int(I.days.light), int(I.doctor.light)])
+	_check(box.visible and box.ko_text.contains("wounded in the attack"), "the foreman tells you (the user's line to come; for now the bare facts): " + box.ko_text)
+	box.skip()
+	for k in 400:
+		_process(TICK)
+		if hurt[0].state == "hurt": break
+	_check(hurt[0].state == "hurt" and crew.able() == n0 - 1 and crew.working() < n0, "he goes back to the camp and doesn't work; the crew has one hand fewer")
+	for k in int(I.days.light): calendar.skip(1)
+	if box.visible: box.skip()
+	_check(int(hurt[0].get("hurt", 0)) == 0 and hurt[0].state != "hurt" and crew.able() == n0, "%d days later he's well, and back to work" % int(I.days.light))
+	I.odds.fall = [0.0, 0.0, 1.0]; I.fall_per_m = 1.0
+	var w: Dictionary = t_workers().filter(func(x): return x.state in ["idle", "home", "pick"])[0]; w.state = "c_place"
+	injuries.fell((w.node as Node3D).position + Vector3(0.5, 0, 0), "tower", -1.0)
+	_check(w.get("doomed", false) and box.visible and box.ko_text.contains("fell") and box.ko_text.contains("never work again"), "a fall setting stone high on a tower, the worst: he'll never work again")
+	box.skip(); w.state = "pick"
+	for k in 5: _process(TICK)
+	_check(crew.size() == n0 - 1 and crew.missing() == 1 and hire_b.visible, "he goes home for good: hire another (일꾼 구하기)")
+	injuries.fell(Vector3.ZERO, "wall", float(I.safe_m))
+	_check(crew.size() == n0 - 1 and not box.visible, "nobody falls working low (%d m or less)" % int(I.safe_m))
+	crew.hire(crew.missing())
+	injuries.since_rest = int(I.rest_free) - 1; injuries.told_tired = false
+	calendar.skip(1)
+	_check(box.visible and box.ko_text.contains("tired"), "no day off for %d days: the foreman says the crew is tired" % int(I.rest_free))
+	box.skip()
+	var d0 := calendar.days()
+	await _finger(rest_b)
+	_check(box.visible and box.ko_text.begins_with("오늘은") and box.choice("쉬다") != null, "쉬는 날: 오늘은 ___ : 쉬다 (rest), 놀다, 떠나다")
+	await _finger(box.choice("쉬다")); await get_tree().process_frame; await _finger(box.choice("쉬어라"))
+	var rested := false
+	for k in 6:
+		if not box.visible: break
+		if box.ko_text.contains("day off"): rested = true
+		await _finger(box.next_b)
+	_check(rested and injuries.since_rest == 0 and calendar.days() == d0 + 1, "쉬어라: the crew takes the day off; it passes at once, and they're rested")
+	if box.visible: box.skip()
+	I.odds = odds0; I.fall_per_m = fall0; injuries.held_off = true; crew.heal(999)
+
+
 # ---------------------------------------------------------------- pleading to the King
 ## The account he weighs is kept as the site works (spent; wasted: what fell, the fines); riding to court takes it
 ## there; what he grants comes back into the money when the site loads again; too soon, and he's displeased.
@@ -1213,7 +1265,7 @@ func _load_and_save(text: String) -> Dictionary:   # a fresh copy of the site lo
 
 
 func _plain(sv: Dictionary) -> Dictionary:   # a save without the building records, ids and order rows (what's the same before and after 3.21)
-	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("calendar"); d.erase("crew"); d.erase("town"); d.erase("war"); d.erase("order_talk"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
+	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("calendar"); d.erase("crew"); d.erase("town"); d.erase("war"); d.erase("order_talk"); d.erase("hurt"); d.erase("injuries"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
 	for i in d.get("queued", {}): d.queued[i].erase("ref"); d.queued[i].erase("pay")
 	for w in d.plan.walls:
 		w.erase("id")

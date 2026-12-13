@@ -9,6 +9,7 @@ signal changed                             # something to save
 signal marks_changed                       # what's marked (or ordered) changed: the cost line
 signal work_ordered                        # new work: idle hands should come and look
 signal happened(event: String)             # something a worker would talk about: cleared, burned, dug, packed, flooded (Letters)
+signal flooded(cells: Array)               # water came into these dug cells (the men in them: Injuries)
 
 const JOBS := ["cut", "dig", "pack", "drain"]
 const NAMES := {"cut": "베기 · cutting brush & trees", "dig": "파기 · digging the trench", "pack": "다지기 · packing the trench", "drain": "물 빼기 · draining the mud"}
@@ -435,7 +436,7 @@ func _join_team(w: Dictionary, cell: int) -> bool:   # packing takes four round 
 
 
 func team_size() -> int:   # four round a 달구, or all there are
-	return mini(int(S.team), crew.size())
+	return mini(int(S.team), crew.able())
 
 
 func _teams(dt: float) -> void:   # each team: all four in place, then the 달구 goes up and down; then the patch is packed
@@ -476,6 +477,7 @@ func _flood(dt: float) -> void:
 			ground.set_cell(i, "x"); water_dirty = true; changed.emit()
 			if queued.has(i) and queued[i].kind == "pack": queued.erase(i)
 	if not now.is_empty():
+		flooded.emit(now)
 		if flood_batch == 0: flood_note_t = 1.5
 		if not notes.is_showing("flood"): flood_total = 0   # (a new flood counts from zero)
 		flood_batch += now.size()
