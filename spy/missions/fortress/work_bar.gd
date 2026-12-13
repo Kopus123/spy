@@ -35,7 +35,7 @@ func setup(button: Callable, style_fn: Callable, works: Groundworks, building: C
 			if tool == "cut": groundworks.notes.announce("베기 · cut: the pines (소나무) stand on the grey hill and give timber; the green patches are brush (덤불), cleared for nothing.", false, "cut_how")   # (the playtester cut the brush for timber and got none)
 			if tool == "pack": groundworks.notes.announce("다지기 · pack: tap a dug trench to mark all of it, or drag to paint part of it.", false, "pack_how"))
 		tool_bs[k] = b
-	cost_l = Label.new(); cost_l.add_theme_font_size_override("font_size", 20); cost_l.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82))
+	cost_l = Label.new(); cost_l.add_theme_font_size_override("font_size", 18); cost_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; cost_l.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82))
 	cost_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); cost_l.add_theme_constant_override("outline_size", 4); add_child(cost_l)
 	order_b = button.call(self, "명령하기\ngive the order", 22, Vector2(220, 96)); order_b.pressed.connect(_order)
 	groundworks.marks_changed.connect(cost_text); construction.picks_changed.connect(cost_text)
@@ -44,10 +44,14 @@ func setup(button: Callable, style_fn: Callable, works: Groundworks, building: C
 
 func layout(r: Vector2) -> void:
 	position = Vector2(0, r.y - 120); size = Vector2(r.x, 120)
-	var x := maxf(124.0, (r.x - (TOOLS.size() * 124 - 4 + 14 + 150 + 16 + 220)) / 2.0)   # (right of the plan / work switch)
+	var x := maxf(124.0, (r.x - (TOOLS.size() * 124 - 4 + 14 + 220)) / 2.0)   # (right of the plan / work switch)
 	for k in TOOLS: tool_bs[k].position = Vector2(x, 12); x += 124
-	x += 10; cost_l.position = Vector2(x, 10); x += 150 + 16
-	order_b.position = Vector2(x, 12)
+	order_b.position = Vector2(x + 10, 12)
+	_place_cost()
+
+
+func _place_cost() -> void:   # the cost over the map, right above 명령하기 (in the bar it was cut off by the button)
+	cost_l.reset_size(); cost_l.position = Vector2(order_b.position.x + order_b.size.x - cost_l.size.x, -cost_l.size.y - 6)
 
 
 func put_down() -> void:   # (the map closed: no tool in hand)
@@ -95,9 +99,12 @@ func cost_text() -> void:   # what's marked and picked, and what it costs
 	var lines: Array = []
 	for k in n:
 		if n[k] > 0: lines.append("%s %d칸 · %s냥 · 쌀 %d섬" % [String(Groundworks.NAMES[k]).split(" · ")[0], n[k], Treasury.fmt(groundworks.cost(k)), groundworks.treasury.rice_for(groundworks.cost(k))])
-	if construction.has_picks(): lines.append("쌓기 %s\n%s냥 · 쌀 %d섬" % [construction.picks_text(), Treasury.fmt(construction.picked_cost()), construction.treasury.rice_for(construction.picked_cost())])
-	cost_l.text = "\n".join(lines) if not lines.is_empty() else "칠한 곳 없음\nnothing marked"
-	cost_l.add_theme_font_size_override("font_size", 17)
+	if construction.has_picks():
+		var tb := construction.picked_timber()
+		lines.append("쌓기 %s\n%s냥 · 쌀 %d섬%s" % [construction.picks_text(), Treasury.fmt(construction.picked_cost()), construction.treasury.rice_for(construction.picked_cost()), (" · 목재 %d" % tb) if tb > 0 else ""])   # (the playtest: the timber it needed only showed once the order failed)
+	cost_l.text = "\n".join(lines)
+	cost_l.visible = not lines.is_empty()
+	_place_cost()
 
 
 func _order() -> void:   # what's marked (or picked), said to the foreman: the verb, then the ending

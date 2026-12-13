@@ -60,8 +60,8 @@ func start() -> void:   # (after loading) the first attack is planned, if none i
 func new_day() -> void:   # (the calendar's day_passed) the general's visit, then the attack, when their days come
 	if held_off or outcome != "" or battle != null or next_day < 0: return
 	var d: int = calendar.days()
-	if coming.warned and not coming.visited and d >= next_day - int(W.warn): _visit()
-	if d >= next_day: _attack()
+	if coming.warned and not coming.visited and d >= next_day - int(W.warn) and not box.visible: _visit()   # (not over someone else's line: the playtest never saw his, only the drop to 1×)
+	if d >= next_day and (coming.visited or not coming.warned): _attack()   # (and never before he's come)
 
 
 func _plan_next(within: Array, final := false) -> void:   # when it comes, where, and what the general will say
@@ -203,6 +203,7 @@ func skip_ahead() -> void:   # (after 완공) time passes to the general's warni
 	if not finished or outcome != "" or next_day < 0: return
 	var d: int = calendar.days()
 	var to: int = next_day - int(W.warn) if coming.warned and not coming.visited else next_day
+	if box.visible: box.skip()   # (you've moved on: the line that was up is done with, and the general's isn't held back by it)
 	if to > d: calendar.skip(to - d)
 
 

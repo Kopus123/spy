@@ -130,8 +130,8 @@ func _input(e: InputEvent) -> void:
 		taps = [taps[1], [Time.get_ticks_msec(), e.position]]
 
 
-func double_tap() -> bool:   # this press came right on top of the last one: a fast second tap that fell through onto whatever came up under it
-	return taps[1][0] - taps[0][0] < 400 and (taps[1][1] as Vector2).distance_to(taps[0][1]) < 60
+func double_tap() -> bool:   # this press came right on top of the last one: a second tap that fell through onto whatever came up under it
+	return taps[1][0] - taps[0][0] < 800 and (taps[1][1] as Vector2).distance_to(taps[0][1]) < 60   # (the playtest: tapping 다음 at a reading pace, one tap too many fired 검토 or a quiz choice; 0.4 s caught only fast taps)
 
 
 func say(lines: Array, reply_text: String, gl: Dictionary, done: Callable) -> void:

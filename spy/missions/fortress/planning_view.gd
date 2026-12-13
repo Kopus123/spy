@@ -28,8 +28,8 @@ func setup(planning: Planning, display_font: Font) -> void:
 	hm.no_depth_test = true; handles_mi.material_override = hm; add_child(handles_mi)
 
 
-func show_handles(points: bool, names: bool) -> void:   # the points (plan mode, on the map); the King's gates' names (on the map)
-	handles_mi.visible = points
+func show_handles(markers: bool, names: bool) -> void:   # the markers (on the map: the parts; in plan mode the points too); the King's gates' names (on the map)
+	handles_mi.visible = markers
 	for l in labels: l.visible = names
 
 
@@ -45,6 +45,7 @@ func _box(st: SurfaceTool, c: Vector3, along: Vector3, w: float, h: float, col: 
 const HURT := Color(0.85, 0.08, 0.05, 0.6)   # damaged by an attack: to mend
 const BUILT := Color(0.5, 0.48, 0.45, 0.9)   # (on the map) built and standing: stone grey
 const GOING_UP := Color(0.62, 0.55, 0.42, 0.75)   # (on the map) a gate, tower or floodgate being built
+const TO_PICK := Color(0.3, 0.6, 1.0, 0.8)   # (on the map, picking what to build) a stretch not built yet: strong blue, so the last one is easy to find
 
 func draw() -> void:   # the walls as a see-through model in place, the surveyors' stakes and string, the parts; the points and the names
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -63,6 +64,7 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 			var sb: Dictionary = plan.record_of(s)
 			if sb.get("state", "") in ["building", "stopped", "done", "cracked", "damaged", "repairing"]: f0 = float(sb.done) / maxf(plan.construction.units_of(w, k), 1) if plan.construction.unfinished(sb) else 1.0
 			var hurt: bool = sb.get("state", "") == "damaged"   # (an attack damaged it: shown red over the wall, to pick and mend)
+			var to_pick: bool = on_map and not plan.on and sb.is_empty() and not to_build   # (the playtest: the one stretch left unbuilt was a faint line nobody could find)
 			if hurt: f0 = 0.0
 			var ns := maxi(1, ceili(a.distance_to(b) / 5.0))
 			for j in ns + 1:   # a stake every 5 m, string between them at knee height
@@ -80,9 +82,9 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 				var p0 := a.lerp(b, float(j) / n); var p1 := a.lerp(b, float(j + 1) / n); var m := (p0 + p1) / 2
 				var y := minf(plan.ground.height_at(p0.x, p0.y), plan.ground.height_at(p1.x, p1.y)) - 0.2
 				var h := float(s.h) * plan.Q; var t := maxf(float(s.t) * plan.Q, wmin)   # (true to scale, like the people)
-				var col: Color = Color(1, 0.85, 0.3, 0.45) if picked else (Color(1, 0.55, 0.1, 0.5) if to_build else (HURT if hurt else (BUILT if built_here else cols[s.mat])))
+				var col: Color = Color(1, 0.85, 0.3, 0.45) if picked else (Color(1, 0.55, 0.1, 0.5) if to_build else (HURT if hurt else (BUILT if built_here else (TO_PICK if to_pick else cols[s.mat]))))
 				var along := Vector3(p1.x - p0.x, 0, p1.y - p0.y)
-				if s.mat == "both" and not (picked or to_build or hurt or built_here):
+				if s.mat == "both" and not (picked or to_build or hurt or built_here or to_pick):
 					_box(st, Vector3(m.x, y, m.y), along, t, h * 0.55, cols.stone); _box(st, Vector3(m.x, y + h * 0.55, m.y), along, t, h * 0.45, cols.brick)
 				else: _box(st, Vector3(m.x, y, m.y), along, t, h, col)
 				if s.parapet != "none" and not built_here:   # merlons along the top, a gap (gun hole) every few metres
@@ -127,12 +129,17 @@ func draw_handles() -> void:   # the points you can drag, sized to stay the same
 	var r: float = 9.0 * plan.view.m_per_px() if plan.view.map_view else 0.6
 	var pts: Array = []
 	for wi in plan.walls.size():
+		if not plan.on: continue
 		for pi in plan.walls[wi].pts.size(): pts.append([plan.walls[wi].pts[pi], Color(1, 0.85, 0.3) if plan.sel.get("wall", -1) == wi else Color(1, 1, 1), 1.0])
 	if plan.view.map_view:   # the parts, as markers you can find on the map: gold gates, orange towers, blue floodgates; red if off the walls (the King's spots with no wall yet: pale)
 		var kc := {"gate": Color(0.95, 0.75, 0.2), "tower": Color(0.95, 0.5, 0.15), "floodgate": Color(0.25, 0.65, 1.0), "market": Color(0.45, 0.85, 0.35)}
 		for i in plan.parts.size():
 			var p: Dictionary = plan.parts[i]
-			pts.append([Vector2(p.x, p.z), Color(1, 1, 0.6) if plan.sel.get("part", -1) == i else (kc[p.kind] if not plan.loose(p) else (Color(0.85, 0.8, 0.65) if plan.only_a_spot(p) else Color(0.95, 0.2, 0.15))), 1.5])
+			var big := 1.5; var col: Color = Color(1, 1, 0.6) if plan.sel.get("part", -1) == i else (kc[p.kind] if not plan.loose(p) else (Color(0.85, 0.8, 0.65) if plan.only_a_spot(p) else Color(0.95, 0.2, 0.15)))
+			if not plan.on and plan.construction != null:   # (picking what to build: picked orange like the stretches, built grey, going up tan, the rest still to pick in their colour)
+				if plan.construction.is_picked_part(p): col = Color(1, 0.55, 0.1); big = 2.2   # (bigger: a tower's marker is orange too)
+				elif plan.locked(p): col = Color(GOING_UP if plan.record_of(p).get("state", "") in ["building", "stopped"] else BUILT, 1.0)
+			pts.append([Vector2(p.x, p.z), col, big])
 	handles.instance_count = pts.size()
 	for i in pts.size():
 		var p: Vector2 = pts[i][0]; var rr: float = r * float(pts[i][2])

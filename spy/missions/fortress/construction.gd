@@ -170,7 +170,7 @@ func seg_of(pick: Array) -> Dictionary:
 
 
 func toggle_pick(at: Vector2) -> void:   # tap a gate or a stretch: picked / not picked
-	var pi: int = plan.hit_part(at)
+	var hit: Dictionary = plan.hit_pick(at); var pi: int = hit.get("part", -1)
 	if pi >= 0:
 		var p: Dictionary = plan.parts[pi]
 		if plan.only_a_spot(p): notes.announce("That's where the King wants %s. Run a wall through it first; then the gate can be built." % p.ko); return
@@ -178,7 +178,7 @@ func toggle_pick(at: Vector2) -> void:   # tap a gate or a stretch: picked / not
 		if psel.has(p): psel.erase(p)
 		else: psel.append(p)
 		plan.redraw(); picks_changed.emit(); return
-	var s: Dictionary = plan.hit_seg(at)
+	var s: Dictionary = hit
 	if s.is_empty(): notes.announce("Tap a stretch of your planned wall (the blue line with stakes) or a gate. Draw the plan first in 설계."); return
 	var seg: Dictionary = plan.walls[s.wall].segs[s.seg]
 	if built.has(seg.id) and built[seg.id].state in ["building", "done", "cracked", "repairing"]: notes.announce("That stretch is already %s." % ("being built" if built[seg.id].state == "building" else "being mended" if built[seg.id].state == "repairing" else "built")); return
@@ -241,6 +241,16 @@ func picked_cost() -> int:
 		var w: Dictionary = plan.walls[p[0]]
 		t += repair_cost(w.segs[p[1]], w, p[1]) if _damaged(w.segs[p[1]]) else _seg_left_cost(w, p[1])
 	for p in psel: t += repair_cost(p) if _damaged(p) else roundi(part_cost(p) * left_of(p))
+	return t
+
+
+func picked_timber() -> int:   # the timber what's picked will take from the yard (paid when ordered; mending takes none)
+	var t := 0
+	for p in selected:
+		if seg_of(p).is_empty() or _damaged(seg_of(p)): continue
+		var w: Dictionary = plan.walls[p[0]]; t += roundi(timber_need(w, p[1]) * left_of(w.segs[p[1]], w, p[1]))
+	for p in psel:
+		if not _damaged(p): t += roundi(part_timber(p) * left_of(p))
 	return t
 
 
@@ -672,19 +682,20 @@ func has_work() -> bool:
 	return jobs.any(_open)
 
 
-func assign(w: Dictionary) -> bool:   # the nearest work with material waiting and pieces left
-	var best: Dictionary = {}; var bd := INF; var n: Node3D = w.node
+func assign(w: Dictionary) -> bool:   # work with material waiting and pieces left: the one with the fewest hands on it, then the nearest
+	var best: Dictionary = {}; var bd := INF; var bh := 1 << 30; var n: Node3D = w.node   # (the playtest: nearest-first left a floodgate across the stream at 6/26 for months while the walls by the camp rose)
 	for j in jobs:
 		if not _open(j): continue
-		var d: float = n.position.distance_to(j.pos)
-		if d < bd: bd = d; best = j
+		var d: float = n.position.distance_to(j.pos); var h := int(j.get("hands", 0))
+		if h < bh or (h == bh and d < bd): bh = h; bd = d; best = j
 	if best.is_empty(): return false
-	best.reserved += 1; var u: int = best.next; best.next += 1
+	best.reserved += 1; best.hands = int(best.get("hands", 0)) + 1; var u: int = best.next; best.next += 1
 	crew.carry(w, best.pos, _unit_pos(best, u), func():   # a load off the pile…
 		if not jobs.any(func(j): return is_same(j, best)): return   # (called off on the way: the load goes back)
 		_b(best).stone -= 1; best.reserved -= 1; _show_pile(best),
 		func():   # …and into the work
 			if not jobs.any(func(j): return is_same(j, best)): return
+			best.hands -= 1
 			if best.get("repair", false): _placed_repair(best)
 			elif best.has("part"): _placed_gate(best)
 			else: _placed(best))

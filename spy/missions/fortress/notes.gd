@@ -41,7 +41,7 @@ func setup(parent: Control, stylebox: Callable) -> void:
 
 
 func layout(r: Vector2, top := 62.0) -> void:   # top: just under the tag with the money
-	tab_b.position.y = top; next_tag.position.y = top + 4; list.position.y = top + 56
+	tab_b.position.y = top; next_tag.position.y = top + 4; _place_list()
 	box.position = Vector2(470, 14); box.size.x = r.x - 470 - 290   # (top middle: right of the money, left of the FPS and the buttons)
 	width = box.size.x
 
@@ -91,11 +91,16 @@ func set_next(t: String) -> void:   # the next-step line's text (shown only when
 		var w := next_l.get_theme_font("font").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 		next_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if w > maxw else TextServer.AUTOWRAP_OFF
 		next_l.custom_minimum_size.x = maxw if w > maxw else 0.0
-		next_tag.reset_size()
+		next_tag.reset_size(); _place_list()
 
 
 func show_next(on: bool) -> void:   # (the site: when nobody's working, it's up to you)
-	next_on = on; next_tag.visible = on
+	if on == next_tag.visible: next_on = on; return   # (called every frame: only a change does anything)
+	next_on = on; next_tag.visible = on; _place_list()
+
+
+func _place_list() -> void:   # the work list under the tab, or under the next-step line while that's up (a two-line one covered the first row)
+	list.position.y = maxf(tab_b.position.y + 56, next_tag.position.y + next_tag.size.y + 6) if next_tag.visible else tab_b.position.y + 56
 
 
 func _tab_text() -> void:   # 일 · jobs and how many are under way; red if something's going wrong (water coming in)
@@ -128,7 +133,7 @@ func _row() -> PanelContainer:   # one row: the text and its bar, and an ✕ (ta
 	var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", sb.call("tag.png", 10, Vector4(14, 3, 8, 5))); pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 8); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; pc.add_child(h)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 2); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(v)
-	var l := Label.new(); l.add_theme_font_size_override("font_size", 17); v.add_child(l)
+	var l := Label.new(); l.add_theme_font_size_override("font_size", 17); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 380; v.add_child(l)   # (a long row wraps: it used to stretch every row to 680 px, over the map)
 	var bar := ProgressBar.new(); bar.show_percentage = false; bar.custom_minimum_size = Vector2(360, 8)
 	var bg := StyleBoxFlat.new(); bg.bg_color = Color(0.3, 0.22, 0.14, 0.35); bar.add_theme_stylebox_override("background", bg)
 	bar.add_theme_stylebox_override("fill", StyleBoxFlat.new()); v.add_child(bar)

@@ -227,6 +227,7 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
 	work.setup(_button, _sb, groundworks, construction, view, box)
 	cl.add_child(box); construction.order_talk = order_talk   # (the box goes on top of everything)
+	rice_pc.move_to_front()   # (but the rice you opened stays over it: the playtest's buys went into the box that came up over the panel)
 	letter_view = LetterView.new(); letter_view.name = "LetterView"; cl.add_child(letter_view); letter_view.setup(letters, _sb, _button)   # (over the box: you write while it waits)
 	kings_orders = KingsOrders.new(); kings_orders.name = "KingsOrders"; cl.add_child(kings_orders); kings_orders.setup(plan, construction, _sb, _button)
 	town = Town.new(); town.name = "Town"; add_child(town); town.setup(S.war.settlers, _market_inside)
@@ -312,8 +313,9 @@ func _find_work(w: Dictionary) -> void:   # a worker is free: ground jobs first,
 	if treasury.rice() <= 0:   # no rice: they won't work hungry
 		if not notes.is_showing("no_rice"): notes.announce("Out of rice: the workers have stopped and gone back to the camp. Buy rice (쌀 사기) and they'll come back.", true, "no_rice")
 		crew.go_home(w); return
-	if groundworks.busy():   # (once the cutting's done, a quarter of the crew at most hauls the logs to the yard: the timber comes in while the digging goes on)
-		if not groundworks.cutting() and crew.hauling() < maxf(1.0, crew.size() / 4.0) and crew.fetch_logs(w): return
+	if groundworks.busy():   # (a quarter of the crew at most hauls the logs to the yard: the timber comes in while the cutting and digging go on)
+		var haulers := 0.0 if groundworks.team_short() else float(crew.size() % groundworks.team_size()) if groundworks.pack_open() else maxf(1.0, crew.size() / 4.0)   # (packing: whole teams of four first, only the hands left over haul; else a team of three waited forever for a fourth who kept hauling)
+		if crew.hauling() < haulers and crew.fetch_logs(w): return   # (the playtest: 176 logs sat by a long cutting job for three months while the build waited for timber)
 		if not groundworks.take_task(w, (w.node as Node3D).position): crew.go_home(w)
 		return
 	if crew.fetch_logs(w) or construction.assign(w): return

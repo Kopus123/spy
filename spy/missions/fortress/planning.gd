@@ -76,7 +76,7 @@ func setup(cl: Control, work_tools: Control, lines: Dictionary, talk_box: TalkBo
 		var b: Button = button.call(bar, names[k], 21, Vector2(120, 96)); tool_bs[k] = b
 		b.pressed.connect(func(): tool = "" if tool == k else k; _marks())
 	var undo: Button = button.call(bar, "되돌리기\nundo", 20, Vector2(120, 96)); undo.pressed.connect(_undo); tool_bs["_undo"] = undo
-	var rev: Button = button.call(bar, "검토\nreview", 22, Vector2(130, 96)); rev.pressed.connect(review); tool_bs["_review"] = rev
+	var rev: Button = button.call(bar, "검토\nreview", 22, Vector2(130, 96)); rev.pressed.connect(func(): if not box.double_tap(): review()); tool_bs["_review"] = rev   # (not a second tap on 다음 that landed here as the box closed)
 	cl.move_child(mode_b, -1)   # (on top of the bar, or the bar's background hides it)
 	info_l = Label.new(); info_l.add_theme_font_size_override("font_size", 17); info_l.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82))
 	info_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); info_l.add_theme_constant_override("outline_size", 4); bar.add_child(info_l)
@@ -99,7 +99,7 @@ func show_bar(map: bool) -> void:   # on the map: the switch; plan mode: this ba
 	mode_b.visible = map
 	bar.visible = map and on
 	if not map: sel = {}; panel.visible = false
-	look.show_handles(map and on, map)
+	look.show_handles(map, map)   # (the parts' markers on the map in every mode, so you can see the gates to pick; the points only in plan mode)
 	if map and on and not told.has("plan_intro"):
 		told.plan_intro = true; box.say(S.plan.intro, "", S.gloss, Callable())
 
@@ -109,7 +109,7 @@ func set_on(v: bool) -> void:
 	work_bar.visible = view.map_view and not on
 	show_bar(view.map_view)
 	if not on: tool = ""; sel = {}; panel.visible = false
-	_marks()
+	_marks(); look.draw()   # (plan mode and the work tools colour the map differently: the stretches still to build, the markers)
 
 
 func _marks() -> void:
@@ -167,12 +167,22 @@ func hit_seg(at: Vector2) -> Dictionary:
 	return best
 
 
+const PICK_CORE_PX := 16.0   # a tap this close to a gate's dot is the gate, even on its wall line
+
 func hit_part(at: Vector2) -> int:
 	var best := -1; var bd := SNAP_PX * 1.3
 	for i in parts.size():
 		var d := _scr(Vector2(parts[i].x, parts[i].z)).distance_to(at)
 		if d < bd: bd = d; best = i
 	return best
+
+
+func hit_pick(at: Vector2) -> Dictionary:   # picking what to build: {part} or {wall, seg}; a gate only where you tap its dot, a stretch beside it where you tap the line
+	var pi := hit_part(at); var s := hit_seg(at)
+	if pi < 0 or s.is_empty(): return {"part": pi} if pi >= 0 else s
+	var e := seg_ends(walls[s.wall], s.seg)
+	var pd := _scr(Vector2(parts[pi].x, parts[pi].z)).distance_to(at); var sd := dist_seg(at, _scr(e[0]), _scr(e[1]))
+	return {"part": pi} if pd < maxf(sd, PICK_CORE_PX) else s   # (the playtest: a short stretch between a gate and a floodgate could only be picked zoomed in; every tap toggled the gate)
 
 
 func _snap(p: Vector2, skip_wall := -1, skip_pt := -1) -> Vector2:   # onto a gate or another wall's point, if close on the screen

@@ -290,8 +290,12 @@ func busy() -> bool:   # ordered cells not finished yet
 	return not queued.is_empty()
 
 
-func cutting() -> bool:   # trees or brush ordered cut and not all down yet
-	return queued.values().any(func(q): return q.kind == "cut")
+func team_short() -> bool:   # a packing team waiting on hands
+	return teams.any(func(t): return t.state == "forming" and t.members.size() < team_size())
+
+
+func pack_open() -> bool:   # packing nobody's started yet
+	return queued.values().any(func(q): return q.kind == "pack" and not q.get("taken", false))
 
 
 func packing() -> bool:   # a packing team at work (or forming)
@@ -299,18 +303,20 @@ func packing() -> bool:   # a packing team at work (or forming)
 
 
 func wants_hands() -> bool:   # a patch nobody has taken, or a packing team that's short
-	return queued.keys().any(func(i): return not queued[i].get("taken", false)) or teams.any(func(t): return t.state == "forming" and t.members.size() < _team_size())
+	return queued.keys().any(func(i): return not queued[i].get("taken", false)) or team_short()
 
 
-func take_task(w: Dictionary, from: Vector3) -> bool:   # sends the worker to the nearest patch nobody has taken, or to a place in a packing team; false: nothing for them
-	var best := -1; var bd := INF
+func take_task(w: Dictionary, from: Vector3) -> bool:   # sends the worker to a patch nobody has taken (the jobs in the order you gave them, the nearest patch of it), or to a place in a packing team; false: nothing for them
+	var best := -1; var bd := INF; var br := 1 << 62   # (the playtest: nearest-first left a drain at 47/75 for seven months while cutting nearer the camp went on)
 	for i in queued:
 		if queued[i].get("taken", false): continue
+		var r := int(queued[i].get("ref", 0))
+		if r > br: continue
 		var d := Vector2((i % W) * STEP - from.x, (i / W) * STEP - from.z).length_squared()
-		if d < bd: bd = d; best = i
+		if r < br or d < bd: br = r; bd = d; best = i
 	if best < 0:   # nothing left to start: help a packing team that's short a pair of hands
 		for t in teams:
-			if t.state == "forming" and t.members.size() < _team_size(): _join(w, t); return true
+			if t.state == "forming" and t.members.size() < team_size(): _join(w, t); return true
 		return false
 	if queued[best].kind == "pack": return _join_team(w, best)
 	var cells: Array = []
@@ -404,7 +410,7 @@ func _join(w: Dictionary, t: Dictionary) -> void:
 
 func _join_team(w: Dictionary, cell: int) -> bool:   # packing takes four round one rammer: join a team that's short, or start one on this patch; false: not enough earth
 	for t in teams:
-		if t.members.size() < _team_size() and t.state == "forming": _join(w, t); return true
+		if t.members.size() < team_size() and t.state == "forming": _join(w, t); return true
 	var cells: Array = []
 	for dr in range(-1, 2):
 		for dc in range(-1, 2):
@@ -428,14 +434,14 @@ func _join_team(w: Dictionary, cell: int) -> bool:   # packing takes four round 
 	return true
 
 
-func _team_size() -> int:
+func team_size() -> int:   # four round a 달구, or all there are
 	return mini(int(S.team), crew.size())
 
 
 func _teams(dt: float) -> void:   # each team: all four in place, then the 달구 goes up and down; then the patch is packed
 	for t in teams.duplicate():
 		if t.state == "forming":
-			if t.members.size() >= _team_size() and t.members.all(func(m): return crew.in_place(m)):
+			if t.members.size() >= team_size() and t.members.all(func(m): return crew.in_place(m)):
 				t.state = "ram"; t.t = float(S.ram_time)
 				var ram := Node3D.new(); ram.position = t.center; ram.scale = Vector3.ONE * Ground.Q; add_child(ram); t.ram = ram   # 달구: a heavy stone with four rope handles
 				var stone := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.4; cy.bottom_radius = 0.46; cy.height = 0.7; cy.radial_segments = 8

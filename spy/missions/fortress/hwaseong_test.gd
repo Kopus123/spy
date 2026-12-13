@@ -56,8 +56,8 @@ func _shot(nm: String) -> void:
 
 func _finger(b: Control) -> void:   # (tester) a real touch on the middle of a button: down, up
 	var at := b.get_global_rect().get_center()
-	if b != box.next_b and Time.get_ticks_msec() - int(box.taps[1][0]) < 450 and at.distance_to(box.taps[1][1]) < 60:
-		await get_tree().create_timer(0.45, true, false, true).timeout   # (a person doesn't tap the same spot twice that fast; the game ignores it if they do)
+	if b != box.next_b and Time.get_ticks_msec() - int(box.taps[1][0]) < 850 and at.distance_to(box.taps[1][1]) < 60:
+		await get_tree().create_timer(0.85, true, false, true).timeout   # (a person doesn't tap the same spot twice that fast; the game ignores it if they do)
 	for down in [true, false]:
 		var t := InputEventScreenTouch.new(); t.index = 0; t.position = at; t.pressed = down; Input.parse_input_event(t)
 		await get_tree().create_timer(0.08).timeout
@@ -308,6 +308,8 @@ func _run_test() -> void:
 	while box.visible: await _finger(box.next_b)
 	_check(t_money() == m0p - n_pack * int(S.cost.pack) and t_queued().size() == n_pack, "다져라: the wages are paid")
 	view.toggle_map(); view.player.position = bc + Vector3(9, 0, 9); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position; view.yaw = 0.8; view.pitch = -0.35; view.dist = 16.0; view.place_camera()
+	var t0 := t_timber(); var big := stores.new_pile(bc + Vector3(30, 0, 30)); stores.stack_on(big, 400)   # (the bug: three killed, logs waiting; two hauled on and on while a team of three waited for a fourth)
+	crew.lose(3)
 	var saw_team := false; var shot_done := false; var killed := false
 	for k in 9000:
 		if t_queued().is_empty() and t_teams().is_empty(): break
@@ -323,8 +325,11 @@ func _run_test() -> void:
 	if box.visible: box.skip()
 	var used := n_pack * int(S.earth_per_pack)
 	_check(saw_team and ground.kind_of(bi) == "p" and ground.GROUND["p"][0] == "다진 땅", "four to a 달구, up and down: the trench is packed (다진 땅)")
-	_check(t_queued().is_empty() and t_teams().is_empty(), "one of a team killed, the rest at the camp: they're called back and the packing still gets done")
+	_check(t_queued().is_empty() and t_teams().is_empty(), "three killed with logs waiting, then one of a team: whole teams pack (only hands left over haul), the rest are called back, the packing gets done")
 	crew.hire(crew.missing())
+	stores.remove_pile(big); t_set_timber(t0)
+	for w in t_workers():
+		if w.state in ["fetch", "haul"]: w.logs = 0; w.fetch = 0; w.state = "pick"; (w.node.get_node("jige") as Node3D).visible = false
 	_check(t_earth() == e0 - used, "and the mounds give up their earth: 흙 %d → %d" % [e0, t_earth()])
 	view.toggle_map(); await get_tree().process_frame
 	if box.visible: box.skip()
@@ -424,11 +429,12 @@ func _run_test() -> void:
 		for i in pine_cells: near_cut = minf(near_cut, t_piles()[0].pos.distance_to(Vector3((i % W) * STEP, t_piles()[0].pos.y, (i / W) * STEP)))
 	_check(t_piles().size() == 1 and near_cut < t_piles()[0].pos.distance_to(t_yard().position) and ground.kind_of(int(t_piles()[0].pos.z / STEP) * W + int(t_piles()[0].pos.x / STEP)) != "r",
 		"the logs will be stacked at the foot of the hill (%.0f m from the nearest felled tree, %.0f m from the yard)" % [near_cut, t_piles()[0].pos.distance_to(t_yard().position)] if not t_piles().is_empty() else "a pile near the cutting")
-	var saw_jige := false; var most := 0; var hauled_during := false
+	var saw_jige := false; var most := 0; var hauled_during := false; var most_hauling := 0
 	for k in 12000:
 		if t_queued().is_empty() and t_piles().is_empty() and t_workers().all(func(w): return w.get("logs", 0) == 0): break
 		if not t_piles().is_empty(): most = maxi(most, int(t_piles()[0].logs))
 		if not t_queued().is_empty() and t_workers().any(func(w): return w.state == "haul"): hauled_during = true
+		if not t_queued().is_empty(): most_hauling = maxi(most_hauling, crew.hauling())
 		if box.visible and done_lines.has(box.ko_text): box.skip()   # (you tap the foreman's "done" away: it slows the site while it's up)
 		_process(TICK)
 		if t_workers().any(func(w): return w.node.get_node("jige").visible): saw_jige = true
@@ -436,7 +442,7 @@ func _run_test() -> void:
 			t_told()["_shot"] = true
 			view.player.position = t_piles()[0].pos + Vector3(6, 0, 9); view.target = view.player.position; view.yaw = 0.8; view.pitch = -0.35; view.dist = 16.0
 			view.toggle_map(); await get_tree().process_frame; await _shot("hwaseong_haul"); view.toggle_map()
-	_check(saw_jige and most > 0 and not hauled_during, "logs go on 지게 to the pile while they chop (%d at most); nobody crosses the map until the cutting's done" % most)
+	_check(saw_jige and most > 0 and hauled_during and most_hauling <= maxi(2, crew.size() / 4 + 1), "logs go on 지게 to the pile while they chop (%d at most); a few carry them on to the yard meanwhile (%d at once), so the timber comes in while the cutting goes on" % [most, most_hauling])
 	t_told().erase("_shot")
 	_check(t_logs_in_yard() > 0 and t_piles().is_empty(), "then they carry the pile to the timber yard (%d logs there)" % t_logs_in_yard())
 	_check(pines > 0 and t_timber() == pines * int(S.timber_per_pine) and not ground.has_pine(pi), "the pines come down: %d timber" % t_timber())

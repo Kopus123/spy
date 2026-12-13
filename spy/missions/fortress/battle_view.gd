@@ -103,7 +103,11 @@ func _finish() -> void:   # the fight is over: what happened, until you close it
 	result_l.text = ("✓ 막아냈습니다 · They were beaten off." if r.held else "⚠ 뚫렸습니다 · They broke into the town.") + \
 		"\nEnemy dead: %d · soldiers lost: %d of %d%s" % [r.enemy_dead, r.soldiers_dead, battle.friends.size(), ("\nTownspeople killed: %d" % r.civilians_dead) if int(r.civilians_dead) > 0 else ""]
 	result_pc.visible = true; result_pc.reset_size()
-	var scr := get_viewport_rect().size; result_pc.position = Vector2(scr.x - result_pc.size.x - 16, scr.y - result_pc.size.y - 16)   # (in a corner: the map shows where they got in)
+	var scr := get_viewport_rect().size; var sz := result_pc.size; var best := Vector2.ZERO; var fewest := 1 << 30   # (in a corner, the one that hides fewest of the rings: the map shows where they got in)
+	for c in [Vector2(scr.x - sz.x - 16, scr.y - sz.y - 16), Vector2(16, scr.y - sz.y - 16), Vector2(scr.x - sz.x - 16, 90), Vector2(16, 90)]:
+		var hid: int = battle.ways_in.values().filter(func(w): return Rect2(c, sz).grow(40).has_point(_p(w.at))).size()
+		if hid < fewest: fewest = hid; best = c
+	result_pc.position = best
 
 
 func _p(m: Vector2) -> Vector2:   # a point on the land → the screen
