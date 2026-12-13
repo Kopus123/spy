@@ -893,6 +893,7 @@ func _run_test() -> void:
 	_calendar_check()
 	await _plea_check()
 	await _roads_check()
+	await _sheds_check()
 	await _injuries_check()
 	await _war_check()
 	await _old_save_check()
@@ -918,7 +919,7 @@ func _market_check() -> void:
 	construction.selected.clear(); construction.psel.clear(); construction.psel.append(m)
 	await _finger(work.order_b); await _finger(box.choice("짓다")); await get_tree().process_frame; await _finger(box.choice("지어라"))
 	while box.visible: await _finger(box.next_b)
-	_check(not t_built(m) and t_note_shown("The market can't be built yet"), "brush where it goes: it can't be built until it's cleared")
+	_check(not t_built(m) and t_note_shown("It can't be built yet: trees or brush"), "brush where it goes: it can't be built until it's cleared")
 	var growing: Array = cells.filter(func(i): return ground.has_plants(i))
 	var was_map := view.map_view; var marks_before: Dictionary = t_painted().duplicate()
 	if not was_map: view.toggle_map()
@@ -933,7 +934,7 @@ func _market_check() -> void:
 	await get_tree().create_timer(0.5).timeout
 	construction.selected.append([0, 0])
 	await _finger(work.order_b)
-	_check(t_note_shown("Order the market on its own") and not box.visible, "picked with a stretch of wall: order it on its own (walls are 쌓다, a market 짓다)")
+	_check(t_note_shown("Order the market (and sheds) on their own") and not box.visible, "picked with a stretch of wall: order it on its own (walls are 쌓다, a market 짓다)")
 	construction.selected.clear()
 	await _finger(work.order_b)
 	_check(box.choice("짓다") != null and box.choice("쌓다") != null, "장터를 ___: 짓다 (build a building), or 쌓다 (stack)")
@@ -1182,6 +1183,53 @@ func _roads_check() -> void:
 	_check(copy.lines.size() == 1 and not (copy.lines[0].done as Array).has(false) and copy.speed_at(on) == float(S.roads.walk_mult), "the road is saved, built")
 	copy.queue_free()
 	if box.visible: box.skip()
+	road_at = mid; road_dir = (b - a).normalized()
+
+
+var road_at := Vector2.ZERO
+var road_dir := Vector2.ZERO
+
+
+# ---------------------------------------------------------------- sheds
+## 막사 · shed in 설계: placed anywhere (it stands on its own); ordered with the market's verb, 짓다; all timber. Its beds are
+## room to hire more hands; the crew sleeps at the nearest shed instead of walking back to the camp.
+func _sheds_check() -> void:
+	if box.visible: box.skip()
+	if not view.map_view: view.toggle_map()
+	var at := road_at + Vector2(-road_dir.y, road_dir.x) * 5.0   # beside the road, on the clear ground found for it
+	view.map_at = at; view.zoom(0.35); view.place_camera(); await get_tree().process_frame
+	if not plan.on: await _finger(plan.mode_b)
+	await _finger(plan.tool_bs.shed)
+	await _tap_world(at)
+	var sheds := plan.parts.filter(func(p): return p.kind == "shed")
+	_check(sheds.size() == 1 and not plan.loose(sheds[0]), "막사 · shed: placed where you tap; it stands on its own, off the walls")
+	await _finger(plan.tool_bs.shed); await _finger(plan.mode_b)
+	await _finger(work.tool_bs.build)
+	if box.visible: box.skip()
+	await _tap_world(at)
+	_check(construction.psel.has(sheds[0]) and work.cost_l.text.contains("막사 1"), "쌓기: tap it to pick it (%s)" % work.cost_l.text.replace("\n", " "))
+	await _finger(work.order_b)
+	_check(box.ko_text.begins_with("막사를") and box.choice("짓다") != null, "명령하기: 막사를 ___ : 짓다, like the market (a building)")
+	if box.choice("짓다") == null: box.skip(); return
+	await _finger(box.choice("짓다")); await get_tree().process_frame; await _finger(box.choice("지어라"))
+	while box.visible: await _finger(box.next_b)
+	_check(t_b(sheds[0]).get("stage", "") == "wood", "지어라: all timber, carted from the yard")
+	for k in 20000:
+		if construction.standing(sheds[0]): break
+		_process(TICK)
+		if box.visible and done_lines.has(box.ko_text): box.skip()
+	_check(construction.standing(sheds[0]), "the shed goes up: posts, plank walls, a thatched roof")
+	view.toggle_map(); view.player.position = Vector3(at.x + 7, 0, at.y + 7); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position; view.yaw = 0.8; view.pitch = -0.3; view.dist = 12.0; view.place_camera()
+	await get_tree().process_frame; await _shot("hwaseong_shed"); view.toggle_map()
+	if box.visible: box.skip()
+	var beds := construction.beds(sheds[0])
+	_check(crew.room() == int(S.crew) + beds and crew.missing() >= beds and hire_b.visible, "its %d beds: room to hire more hands (일꾼 구하기)" % beds)
+	crew.hire(crew.missing())
+	_check(crew.size() == int(S.crew) + beds and crew.unsheltered() == int(S.crew), "hired: %d workers; %d sleep in the shed, the first %d still in the camp's tents" % [crew.size(), beds, int(S.crew)])
+	var w: Dictionary = t_workers()[0]
+	_check(crew._bed(w).distance_to(Vector3(at.x, 0, at.y)) < 1.0, "the crew rests at the shed, not back at the camp")
+	var sv := crew.to_save(); var n := crew.size()
+	crew.from_save({"crew": n}); _check(crew.size() == n, "a crew past eight is saved and loaded at its size")
 
 
 # ---------------------------------------------------------------- workers hurt
@@ -1191,7 +1239,7 @@ func _injuries_check() -> void:
 	if box.visible: box.skip()
 	crew.hire(crew.missing()); crew.heal(999)
 	for k in 5: _process(TICK)
-	injuries.held_off = false; injuries.rng.seed = 3
+	injuries.held_off = false; injuries.rng.seed = 3; injuries.since_rest = 0   # (rested: the days so far would make them sick)
 	var I: Dictionary = injuries.I; var odds0: Dictionary = I.odds.duplicate(true); var fall0: float = I.fall_per_m
 	var n0 := crew.size(); var m0 := t_money()
 	I.odds.battle = [1.0, 0.0, 0.0]

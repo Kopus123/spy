@@ -38,14 +38,15 @@ func refresh() -> void:
 
 
 func _part_panel(p: Dictionary) -> void:
-	var kinds := {"gate": "문 · gate", "tower": "망루 · watchtower", "floodgate": "수문 · floodgate", "market": "장터 · market"}
+	var kinds := {"gate": "문 · gate", "tower": "망루 · watchtower", "floodgate": "수문 · floodgate", "market": "장터 · market", "shed": "막사 · shed"}
 	_title(("%s · %s" % [p.ko, p.en]) if p.king else kinds[p.kind])
 	if p.king: _line("전하께서 정하신 자리 · placed by the King")
-	if p.kind == "market": _line("성 안 · inside the walls" if plan.inside_walls(Vector2(p.x, p.z)) else "성 밖 · outside the walls: the King wants it inside")
+	if p.kind == "shed": _line("일꾼 %d명이 잠 · sleeps %d workers; keeps the timber and rice by it dry" % [plan.construction.beds(p), plan.construction.beds(p)])
+	elif p.kind == "market": _line("성 안 · inside the walls" if plan.inside_walls(Vector2(p.x, p.z)) else "성 밖 · outside the walls: the King wants it inside")
 	else: _line("성벽에 붙음 · on a wall" if plan.on_wall(p) else "성벽에 안 붙음: 무너짐 · not on a wall: it will fall")
-	var base: float = {"gate": Construction.GATE_L, "tower": Construction.TOWER_L, "floodgate": Construction.PASSAGE, "market": Construction.MARKET_L}[p.kind] / Q   # real metres at size 1
+	var base: float = {"gate": Construction.GATE_L, "tower": Construction.TOWER_L, "floodgate": Construction.PASSAGE, "market": Construction.MARKET_L, "shed": Construction.SHED_L}[p.kind] / Q   # real metres at size 1
 	_stepper_m("너비 · width" if p.kind != "floodgate" else "물길 너비 · passage width", p, base)
-	if p.kind != "market": _options("재료 · material", p, "mat", [["돌", "stone", "stone"], ["벽돌", "brick", "brick"]])   # (a market's stalls are timber)
+	if not p.kind in ["market", "shed"]: _options("재료 · material", p, "mat", [["돌", "stone", "stone"], ["벽돌", "brick", "brick"]])   # (a market's stalls are timber)
 	if p.kind == "tower":   # the watchtower's own settings (the user's list: height, material, windows, embrasures, a pavilion on top)
 		_stepper("높이 · height", p, "h", 5, 14, "m")
 		_stepper("총안 · gun holes (a face)", p, "guns", 0, 6, "")

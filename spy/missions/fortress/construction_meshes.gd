@@ -149,6 +149,7 @@ func _part_piece(p: Dictionary) -> String:
 	elif p.kind == "tower": _squashed(st, p, _draw_tower)
 	elif p.kind == "floodgate": _draw_floodgate(st, p)
 	elif p.kind == "market": _draw_market(st, p)
+	elif p.kind == "shed": _draw_shed(st, p)
 	return _piece("p%d" % p.id, st.commit())
 
 
@@ -334,6 +335,23 @@ func _draw_floodgate(st: SurfaceTool, p: Dictionary) -> void:   # the cofferdam 
 	if fw >= 0.45:
 		for sb in [-1.0, 1.0]: _lbox(st, top + acr * sb * df / 2 + Vector3(0, ph - 0.22 * V, 0), a3 * (lf + 0.2), 0.2, 0.24 * V, Color(0.3, 0.42, 0.36))
 	if fw >= 0.7: _hip(st, top + Vector3(0, ph, 0), dir, lf + 1.2, df + 1.2, (0.9 + 0.2 * sz) * V, TILE if fw >= 0.9 else Color(0.62, 0.48, 0.3))
+
+
+func _draw_shed(st: SurfaceTool, p: Dictionary) -> void:   # a workers' shed (막사): posts go up first, then the plank walls, then the thatched roof, as the timber comes
+	var b: Dictionary = con.built[p.id]; var rr: Array = con.part_rect(p); var c2: Vector2 = rr[0]; var L: float = rr[2]; var D: float = rr[3]
+	var gy: float = ground.height_at(c2.x, c2.y); var a3 := Vector3(1, 0, 0)
+	var wood := Color(0.4, 0.26, 0.14); var thatch := Color(0.55, 0.42, 0.2); var sh := 2.2 * HQ
+	var f := 1.0 if b.state == "done" else float(b.wood) / maxf(con.gate_timber(p), 1)
+	_lbox(st, Vector3(c2.x, gy - 0.25, c2.y), a3 * L, D, 0.28, Color(0.6, 0.52, 0.4))   # (the floor, trodden flat)
+	var n := maxi(2, roundi(L / 1.0))
+	for i in n + 1:   # posts down both long sides
+		if float(i) / (n + 1) * 0.4 >= f: break
+		for sg in [-1.0, 1.0]: _lbox(st, Vector3(c2.x - L / 2 + L * i / n, gy, c2.y + sg * D * 0.45), a3 * 0.1, 0.1, sh, wood)
+	if f > 0.4:   # the plank walls (a door gap in the front)
+		_lbox(st, Vector3(c2.x, gy, c2.y + D * 0.46), a3 * L, 0.05, sh * clampf((f - 0.4) / 0.3, 0.1, 1.0), wood.darkened(0.15))
+		_lbox(st, Vector3(c2.x - L * 0.3, gy, c2.y - D * 0.46), a3 * L * 0.4, 0.05, sh * clampf((f - 0.4) / 0.3, 0.1, 1.0), wood.darkened(0.15))
+		_lbox(st, Vector3(c2.x + L * 0.3, gy, c2.y - D * 0.46), a3 * L * 0.4, 0.05, sh * clampf((f - 0.4) / 0.3, 0.1, 1.0), wood.darkened(0.15))
+	if f > 0.7: _hip(st, Vector3(c2.x, gy + sh, c2.y), Vector2(1, 0), L * 1.06, D * 1.2, 0.9 * HQ * clampf((f - 0.7) / 0.3, 0.2, 1.0), thatch)   # the thatched roof
 
 
 func _draw_market(st: SurfaceTool, p: Dictionary) -> void:   # the King's market: a trodden square, footing stones, then stall after stall along both sides of its street (posts, plank walls, a thatched roof, an open front)

@@ -223,6 +223,7 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	construction.ordered.connect(func(): told.built_any = true)
 	letters = Letters.new(); letters.name = "Letters"; add_child(letters); letters.setup(box, notes, S.gloss)
 	groundworks.happened.connect(letters.heard); construction.happened.connect(letters.heard)
+	construction.happened.connect(func(ev: String): if ev in ["shed_built", "fell", "washed_out"]: _housing.call_deferred())   # (a shed up, or one gone: once its record says so)
 	letters.changed.connect(func(): dirty_save = true; _letter_text())
 	letter_b = _button(cl, "편지\nletter", 16, Vector2(116, 52)); letter_b.pressed.connect(func(): letter_view.open())
 	plea = Plea.new(); plea.name = "Plea"; add_child(plea); plea.setup(treasury, construction.left_to_build, int(C.money), func() -> float: return calendar.clock)
@@ -396,19 +397,24 @@ func _market_inside() -> bool:   # (the town grows faster once the King's market
 	return plan.parts.any(func(p): return p.kind == "market" and construction.standing(p) and plan.inside_walls(Vector2(p.x, p.z)))
 
 
-func _war_buttons() -> void:   # hire (once workers were killed), skip ahead (after 완공, until the big attack)
+func _war_buttons() -> void:   # hire (once workers were killed, or a shed has beds), skip ahead (after 완공, until the big attack)
 	hire_b.visible = crew.missing() > 0
 	skip_b.visible = war.finished and war.outcome == ""
 	if skip_b.visible: skip_b.text = "건너뛰기 %d일\nskip ahead" % war.days_left()
 
 
-func _hire() -> void:   # workers to replace the dead: you tell the foreman, in Korean
+func _housing() -> void:   # the sheds standing: where the crew sleeps, and room to hire more
+	crew.beds = construction.sheds_up().map(func(p): return [Vector3(p.x, 0, p.z), construction.beds(p)])
+	_war_buttons()
+
+
+func _hire() -> void:   # workers to replace the dead, or for a new shed's beds: you tell the foreman, in Korean
 	order_talk.ask(S.jobs.hire, S.jobs.hire.frame, func(v: Dictionary, lines: Array):
 		var n := crew.missing(); var cost := n * int(S.war.hire_fee)
 		if not v.get("right", false): order_talk.wrong_word(v, cost / 4, lines); return
 		if not order_talk.can_pay(cost, lines): return
 		treasury.pay(cost); crew.hire(n); crew.wake(); lines.append({"who": OrderTalk.F, "ko": S.yes})
-		notes.announce("Hired %d workers to replace the dead, %s냥 to take them on." % [n, Treasury.fmt(cost)]); dirty_save = true; _war_buttons())
+		notes.announce("Hired %d workers, %s냥 to take them on." % [n, Treasury.fmt(cost)]); dirty_save = true; _war_buttons())
 
 
 func _rest() -> void:   # a day off for the crew: you tell the foreman, in Korean; the day passes at once (time moves only while they work)
@@ -470,6 +476,7 @@ func _restore(sv: Dictionary) -> void:   # after the land and plants are built: 
 	if sv.is_empty(): return
 	for k in sv.get("told", []): told[k] = true
 	for s in _saved(): s.from_save(sv)
+	_housing()
 	if groundworks.busy() or not stores.piles.is_empty(): crew.wake()
 	_letter_text()
 	var granted_before := treasury.granted

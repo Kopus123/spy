@@ -25,6 +25,7 @@ var workers: Array = []                    # {node, state, t, home; on a patch: 
 var foreman: Node3D
 var camp_at := Vector3.ZERO
 var burying := false                       # some killed in an attack are still finishing the load in hand
+var beds: Array = []                       # [where, how many] for each shed standing: the crew sleeps at the nearest; room for more hands
 
 
 func setup(land: Ground, store: Stores, lines: Dictionary, material: Callable, box: Callable, sphere: Callable) -> void:   # eight workers and their foreman at the camp; the timber yard beside it
@@ -67,8 +68,28 @@ func _bury() -> void:
 	burying = workers.any(func(w): return w.get("doomed", false))
 
 
-func missing() -> int:   # workers short of a full crew (the dead, not yet replaced)
-	return maxi(0, int(S.crew) - workers.filter(func(w): return not w.get("doomed", false)).size())
+func missing() -> int:   # workers short of a full crew: the dead not yet replaced, and room in the sheds
+	return maxi(0, room() - workers.filter(func(w): return not w.get("doomed", false)).size())
+
+
+func room() -> int:   # the camp's tents (site.json's crew), and the beds in the sheds
+	var n := int(S.crew)
+	for b in beds: n += int(b[1])
+	return n
+
+
+func unsheltered() -> int:   # the ones with no bed in a shed (in the camp's tents: cold in winter, wet in the rain)
+	var n := 0
+	for b in beds: n += int(b[1])
+	return maxi(0, workers.filter(func(w): return not w.get("doomed", false)).size() - n)
+
+
+func _bed(w: Dictionary) -> Vector3:   # where they go to rest: the nearest shed, or the camp
+	var best: Vector3 = w.home; var bd := INF; var at: Vector3 = (w.node as Node3D).position
+	for b in beds:
+		var d: float = at.distance_to(b[0])
+		if d < bd: bd = d; best = b[0]
+	return best
 
 
 func to_save() -> Dictionary:
@@ -79,6 +100,7 @@ func to_save() -> Dictionary:
 func from_save(sv: Dictionary) -> void:   # (a crew made smaller by an attack stays smaller)
 	var n := int(sv.get("crew", workers.size()))
 	while workers.size() > n: var w: Dictionary = workers.pop_back(); (w.node as Node3D).queue_free()
+	if workers.size() < n: hire(n - workers.size())   # (hired past eight, with sheds to sleep in)
 	var hurt: Array = sv.get("hurt", [])
 	for k in mini(hurt.size(), workers.size()): workers[k].hurt = int(hurt[k]); workers[k].state = "hurt"   # (laid up at the camp, where they start)
 
@@ -224,8 +246,8 @@ func _work(w: Dictionary, dt: float) -> void:   # the job at hand; logs go on th
 		"pick":
 			if int(w.get("hurt", 0)) > 0: w.state = "hurt_go"; _hands(w, false)
 			elif not w.get("doomed", false): find_work.call(w)
-		"hurt_go":   # hurt: back to the camp, to be looked after
-			if walk(w, w.home, dt): w.state = "hurt"
+		"hurt_go":   # hurt: back to the camp (or the nearest shed), to be looked after
+			if walk(w, _bed(w), dt): w.state = "hurt"
 		"hurt": pass
 		"go":
 			var STEP := ground.STEP; var c: int = w.cells[0]
@@ -274,7 +296,7 @@ func _work(w: Dictionary, dt: float) -> void:   # the job at hand; logs go on th
 		"home":
 			if work_waiting.call() or not stores.pile_to_fetch(n.position).is_empty():
 				w.state = "pick"; return
-			if walk(w, w.home, dt): w.state = "idle"
+			if walk(w, _bed(w), dt): w.state = "idle"   # (the nearest shed, if one stands: less walking than back to the camp)
 
 
 func drop_empty_piles() -> void:

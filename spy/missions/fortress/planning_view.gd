@@ -116,6 +116,8 @@ func draw() -> void:   # the walls as a see-through model in place, the surveyor
 				var n := int(p.get("arches", 5.0)); var span := plan.flood_span(p); var d3 := Vector3(dir.x, 0, dir.y)
 				for q in n + 1: _box(st, c + d3 * (-span / 2 + 0.275 * sz + q * 1.85 * sz), d3 * 0.55 * sz, 3.0 * sz, 1.8 * sz * V, col)
 				_box(st, c + Vector3(0, 1.8 * sz * V, 0), d3 * span, 3.0 * sz, 0.5 * sz * V, col)
+			"shed":   # a long low hut: posts and a thatched roof
+				_box(st, c, Vector3(plan.Construction.SHED_L * sz, 0, 0), plan.Construction.SHED_D * sz, 0.9 * V, col)
 			"market":   # its square, and the two rows of stalls along its street
 				var L := plan.Construction.MARKET_L * sz; var D := plan.Construction.MARKET_D * sz
 				_box(st, c, Vector3(L, 0, 0), D, 0.1, col)
@@ -132,7 +134,7 @@ func draw_handles() -> void:   # the points you can drag, sized to stay the same
 		if not plan.on: continue
 		for pi in plan.walls[wi].pts.size(): pts.append([plan.walls[wi].pts[pi], Color(1, 0.85, 0.3) if plan.sel.get("wall", -1) == wi else Color(1, 1, 1), 1.0])
 	if plan.view.map_view:   # the parts, as markers you can find on the map: gold gates, orange towers, blue floodgates; red if off the walls (the King's spots with no wall yet: pale)
-		var kc := {"gate": Color(0.95, 0.75, 0.2), "tower": Color(0.95, 0.5, 0.15), "floodgate": Color(0.25, 0.65, 1.0), "market": Color(0.45, 0.85, 0.35)}
+		var kc := {"gate": Color(0.95, 0.75, 0.2), "tower": Color(0.95, 0.5, 0.15), "floodgate": Color(0.25, 0.65, 1.0), "market": Color(0.45, 0.85, 0.35), "shed": Color(0.75, 0.55, 0.35)}
 		for i in plan.parts.size():
 			var p: Dictionary = plan.parts[i]
 			var big := 1.5; var col: Color = Color(1, 1, 0.6) if plan.sel.get("part", -1) == i else (kc[p.kind] if not plan.loose(p) else (Color(0.85, 0.8, 0.65) if plan.only_a_spot(p) else Color(0.95, 0.2, 0.15)))

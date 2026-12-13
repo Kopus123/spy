@@ -35,8 +35,8 @@ var groundworks: Groundworks     # marking the trench (set before setup)
 var stores: Node3D              # timber, earth (set before setup)
 var roads: Node3D               # the roads: 길 · road draws one (set once it's up)
 var walls: Array = []          # {pts: [Vector2], closed: bool, segs: [settings]}: settings per stretch (pts[k] → pts[k+1])
-var parts: Array = []          # {kind: gate / tower / floodgate / market, x, z, size, mat, king: bool, key, ko}
-var tool := ""                 # "", wall, road, gate, tower, floodgate, market, delete
+var parts: Array = []          # {kind: gate / tower / floodgate / market / shed, x, z, size, mat, king: bool, key, ko}
+var tool := ""                 # "", wall, road, gate, tower, floodgate, market, shed, delete
 var sel := {}                  # {wall, seg} or {part}
 var scope_all := false         # settings change the whole wall, not just the stretch
 var history: Array = []        # undo
@@ -72,11 +72,11 @@ func setup(cl: Control, work_tools: Control, lines: Dictionary, talk_box: TalkBo
 	var bg := Panel.new(); var st := StyleBoxTexture.new(); st.texture = load("res://ui/dlg_frame.jpg")
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]: st.set_texture_margin(side, 40)
 	bg.add_theme_stylebox_override("panel", st); bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; bar.add_child(bg)
-	var names := {"wall": "성벽\nwall", "road": "길\nroad", "gate": "문\ngate", "tower": "망루\ntower", "floodgate": "수문\nfloodgate", "market": "장터\nmarket", "delete": "지우기\ndelete"}
-	for k in ["wall", "road", "gate", "tower", "floodgate", "market", "delete"]:
-		var b: Button = button.call(bar, names[k], 21, Vector2(114, 96)); tool_bs[k] = b
+	var names := {"wall": "성벽\nwall", "road": "길\nroad", "gate": "문\ngate", "tower": "망루\ntower", "floodgate": "수문\nfloodgate", "market": "장터\nmarket", "shed": "막사\nshed", "delete": "지우기\ndelete"}
+	for k in ["wall", "road", "gate", "tower", "floodgate", "market", "shed", "delete"]:
+		var b: Button = button.call(bar, names[k], 21, Vector2(108, 96)); tool_bs[k] = b
 		b.pressed.connect(func(): tool = "" if tool == k else k; _marks())
-	var undo: Button = button.call(bar, "되돌리기\nundo", 20, Vector2(120, 96)); undo.pressed.connect(_undo); tool_bs["_undo"] = undo
+	var undo: Button = button.call(bar, "되돌리기\nundo", 20, Vector2(108, 96)); undo.pressed.connect(_undo); tool_bs["_undo"] = undo
 	var rev: Button = button.call(bar, "검토\nreview", 22, Vector2(130, 96)); rev.pressed.connect(func(): if not box.double_tap(): review()); tool_bs["_review"] = rev   # (not a second tap on 다음 that landed here as the box closed)
 	cl.move_child(mode_b, -1)   # (on top of the bar, or the bar's background hides it)
 	info_l = Label.new(); info_l.add_theme_font_size_override("font_size", 17); info_l.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82))
@@ -90,7 +90,7 @@ func layout(r: Vector2) -> void:
 	mode_b.position = Vector2(8, r.y - 108)
 	bar.position = Vector2(0, r.y - 120); bar.size = Vector2(r.x, 120)
 	var x := 128.0
-	for k in ["wall", "road", "gate", "tower", "floodgate", "market", "delete", "_undo"]: tool_bs[k].position = Vector2(x, 12); x += 118
+	for k in ["wall", "road", "gate", "tower", "floodgate", "market", "shed", "delete", "_undo"]: tool_bs[k].position = Vector2(x, 12); x += 112
 	tool_bs["_review"].position = Vector2(x, 12); x += 140
 	_place_info()
 	panel.position = Vector2(16, 14)   # (at the top: tall settings stay clear of the tool bar)
@@ -272,11 +272,11 @@ func _release(at: Vector2) -> void:
 	sketch.clear(); look.draw_sketch()
 	if not tap: return
 	# a tap
-	if tool in ["gate", "tower", "floodgate", "market"] and hit_part(at) >= 0: _select(at); return   # (tapped on one that's there: it opens; never a second on top of it)
+	if tool in ["gate", "tower", "floodgate", "market", "shed"] and hit_part(at) >= 0: _select(at); return   # (tapped on one that's there: it opens; never a second on top of it)
 	match tool:
 		"gate":
 			if not _gate_end(at): _place(tool, at)
-		"tower", "floodgate", "market": _place(tool, at)
+		"tower", "floodgate", "market", "shed": _place(tool, at)
 		"delete": _delete_at(at)
 		_:
 			if tool == "wall":   # tap on the line: a new point there
@@ -361,7 +361,7 @@ func _place(kind: String, at: Vector2) -> void:   # tapped on a wall: it sits in
 		for h in _crosses_stream():
 			if (h as Vector2).distance_to(p) < bd: bd = (h as Vector2).distance_to(p); best = h
 		if best != null: p = best; s = {}
-	if not s.is_empty() and kind != "market":   # (onto the wall; a market stands on its own, inside)
+	if not s.is_empty() and not kind in ["market", "shed"]:   # (onto the wall; a market stands on its own, inside)
 		var e := seg_ends(walls[s.wall], s.seg); var a: Vector2 = e[0]; var b: Vector2 = e[1]
 		var t := clampf(((p as Vector2) - a).dot(b - a) / maxf((b - a).length_squared(), 0.0001), 0, 1); p = a + (b - a) * t
 	_save_undo()
@@ -529,6 +529,7 @@ func part_cost(p: Dictionary) -> int:   # a gate (the King's north and south one
 		"gate": return roundi(float(c.gate_big if p.get("king", false) and p.get("key", "") in ["north", "south"] else c.gate) * sz)
 		"floodgate": return roundi(float(c.floodgate) * sz * float(p.get("arches", 5.0)) / 5.0 + float(c.flood_grate) * float(p.get("arches", 5.0)) * sz * (1.0 if p.get("grates", "yes") == "yes" else 0.0) + (float(c.flood_roof) * sz if p.get("roof", "yes") == "yes" else 0.0))
 		"market": return roundi(float(c.market) * sz * sz)   # (its area: wider is deeper too)
+		"shed": return roundi(float(c.shed) * sz)
 		"tower": return roundi(float(c.tower) * sz * float(p.get("h", 8.0)) / 8.0 + float(c.tower_window) * float(p.get("win", 0.0)) * 3 * sz + (float(c.tower_roof) * sz if p.get("roof", "yes") == "yes" else 0.0))
 	return roundi(float(c[p.kind]) * sz)
 
@@ -581,7 +582,7 @@ func seg_near(q: Vector2) -> Dictionary:   # the stretch a part sits on (its set
 
 
 func loose(p: Dictionary) -> bool:   # a part that needs a wall and has none (it falls): not a market, which stands on its own
-	return p.kind != "market" and not on_wall(p)
+	return not p.kind in ["market", "shed"] and not on_wall(p)
 
 
 func inside_walls(q: Vector2) -> bool:   # inside a closed ring of wall (the King's market must be)
