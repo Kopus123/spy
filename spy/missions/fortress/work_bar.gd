@@ -32,6 +32,7 @@ func setup(button: Callable, style_fn: Callable, works: Groundworks, building: C
 		var b: Button = button.call(self, {"cut": "베기\ncut", "dig": "파기\ndig", "pack": "다지기\npack", "drain": "물 빼기\ndrain", "build": "쌓기\nbuild", "erase": "지우기\nerase"}[k], 21, Vector2(120, 96))
 		b.pressed.connect(func():
 			tool = "" if tool == k else k; _tool_marks()
+			if tool == "cut": groundworks.notes.announce("베기 · cut: the pines (소나무) stand on the grey hill and give timber; the green patches are brush (덤불), cleared for nothing.", false, "cut_how")   # (the playtester cut the brush for timber and got none)
 			if tool == "pack": groundworks.notes.announce("다지기 · pack: tap a dug trench to mark all of it, or drag to paint part of it.", false, "pack_how"))
 		tool_bs[k] = b
 	cost_l = Label.new(); cost_l.add_theme_font_size_override("font_size", 20); cost_l.add_theme_color_override("font_color", Color(0.96, 0.92, 0.82))

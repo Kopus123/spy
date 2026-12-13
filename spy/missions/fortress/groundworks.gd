@@ -424,6 +424,7 @@ func _join_team(w: Dictionary, cell: int) -> bool:   # packing takes four round 
 	c /= cells.size(); c.y = ground.height_at(c.x, c.z)
 	var t := {"cells": cells, "members": [], "center": c, "state": "forming", "t": 0.0, "need": need, "ram": null}
 	teams.append(t); _join(w, t)
+	crew.wake()   # (a new team needs four: call the idle back from the camp, or after deaths a team of three waits forever for hands that went home)
 	return true
 
 

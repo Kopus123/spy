@@ -195,6 +195,7 @@ func _run_test() -> void:
 	var camp := Vector3(W * STEP * Crew.CAMP.x, 0, H * STEP * Crew.CAMP.y)
 	var bc := _find("b", camp); var bi := int(bc.z / STEP) * W + int(bc.x / STEP)
 	await _finger(work.tool_bs.cut)
+	_check(t_note_shown("베기 · cut: the pines (소나무) stand on the grey hill"), "베기 in hand: a note says where the pines are (timber) and what's only brush")
 	for o in [Vector3(0, 0, 0), Vector3(3, 0, 0), Vector3(0, 0, 3), Vector3(3, 0, 3)]: groundworks.paint_at(view.cam.unproject_position(bc + o), work.tool)
 	var n_cut := t_painted().size()
 	_check(n_cut > 4 and t_painted().has(bi) and t_painted().values().all(func(k): return k == "cut") and groundworks.cost("cut") > 0, "베기: paint the brush (%d cells, %s냥)" % [n_cut, Treasury.fmt(groundworks.cost("cut"))])
@@ -307,16 +308,23 @@ func _run_test() -> void:
 	while box.visible: await _finger(box.next_b)
 	_check(t_money() == m0p - n_pack * int(S.cost.pack) and t_queued().size() == n_pack, "다져라: the wages are paid")
 	view.toggle_map(); view.player.position = bc + Vector3(9, 0, 9); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position; view.yaw = 0.8; view.pitch = -0.35; view.dist = 16.0; view.place_camera()
-	var saw_team := false; var shot_done := false
+	var saw_team := false; var shot_done := false; var killed := false
 	for k in 9000:
 		if t_queued().is_empty() and t_teams().is_empty(): break
 		_process(TICK)
 		if t_teams().any(func(t): return t.state == "ram" and t.members.size() == 4): saw_team = true
+		if saw_team and not killed:   # (the bug: one of a team killed in an attack, the rest of the crew at the camp; the three left waited forever for a fourth)
+			killed = true; var tm: Dictionary = t_teams().filter(func(t): return t.state == "ram")[0]
+			tm.members[0].doomed = true; crew.burying = true
+			for w in t_workers():
+				if not tm.members.has(w): w.state = "idle"
 		if saw_team and not shot_done:
 			shot_done = true; await get_tree().process_frame; await _shot("hwaseong_pack")
 	if box.visible: box.skip()
 	var used := n_pack * int(S.earth_per_pack)
 	_check(saw_team and ground.kind_of(bi) == "p" and ground.GROUND["p"][0] == "다진 땅", "four to a 달구, up and down: the trench is packed (다진 땅)")
+	_check(t_queued().is_empty() and t_teams().is_empty(), "one of a team killed, the rest at the camp: they're called back and the packing still gets done")
+	crew.hire(crew.missing())
 	_check(t_earth() == e0 - used, "and the mounds give up their earth: 흙 %d → %d" % [e0, t_earth()])
 	view.toggle_map(); await get_tree().process_frame
 	if box.visible: box.skip()
@@ -903,8 +911,18 @@ func _market_check() -> void:
 	await _finger(work.order_b); await _finger(box.choice("짓다")); await get_tree().process_frame; await _finger(box.choice("지어라"))
 	while box.visible: await _finger(box.next_b)
 	_check(not t_built(m) and t_note_shown("The market can't be built yet"), "brush where it goes: it can't be built until it's cleared")
-	for i in cells:
-		if ground.has_plants(i): ground.remove_plant(i)
+	var growing: Array = cells.filter(func(i): return ground.has_plants(i))
+	var was_map := view.map_view; var marks_before: Dictionary = t_painted().duplicate()
+	if not was_map: view.toggle_map()
+	view.map_at = Vector2(m.x, m.z); view.place_camera(); await get_tree().process_frame
+	for i in growing:   # 베기 painted where it grows, as a finger would (the playtester's market spot marked nothing)
+		groundworks.paint_at(view.cam.unproject_position(Vector3((i % W) * STEP + STEP / 2, ground.height_at((i % W) * STEP + STEP / 2, (i / W) * STEP + STEP / 2), (i / W) * STEP + STEP / 2)), "cut")
+	_check(growing.all(func(i): return t_painted().get(i, "") == "cut"), "베기 over it marks what grows there (%d of %d cells)" % [growing.filter(func(i): return t_painted().get(i, "") == "cut").size(), growing.size()])
+	groundworks.painted = marks_before   # (the brush caught growing cells round it too: back as they were)
+	for i in growing: ground.remove_plant(i)
+	if not was_map: view.toggle_map()
+	while box.visible: box.skip()   # (the map's opening line, if it spoke)
+	await get_tree().create_timer(0.5).timeout
 	construction.selected.append([0, 0])
 	await _finger(work.order_b)
 	_check(t_note_shown("Order the market on its own") and not box.visible, "picked with a stretch of wall: order it on its own (walls are 쌓다, a market 짓다)")
