@@ -40,7 +40,8 @@ var selected: Array = []        # [wall index, stretch] picked to build
 var psel: Array = []            # gates picked to build (the plan's part dictionaries)
 var built := {}                 # stretch or part id → its building record: {state (building / stopped / done / cracked / damaged / repairing / fallen), harm, was (the state before the damage), hit (where along it), done, weak, stone, ref, paid, timber_paid; a part: stage, wood, loose, dam…}
 var jobs: Array = []            # {wall, seg | part, ref, units, stone, due, reserved, next, pos, pile, t}
-var carts: Array = []           # {node, job, n, goal, back, wait, home}
+var carts: Array = []           # {node, job, n, goal, back, wait, home, path: the points to drive through (along a road)}
+var roads: Node3D               # the roads: the carts' way and how fast they go on it (set once it's up)
 const ConstructionMeshes = preload("res://missions/fortress/construction_meshes.gd")
 var meshes: ConstructionMeshes  # what's built, drawn (construction_meshes.gd)
 var dirty := true               # everything to be redrawn (a load, an order, something called off)
@@ -172,6 +173,7 @@ func seg_of(pick: Array) -> Dictionary:
 
 func toggle_pick(at: Vector2) -> void:   # tap a gate or a stretch: picked / not picked
 	var hit: Dictionary = plan.hit_pick(at); var pi: int = hit.get("part", -1)
+	if pi < 0 and roads != null and roads.hit_px(at) < (INF if hit.is_empty() else plan.seg_px(hit, at)): roads.toggle_pick(at); return   # (a road, nearer the finger than any stretch: picked like one, ordered on its own)
 	if pi >= 0:
 		var p: Dictionary = plan.parts[pi]
 		if plan.only_a_spot(p): notes.announce("That's where the King wants %s. Run a wall through it first; then the gate can be built." % p.ko); return
@@ -636,23 +638,30 @@ func _cart(job: Dictionary, n: int, wait: float, from: Vector3, wood := false) -
 		for q in 5: blk.call(c, Vector3(0.22, 0.22, 2.6), Vector3(-0.5 + (q % 3) * 0.5, 1.2 + (q / 3) * 0.22, -0.2), lg)
 	else:
 		for q in 4: blk.call(c, Vector3(0.55, 0.4, 0.5), Vector3(-0.3 + (q % 2) * 0.6, 1.25, -0.6 + (q / 2) * 0.8), stone)
-	carts.append({"node": c, "job": job, "n": n, "goal": job.pos + Vector3(0, 0, -0.9), "back": false, "wait": wait, "home": from, "wood": wood})
+	var goal: Vector3 = job.pos + Vector3(0, 0, -0.9)
+	carts.append({"node": c, "job": job, "n": n, "goal": goal, "back": false, "wait": wait, "home": from, "wood": wood, "path": _way(from, goal)})
 
 
 func _drive(c: Dictionary, dt: float) -> void:
 	if c.wait > 0: c.wait -= dt; return
 	var n: Node3D = c.node; n.visible = true
-	var to: Vector3 = c.goal - n.position; to.y = 0
+	var path: Array = c.get("path", [])
+	var to: Vector3 = (path[0] if not path.is_empty() else c.goal) - n.position; to.y = 0
 	if to.length() > 0.6:
-		n.position += to.normalized() * minf(to.length(), float(B().cart_speed) * dt); n.position.y = ground.height_at(n.position.x, n.position.z); n.rotation.y = atan2(to.x, to.z); return
+		n.position += to.normalized() * minf(to.length(), float(B().cart_speed) * (roads.speed_at(n.position, true) if roads != null else 1.0) * dt); n.position.y = ground.height_at(n.position.x, n.position.z); n.rotation.y = atan2(to.x, to.z); return
+	if not path.is_empty(): path.pop_front(); return   # (the next bend of the road)
 	if not c.back:   # unloaded at the pile
 		var job: Dictionary = c.job
 		_b(job).stone += int(c.n); job.due -= int(c.n); _show_pile(job)
 		for k in n.get_children():
 			if k is MeshInstance3D and k.position.y > 1.1: k.queue_free()
-		c.back = true; c.goal = c.home
+		c.back = true; c.goal = c.home; c.path = _way(n.position, c.home)
 		crew.wake()
 	else: carts.erase(c); n.queue_free()
+
+
+func _way(a: Vector3, b: Vector3) -> Array:   # the way a cart goes: along built road where that's quicker
+	return roads.route(a, b) if roads != null else []
 
 
 func _show_pile(job: Dictionary) -> void:   # cut stone (or timber) stacked by the work

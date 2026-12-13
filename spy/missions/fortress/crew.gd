@@ -19,6 +19,7 @@ var blk: Callable                          # (parent, size, at, material) → a 
 var ball: Callable                         # (parent, radius, at, material) → a sphere
 var find_work: Callable                    # (worker): the site gives a free worker something to do, or sends them home
 var work_waiting: Callable                 # () → true if a job wants hands (the ones at home come back)
+var road_speed: Callable                   # (where) → how much faster there (a built road), or 1
 var S: Dictionary                          # site.json: how many, how fast, how long things take
 var workers: Array = []                    # {node, state, t, home; on a patch: cells, job, on_done; in a team: team; hauling: logs, fetch, pile; carrying: from, to, picked, placed}
 var foreman: Node3D
@@ -184,7 +185,7 @@ func walk(w: Dictionary, goal: Vector3, dt: float) -> bool:   # a step towards g
 	var n: Node3D = w.node
 	var to := goal - n.position; to.y = 0
 	if to.length() < 0.5: return true
-	n.position += to.normalized() * minf(to.length(), float(S.walk_speed) * dt); n.rotation.y = atan2(to.x, to.z)
+	n.position += to.normalized() * minf(to.length(), float(S.walk_speed) * (float(road_speed.call(n.position)) if road_speed.is_valid() else 1.0) * dt); n.rotation.y = atan2(to.x, to.z)
 	n.position.y = ground.height_at(n.position.x, n.position.z) + absf(sin(Time.get_ticks_msec() * 0.012 + n.get_instance_id())) * 0.015
 	return false
 

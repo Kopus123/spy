@@ -892,6 +892,7 @@ func _run_test() -> void:
 	await _letters_check()
 	_calendar_check()
 	await _plea_check()
+	await _roads_check()
 	await _injuries_check()
 	await _war_check()
 	await _old_save_check()
@@ -1127,6 +1128,62 @@ func _ring_field(gap: bool) -> Dictionary:   # (tester) a made-up fortress: a ri
 	return {"segs": segs, "gates": gates, "towers": towers, "market": {}, "town": c, "inside": func(p): return Geometry2D.is_point_in_polygon(p, pts), "ring": true}
 
 
+# ---------------------------------------------------------------- roads
+## Drawn in 설계 like a wall (길 · road); picked with 쌓기, ordered on their own with 닦다; built a section at a time from the
+## mounds' earth; carts take the road where it's quicker, and the crew walks faster on it.
+func _roads_check() -> void:
+	if box.visible: box.skip()
+	if not view.map_view: view.toggle_map()
+	var a := Vector2.ZERO; var b := Vector2.ZERO   # a stretch of firm, clear, dry ground near the camp, 24 m long, clear of the walls
+	var fp: Dictionary = plan.footprint()
+	for dir in [Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0), Vector2(0, -1), Vector2(1, 1).normalized(), Vector2(-1, 1).normalized()]:
+		for off in range(4, 60, 4):
+			var dv: Vector2 = dir; var p: Vector2 = Vector2(crew.camp_at.x, crew.camp_at.z) + dv * off; var ok := true
+			for s in 17:
+				var q: Vector2 = p + dv * s * 2.0; var c := int(q.y / STEP) * W + int(q.x / STEP)
+				if ground.kind_of(c) != "f" or ground.has_plants(c) or fp.has(c) or fp.has(c + 1) or fp.has(c - 1) or fp.has(c + W) or fp.has(c - W): ok = false; break
+			if ok and roads._blocked(p, p + dv * 32.0) == "": a = p + dv * 4.0; b = p + dv * 28.0; break   # (room either side: a finger's line isn't exact)
+		if a != b: break
+	_check(a != b, "firm clear ground for a road near the camp (%s → %s)" % [a, b])
+	view.map_at = (a + b) / 2; view.zoom(0.35); view.place_camera(); await get_tree().process_frame
+	if not plan.on: await _finger(plan.mode_b)
+	await _finger(plan.tool_bs.road)
+	await _sketch([a, (a + b) / 2, b])
+	_check(roads.lines.size() == 1 and roads.sections(roads.lines[0]).size() >= 20, "길 · road: drawn like a wall (%d sections of %d m)" % [roads.sections(roads.lines[0]).size() if not roads.lines.is_empty() else 0, int(S.roads.unit_m)])
+	await _finger(plan.mode_b)
+	await _finger(work.tool_bs.build)
+	if box.visible: box.skip()
+	var mid := (a + b) / 2
+	var sp := view.cam.unproject_position(Vector3(mid.x, ground.height_at(mid.x, mid.y), mid.y))
+	await _tap_world(mid)
+	_check(roads.has_picks() and work.cost_l.text.contains("길"), "쌓기: tap the road to pick it; the cost line shows it: " + work.cost_l.text.replace("\n", " "))
+	var m0 := t_money(); var cost := roads.picked_cost()
+	await _finger(work.order_b)
+	_check(box.ko_text.begins_with("길을") and box.choice("닦다") != null, "명령하기: 길을 ___ : 닦다 (make a road), 쓸다, 막다")
+	if box.choice("닦다") == null: box.skip(); return
+	await _finger(box.choice("닦다")); await get_tree().process_frame; await _finger(box.choice("닦아라"))
+	while box.visible: await _finger(box.next_b)
+	var r: Dictionary = roads.lines[0]
+	_check(not (r.ordered as Array).has(false) and t_money() == m0 - cost, "닦아라: the whole road ordered, the wages paid (%s냥)" % Treasury.fmt(cost))
+	for k in 20000:
+		if not (r.done as Array).has(false): break
+		_process(TICK)
+		if box.visible and done_lines.has(box.ko_text): box.skip()
+	_check(not (r.done as Array).has(false), "the crew rams earth from the mounds along it, section by section: the road is built")
+	await get_tree().process_frame; await _shot("hwaseong_road_map")
+	view.toggle_map(); view.player.position = Vector3(mid.x + 8, 0, mid.y + 8); view.player.position.y = ground.height_at(view.player.position.x, view.player.position.z); view.target = view.player.position; view.yaw = 0.8; view.pitch = -0.35; view.dist = 16.0; view.place_camera()
+	await get_tree().process_frame; await _shot("hwaseong_road"); view.toggle_map()
+	var on := Vector3(mid.x, 0, mid.y)
+	_check(roads.speed_at(on) == float(S.roads.walk_mult) and roads.speed_at(on, true) == float(S.roads.cart_mult) and roads.speed_at(Vector3(a.x, 0, a.y) + Vector3(0, 0, 40)) == 1.0, "on the road the crew walks %.1f× as fast, carts %.1f×; off it, as before" % [float(S.roads.walk_mult), float(S.roads.cart_mult)])
+	var way := roads.route(Vector3(a.x, 0, a.y) - Vector3((b - a).normalized().x, 0, (b - a).normalized().y) * 6.0, Vector3(b.x, 0, b.y) + Vector3((b - a).normalized().x, 0, (b - a).normalized().y) * 6.0)
+	_check(way.size() > 2, "a cart going past both ends takes the road (%d points)" % way.size())
+	var sv := roads.to_save()
+	var copy := Roads.new(); copy.view = view; copy.notes = notes; add_child(copy); copy.setup(S.roads, S, ground); copy.from_save(sv)
+	_check(copy.lines.size() == 1 and not (copy.lines[0].done as Array).has(false) and copy.speed_at(on) == float(S.roads.walk_mult), "the road is saved, built")
+	copy.queue_free()
+	if box.visible: box.skip()
+
+
 # ---------------------------------------------------------------- workers hurt
 ## Falls when working high, floods, wounds when the enemy gets in, sickness with no day off: light (days), bad (weeks) or
 ## the worst (never works again); a doctor each time; the foreman says it. A day off, ordered in Korean, rests them.
@@ -1265,7 +1322,7 @@ func _load_and_save(text: String) -> Dictionary:   # a fresh copy of the site lo
 
 
 func _plain(sv: Dictionary) -> Dictionary:   # a save without the building records, ids and order rows (what's the same before and after 3.21)
-	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("calendar"); d.erase("crew"); d.erase("town"); d.erase("war"); d.erase("order_talk"); d.erase("hurt"); d.erase("injuries"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
+	var d: Dictionary = sv.duplicate(true); d.erase("built"); d.erase("build_orders"); d.erase("ground_orders"); d.erase("letters"); d.erase("plea"); d.erase("calendar"); d.erase("crew"); d.erase("town"); d.erase("war"); d.erase("order_talk"); d.erase("hurt"); d.erase("injuries"); d.erase("roads"); d.erase("spent"); d.erase("wasted"); d.erase("granted")
 	for i in d.get("queued", {}): d.queued[i].erase("ref"); d.queued[i].erase("pay")
 	for w in d.plan.walls:
 		w.erase("id")

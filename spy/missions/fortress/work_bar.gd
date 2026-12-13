@@ -11,6 +11,7 @@ const MapPlayer = preload("res://missions/fortress/map_player.gd")
 const TalkBox = preload("res://gui/talk_box.gd")
 var groundworks: Groundworks
 var construction: Construction
+var roads: Node3D                          # (picked roads are ordered from here too, with 닦다)
 var view: MapPlayer
 var box: TalkBox
 var sb: Callable                           # (image, margin) → one of the site's panel styles
@@ -102,6 +103,7 @@ func cost_text() -> void:   # what's marked and picked, and what it costs
 	if construction.has_picks():
 		var tb := construction.picked_timber()
 		lines.append("쌓기 %s\n%s냥 · 쌀 %d섬%s" % [construction.picks_text(), Treasury.fmt(construction.picked_cost()), construction.treasury.rice_for(construction.picked_cost()), (" · 목재 %d" % tb) if tb > 0 else ""])   # (the playtest: the timber it needed only showed once the order failed)
+	if roads != null and roads.has_picks(): lines.append("%s\n%s냥 · 쌀 %d섬" % [roads.picks_text(), Treasury.fmt(roads.picked_cost()), construction.treasury.rice_for(roads.picked_cost())])
 	cost_l.text = "\n".join(lines)
 	cost_l.visible = not lines.is_empty()
 	_place_cost()
@@ -109,5 +111,8 @@ func cost_text() -> void:   # what's marked and picked, and what it costs
 
 func _order() -> void:   # what's marked (or picked), said to the foreman: the verb, then the ending
 	if box.double_tap(): return   # (a fast second tap on 다음 that landed here as the box closed)
+	if roads != null and roads.has_picks() and not groundworks.has_marks():   # roads are ordered on their own: 닦다, not 쌓다
+		if construction.has_picks(): groundworks.notes.announce("Order the road on its own: walls and gates are stacked (쌓다), a road is made (닦다). Unpick one or the other.", true); return
+		roads.order(); return
 	if tool == "build" or (not groundworks.has_marks() and construction.has_picks()): construction.order(); return
 	groundworks.order(tool)

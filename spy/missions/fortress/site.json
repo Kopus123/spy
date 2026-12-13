@@ -356,7 +356,54 @@
      "says": "[ line to come ]"
     }
    ]
+  },
+  "road": {
+   "ask": "What do you tell the foreman?",
+   "frame": "길을 ___",
+   "right": {
+    "stem": "닦다",
+    "en": "make (a road): level and ram it",
+    "forms": [
+     "닦아라",
+     "닦으세요",
+     "닦으십시오"
+    ]
+   },
+   "wrong": [
+    {
+     "stem": "쓸다",
+     "en": "sweep",
+     "forms": [
+      "쓸어라",
+      "쓰세요",
+      "쓰십시오"
+     ],
+     "kind": "waste",
+     "says": "[ line to come ]"
+    },
+    {
+     "stem": "막다",
+     "en": "block",
+     "forms": [
+      "막아라",
+      "막으세요",
+      "막으십시오"
+     ],
+     "kind": "waste",
+     "says": "[ line to come ]"
+    }
+   ]
   }
+ },
+ "roads": {
+  "_about": "Roads (the user's design): drawn like a wall, built a section at a time from the mounds' earth, rammed flat. Carts follow built road; anyone on it goes faster.",
+  "width_m": 4,
+  "unit_m": 4,
+  "cost_per_m": 12,
+  "earth_per_section": 2,
+  "cart_mult": 2.0,
+  "walk_mult": 1.5,
+  "no_road": ""
  },
  "injuries": {
   "_about": "Workers hurt (the user's design): falls when working high, floods in a trench, wounds when the enemy gets inside, sickness on short rations or with no day off. A doctor is paid; light: back in a few days, bad: weeks, worst: never works again (hired back with 구하다). The foreman says it (lines: the user's to write; empty: the bare facts in brackets).",

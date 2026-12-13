@@ -33,9 +33,10 @@ var view: MapPlayer             # the camera and the map (set before setup)
 const Groundworks = preload("res://missions/fortress/groundworks.gd")
 var groundworks: Groundworks     # marking the trench (set before setup)
 var stores: Node3D              # timber, earth (set before setup)
+var roads: Node3D               # the roads: 길 · road draws one (set once it's up)
 var walls: Array = []          # {pts: [Vector2], closed: bool, segs: [settings]}: settings per stretch (pts[k] → pts[k+1])
 var parts: Array = []          # {kind: gate / tower / floodgate / market, x, z, size, mat, king: bool, key, ko}
-var tool := ""                 # "", wall, gate, tower, floodgate, market, delete
+var tool := ""                 # "", wall, road, gate, tower, floodgate, market, delete
 var sel := {}                  # {wall, seg} or {part}
 var scope_all := false         # settings change the whole wall, not just the stretch
 var history: Array = []        # undo
@@ -71,9 +72,9 @@ func setup(cl: Control, work_tools: Control, lines: Dictionary, talk_box: TalkBo
 	var bg := Panel.new(); var st := StyleBoxTexture.new(); st.texture = load("res://ui/dlg_frame.jpg")
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]: st.set_texture_margin(side, 40)
 	bg.add_theme_stylebox_override("panel", st); bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; bar.add_child(bg)
-	var names := {"wall": "성벽\nwall", "gate": "문\ngate", "tower": "망루\ntower", "floodgate": "수문\nfloodgate", "market": "장터\nmarket", "delete": "지우기\ndelete"}
-	for k in ["wall", "gate", "tower", "floodgate", "market", "delete"]:
-		var b: Button = button.call(bar, names[k], 21, Vector2(120, 96)); tool_bs[k] = b
+	var names := {"wall": "성벽\nwall", "road": "길\nroad", "gate": "문\ngate", "tower": "망루\ntower", "floodgate": "수문\nfloodgate", "market": "장터\nmarket", "delete": "지우기\ndelete"}
+	for k in ["wall", "road", "gate", "tower", "floodgate", "market", "delete"]:
+		var b: Button = button.call(bar, names[k], 21, Vector2(114, 96)); tool_bs[k] = b
 		b.pressed.connect(func(): tool = "" if tool == k else k; _marks())
 	var undo: Button = button.call(bar, "되돌리기\nundo", 20, Vector2(120, 96)); undo.pressed.connect(_undo); tool_bs["_undo"] = undo
 	var rev: Button = button.call(bar, "검토\nreview", 22, Vector2(130, 96)); rev.pressed.connect(func(): if not box.double_tap(): review()); tool_bs["_review"] = rev   # (not a second tap on 다음 that landed here as the box closed)
@@ -89,7 +90,7 @@ func layout(r: Vector2) -> void:
 	mode_b.position = Vector2(8, r.y - 108)
 	bar.position = Vector2(0, r.y - 120); bar.size = Vector2(r.x, 120)
 	var x := 128.0
-	for k in ["wall", "gate", "tower", "floodgate", "market", "delete", "_undo"]: tool_bs[k].position = Vector2(x, 12); x += 126
+	for k in ["wall", "road", "gate", "tower", "floodgate", "market", "delete", "_undo"]: tool_bs[k].position = Vector2(x, 12); x += 118
 	tool_bs["_review"].position = Vector2(x, 12); x += 140
 	_place_info()
 	panel.position = Vector2(16, 14)   # (at the top: tall settings stay clear of the tool bar)
@@ -169,6 +170,11 @@ func hit_seg(at: Vector2) -> Dictionary:
 
 const PICK_CORE_PX := 16.0   # a tap this close to a gate's dot is the gate, even on its wall line
 
+func seg_px(s: Dictionary, at: Vector2) -> float:   # how far the finger is from this stretch, on the screen
+	var e := seg_ends(walls[s.wall], s.seg)
+	return dist_seg(at, _scr(e[0]), _scr(e[1]))
+
+
 func hit_part(at: Vector2) -> int:
 	var best := -1; var bd := SNAP_PX * 1.3
 	for i in parts.size():
@@ -218,12 +224,16 @@ func input(e: InputEvent) -> bool:   # true if it used the event
 		else: _release(e.position)
 		return tool != ""   # (no tool: one finger still slides the map; a tap selects)
 	if e is InputEventMouseMotion and pressing:
-		_move(e.position); return tool == "wall" or not drag.is_empty()
+		_move(e.position); return tool in ["wall", "road"] or not drag.is_empty()
 	return false
 
 
 func _press(at: Vector2) -> void:
 	pressing = true; press_at = at; moved = false; sketch.clear(); drag = {}
+	if tool == "road":   # a road: drawn like a wall, its own line
+		var r: Variant = _world(at)
+		if r != null: sketch.append(r)
+		return
 	if tool == "wall":
 		var h := _hit_handle(at)
 		if not h.is_empty():
@@ -239,7 +249,7 @@ func _move(at: Vector2) -> void:
 		var w: Variant = _world(at)
 		if w != null: walls[drag.wall].pts[drag.pt] = w; redraw()
 		return
-	if tool == "wall" and not sketch.is_empty():
+	if tool in ["wall", "road"] and not sketch.is_empty():
 		var w: Variant = _world(at)
 		if w != null and (w as Vector2).distance_to(sketch[sketch.size() - 1]) > 0.8: sketch.append(w); look.draw_sketch()
 
@@ -255,6 +265,10 @@ func _release(at: Vector2) -> void:
 		drag = {}; redraw(); _changed(); return
 	if tool == "wall" and not tap and sketch.size() >= 2:
 		_finish_sketch(); return
+	if tool == "road" and not tap and sketch.size() >= 2:
+		var pts := _simplify(sketch, maxf(10.0 * view.m_per_px(), 1.0)); sketch.clear(); look.draw_sketch()
+		if pts.size() >= 2: roads.add(pts.map(func(p): return _snap(p)))
+		return
 	sketch.clear(); look.draw_sketch()
 	if not tap: return
 	# a tap
@@ -363,6 +377,7 @@ func _delete_at(at: Vector2) -> void:   # a part (not the King's gates), a point
 	if pk >= 0 and locked(parts[pk]): notes.announce("That's being built (or built): it stays."); return
 	if pk >= 0:   # (a part under the finger goes first: not the wall point beside it)
 		_save_undo(); parts.remove_at(pk); sel = {}; redraw(); _changed(); panel.refresh(); return
+	if roads != null and roads.delete_at(at): return   # (a road under the finger)
 	var h := _hit_handle(at)
 	if not h.is_empty():
 		if _refuse_wall(walls[h.wall]): return

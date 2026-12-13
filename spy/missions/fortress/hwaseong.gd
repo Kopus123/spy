@@ -29,10 +29,12 @@ var calendar: Calendar                     # the date, and the site's clock (cal
 var date_l: Label
 const War = preload("res://missions/fortress/war.gd")
 const Injuries = preload("res://missions/fortress/injuries.gd")
+const Roads = preload("res://missions/fortress/roads.gd")
 const Town = preload("res://missions/fortress/town.gd")
 const BattleView = preload("res://missions/fortress/battle_view.gd")
 var war: War                               # the attacks: the generals' warnings, the fights, the big attack (war.gd)
 var injuries: Injuries                     # workers hurt: falls, floods, wounds, sickness; days off (injuries.gd)
+var roads: Roads                           # roads: drawn, built from the mounds' earth, faster going for carts and crew (roads.gd)
 var town: Town                             # the people living inside the walls (town.gd)
 var battle_view: BattleView                # an attack, seen from above (battle_view.gd)
 var hire_b: Button
@@ -117,7 +119,7 @@ func _ready() -> void:
 	treasury.set_amounts(int(C.money), int(C.rice))   # (the King's budget, from the council; a save replaces it below)
 	treasury.wage_per = int(S.rice.wage_per); treasury.price = int(S.rice.price)
 	crew.notes = notes; crew.find_work = _find_work
-	crew.work_waiting = func() -> bool: return treasury.rice() > 0 and (groundworks.wants_hands() or (not groundworks.busy() and construction.has_work()))
+	crew.work_waiting = func() -> bool: return treasury.rice() > 0 and (groundworks.wants_hands() or (not groundworks.busy() and (construction.has_work() or roads.has_work())))
 	crew.changed.connect(func(): dirty_save = true)
 	var t3 := Time.get_ticks_usec()
 	_restore(sv)
@@ -214,6 +216,9 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	plan.changed.connect(func(): dirty_save = true)
 	construction = Construction.new(); construction.name = "Construction"; construction.notes = notes; construction.treasury = treasury; construction.stores = stores; construction.ground = ground; construction.crew = crew; construction.effects = effects; add_child(construction); construction.setup(plan, S, box, func(k: String, c: Color) -> Material: return mats[k] if mats.has(k) else _mat(k, c), _blk)
 	plan.construction = construction
+	roads = Roads.new(); roads.name = "Roads"; roads.stores = stores; roads.crew = crew; roads.treasury = treasury; roads.notes = notes; roads.order_talk = order_talk; roads.view = view; add_child(roads); roads.setup(S.roads, S, ground)
+	roads.changed.connect(func(): dirty_save = true); plan.roads = roads; construction.roads = roads
+	crew.road_speed = roads.speed_at
 	construction.changed.connect(func(): dirty_save = true)
 	construction.ordered.connect(func(): told.built_any = true)
 	letters = Letters.new(); letters.name = "Letters"; add_child(letters); letters.setup(box, notes, S.gloss)
@@ -228,7 +233,7 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	_rice_panel(cl)
 	fps_l = Label.new(); fps_l.add_theme_font_size_override("font_size", 20); fps_l.add_theme_color_override("font_color", Color(1, 1, 1))   # (while developing: how fast it runs)
 	fps_l.add_theme_color_override("font_outline_color", Color(0, 0, 0)); fps_l.add_theme_constant_override("outline_size", 5); fps_l.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(fps_l)
-	work.setup(_button, _sb, groundworks, construction, view, box)
+	work.roads = roads; work.setup(_button, _sb, groundworks, construction, view, box); roads.picks_changed.connect(work.cost_text)
 	cl.add_child(box); construction.order_talk = order_talk   # (the box goes on top of everything)
 	rice_pc.move_to_front()   # (but the rice you opened stays over it: the playtest's buys went into the box that came up over the panel)
 	letter_view = LetterView.new(); letter_view.name = "LetterView"; cl.add_child(letter_view); letter_view.setup(letters, _sb, _button)   # (over the box: you write while it waits)
@@ -280,7 +285,7 @@ func _on_map_toggled(on: bool) -> void:   # the map opened or closed: the bars, 
 	groundworks.redraw_soon()
 	if not on: work.put_down()
 	work.visible = on and not plan.on
-	plan.show_bar(on); plan.redraw()
+	plan.show_bar(on); plan.redraw(); roads.redraw()
 	if on and not told.has("intro"): told.intro = true; box.say(S.intro, "", S.gloss, Callable())
 func _unhandled_input(e: InputEvent) -> void:   # a touch: the plan's tools first, then two-finger gestures (the view's), then the work tools; what's left moves the view
 	if letter_view.visible: return   # (writing a letter: the site waits)
@@ -325,12 +330,12 @@ func _find_work(w: Dictionary) -> void:   # a worker is free: ground jobs first,
 		if crew.hauling() < haulers and crew.fetch_logs(w): return   # (the playtest: 176 logs sat by a long cutting job for three months while the build waited for timber)
 		if not groundworks.take_task(w, (w.node as Node3D).position): crew.go_home(w)
 		return
-	if crew.fetch_logs(w) or construction.assign(w): return
+	if crew.fetch_logs(w) or construction.assign(w) or roads.assign(w): return
 	crew.go_home(w)
 
 
 func _jobs() -> void:   # the work list's rows, from the jobs under way (Notes shows them)
-	var rows: Array = groundworks.rows() + construction.rows()   # (each keeps its own orders; a row's ✕ calls one off)
+	var rows: Array = groundworks.rows() + construction.rows() + roads.rows()   # (each keeps its own orders; a row's ✕ calls one off)
 	var waiting := stores.logs_on_piles() + crew.logs_carried()
 	if waiting > 0: rows.append(["목재 운반 · logs waiting to be hauled to the yard: %d" % (waiting * int(S.timber_per_pine)), -1.0, false])
 	notes.set_rows(rows)
@@ -447,7 +452,7 @@ func _read_save() -> Dictionary:
 
 
 func _saved() -> Array:   # every system that keeps something between visits, in the order they load (each saves and loads its own part of the one file)
-	return [calendar, treasury, stores, ground, view, plan, construction, groundworks, letters, plea, town, crew, war, order_talk, injuries]
+	return [calendar, treasury, stores, ground, view, plan, construction, groundworks, letters, plea, town, crew, war, order_talk, injuries, roads]
 
 
 func save_game() -> void:
