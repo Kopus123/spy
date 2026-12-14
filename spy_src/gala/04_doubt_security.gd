@@ -156,7 +156,7 @@ func _hunt(dt: float) -> void:   # security comes for you: get to the lift first
 
 func _caught(sec: Dictionary) -> void:   # 잠깐만요, 손님: and he walks you out
 	hunting = false; escorting = true; sec.busy = true
-	if not asking.is_empty(): _ask_end("walked")
+	if not asking.is_empty(): _ask_end("cut")
 	if phone_open: _toggle_phone()
 	player.velocity = Vector3.ZERO
 	var d: Vector3 = player.position - sec.body.position
@@ -188,6 +188,7 @@ func _come_check(p: Dictionary) -> void:   # they come back to whatever made the
 	var c: Dictionary = p.pic.concern
 	var k: String = c.get("k", "")
 	if k == "invited" and p.role == "host": k = ""   # she knows who she invited
+	_convo_open(p); ask_group = [p]   # a conversation, and their first move is the check
 	if k != "" and k in p.pic.told: _ask(p, [p], k); return   # they heard something about it: "so you're…?"
 	if k != "": _ask(p, [p], "", k, c.get("q", -1)); return   # the same question again
 	_ask(p, [p])   # they don't know what was odd: an ordinary question
@@ -216,13 +217,7 @@ func _react(spot: String) -> void:
 	if m.any(func(o): return o.pic.doubt == 1):   # curious about you: they look you over, nobody asks
 		for o in m.filter(func(o): return o.pic.doubt == 1 and not o.busy): o.glance = 2.5
 		reactions.append("look"); return
-	var fresh := m.filter(func(o): return not o.pic.met and o.id in ASKERS and not o.busy)
-	var r := randf()
-	if fresh and r < 0.65:
-		var who: Dictionary = fresh.pick_random()
-		if who.pic.second and randf() < 0.6: _ask(who, m, who.pic.second.pick_random()); reactions.append("check"); return
-		_ask(who, m); reactions.append("ask"); return
-	if fresh.is_empty() or r < 0.85:   # a look (or a nod, if they've met you), then back to their talk
+	if randf() < 0.75:   # a look (or a nod, if they've met you), then back to their talk; whether anyone talks to you is their move, after "Say something?"
 		var lookers := m.filter(func(o): return not o.busy); lookers.shuffle()
 		for o in lookers.slice(0, randi_range(1, 2)): o.glance = randf_range(1.2, 2.2)
 		reactions.append("glance"); return

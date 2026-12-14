@@ -29,7 +29,7 @@ func _open_gate(p: Dictionary) -> void:   # they fetch the broker: he goes into 
 	if p.slot >= 0: slots_taken.erase("%s:%d" % [p.spot, p.slot]); p.slot = -1
 	var br := _find("broker")
 	if br.is_empty(): return
-	if asking == br: _ask_end("walked")
+	if asking == br: _ask_end("cut")
 	br.away = true; br.busy = true; br.following = false
 	if br.slot >= 0: slots_taken.erase("%s:%d" % [br.spot, br.slot]); br.slot = -1
 
@@ -265,7 +265,7 @@ func _real_walk(dt: float) -> void:
 
 func _real_reveal(t: Dictionary) -> void:   # "I'm Eric Shin, I have an appointment" — "...Eric Shin's already here"
 	if t.usher: t.usher = false
-	if asking == t: _ask_end("walked")
+	if asking == t: _ask_end("cut")
 	await _talk("real", [[real, "b_self"], [t, "real_huh"]])
 	blown = true; _handler("h_blown")
 	for o in people:   # she knows, and so does anyone close enough to hear (not that they'd know you, in a guard's mask)

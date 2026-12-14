@@ -149,7 +149,7 @@ func _t_core() -> void:
 	_check(guesses.get("bartender", "") == bt.id and not guesses.has("host"), "one mark per person: re-marking her moves it")
 	_toggle_phone()
 	await _put(Vector3(-0.5, 0, 6.3))
-	# they notice you: not everyone the same way
+	# they notice you: not everyone the same way; who talks to you is their move, after "Say something?"
 	var kinds := {}
 	for i in 80:
 		_reset_pics(); asking = {}; ask_busy = false
@@ -158,86 +158,100 @@ func _t_core() -> void:
 		for o in grp: o.busy = false
 		reactions.clear(); _react(grp[0].spot)
 		if reactions: kinds[reactions[0]] = 1
-		if not asking.is_empty():
-			asking.busy = false; asking = {}; ask_ui.visible = false
-	_check(kinds.has("ask") and kinds.has("glance") and kinds.has("ignore"), "a group you hang around: some ask who you are, some glance and carry on, some ignore you (%s)" % ", ".join(kinds.keys()))
+	_check(kinds.has("glance") and kinds.has("ignore") and asking.is_empty(), "a group you hang around: some glance and carry on, some ignore you; nobody starts on you just for standing there (%s)" % ", ".join(kinds.keys()))
 	_reset_pics(); ask_busy = false
 	for p in people: p.glance = 0.0; p.busy = false
 	# lingering is what sets it off
+	var cd := talk_cd; talk_cd = 999.0   # (nobody starts a chat among themselves meanwhile)
 	var grp := _guest_group()
 	reactions.clear(); reacted.clear()
 	await _beside(grp[0]); await _secs(LINGER + 0.6)
 	_check(reactions.size() >= 1, "stand by a group for a moment and they react (%s)" % (reactions[0] if reactions else "nothing"))
-	if not asking.is_empty(): _ask_end("walked")
-	await _secs(0.3)
+	var sp := _talk_target()
+	_check(not sp.is_empty() and talk_btn.visible and talk_btn.text == SAY_TEXT, "beside someone: a Say something? button (%s)" % sp.get("id", "nobody"))
+	var their := false; reactions.clear()
+	for i in 80:
+		await _secs(0.1)
+		if asking == sp or reactions.any(func(x): return x.begins_with("left_")): their = true; break
+	await _secs(0.1)
+	_check(their and not talk_btn.visible, "leave it: a few seconds later it's gone, and it's their move: they talk to you, wait for you to, or nod and carry on (%s %s)" % [asking.get("id", ""), str(reactions)])
+	await _clear_ask(); await _secs(0.3)
+	_check(not talk_btn.visible, "stay beside them and it doesn't come back (walk away first)")
+	talk_cd = cd
 	_reset_pics(); for p in people: p.glance = 0.0
 	# someone asks: a good answer
 	grp = _guest_group(); var g: Dictionary = grp[0]
-	await _beside(g); reactions.clear()
-	_ask(g, grp); await _secs(0.1); await _wait_free()
+	await _beside(g); reactions.clear(); no_ask = true
+	_talk_ask(g, grp); await _secs(0.1); await _wait_free()
 	_check(ask_ui.visible and ask_label.text == ask_fact.qs[ask_q][0] and played.has(_vk(g) + "_q_%s_%d" % [ask_fact.k, ask_q]), "they ask out loud, in Korean: " + ask_label.text)
 	_check(tile_box.get_children().all(func(b): return not b.text.contains("I am") and not b.text.contains("from")), "your pieces are Korean only")
 	await _shot("g5_asked")
 	picked = _right_pieces(ask_fact); await _say_it(); await _secs(0.2); await _wait_free()
 	_check(Talk.likes(g.pic) and g.pic.met and ask_fact.k in g.pic.told and grp.all(func(o): return o.pic.met), "answer well: they take to you, and the whole group remembers what you said")
 	_check(played.has(_vk(g) + "_x_ok"), "and they say 아, 반갑습니다")
-	# your turn: ask them back
+	# you speak first: they answer, and ask you back
 	_reset_pics(); skip_turn = false
-	grp = _guest_group(); g = grp[0]; await _beside(g)
-	no_ask = true   # (only g talks to you here)
-	_ask(g, grp); await _secs(0.1); await _wait_free()
-	picked = _right_pieces(ask_fact); await _say_it(); await _secs(0.2); await _wait_free()
-	_check(back and asking == g and ask_ui.visible and ask_label.text.begins_with("Your turn") and tile_box.get_children().any(func(b): return b.text == "성함이"), "answer well, and it's your turn: ask them something")
+	await _clear_ask(); grp = _guest_group(); g = grp[0]; await _beside(g)
+	_talk_to(g); await _secs(0.1)
+	_check(back and asking == g and ask_ui.visible and ask_label.text.begins_with("Your turn") and tile_box.get_children().any(func(b): return b.text == "성함이"), "tap Say something?: you speak first, with your question pieces")
 	await _shot("g7_turn")
 	picked = [["b_name", 0], ["b_name", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
-	_check(played.any(func(x): return x.begins_with(_vk(g) + "_ans_name")) and "name" in g.pic.asked and not back and asking.is_empty(), "성함이 어떻게 되세요? and they tell you: " + (guest_ans[g.id].name[1] if guest_ans.has(g.id) else ANS[_vk(g)].name))
-	_turn(g); picked = [["b_name", 0], ["b_name", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
-	_check(g.pic.doubt == 1 and not back, "ask the same person the same thing twice: now they're curious about you")
-	var _w4 := clock
-	while (g.busy) and clock - _w4 < 30.0: await _secs(0.1)   # (never forever)
+	_check(played.any(func(x): return x.begins_with(_vk(g) + "_ans_name")) and "name" in g.pic.asked, "성함이 어떻게 되세요? and they tell you: " + (guest_ans[g.id].name[1] if guest_ans.has(g.id) else ANS[_vk(g)].name))
+	_check(asking == g and not back and ask_fact.get("k", "") == "name", "then it's their move, on the same subject: they ask yours back (%s)" % ask_label.text)
+	picked = _right_pieces(ask_fact); await _say_it(); await _secs(0.2); await _wait_free()
+	_check("name" in g.pic.told and g.pic.keen == 3, "two exchanges: a little less keen, but they wanted your name (keen %d)" % g.pic.keen)
+	await _clear_ask()
+	_talk_to(g); picked = [["b_name", 0], ["b_name", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
+	_check(g.pic.doubt == 1, "ask the same person the same thing twice: now they're curious about you")
+	await _clear_ask()
 	_talk_to(g); picked = [["b_name", 0], ["b_name", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
 	_check(g.pic.doubt == 2, "and a third time: they doubt you (doubt=%d back=%s asking=%s)" % [g.pic.doubt, back, asking.get("id", "")])
 	_doubt(g, -3); g.coming = false   # (before they come over to check you)
-	no_ask = false
-	if not asking.is_empty(): _ask_end("walked")
-	_reset_pics()
+	await _clear_ask(); _reset_pics()
 	var bk := _find("broker"); await _beside(bk)
-	_turn(bk); picked = [["b_job", 0], ["b_job", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
+	_talk_to(bk); picked = [["b_job", 0], ["b_job", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
 	_check(played.has("broker_ans_job"), "ask the broker what he does: 사업합니다, and no more")
-	_reset_pics(); g = grp[0]
+	await _clear_ask(); _reset_pics(); g = grp[0]
 	for i in 200:
 		if not g.busy: break
 		await _secs(0.1)
 	g.busy = false
-	await _beside(g); no_ask = true; await _clear_ask()   # (nobody else butts in)
-	_talk_to(g); picked = [["b_name", 1], ["b_name", 0]]; var before_huh := played.size(); await _say_it(); await _secs(0.2); await _wait_free()
-	_check(back and played.slice(before_huh).any(func(x): return HUH.any(func(h): return x == _vk(g) + "_" + h)), "a question that doesn't make sense: they try to work out what you meant")
+	await _beside(g); await _clear_ask()
+	_talk_to(g); picked = [["b_name", 1], ["b_name", 0]]; await _say_it(); await _secs(0.2); await _wait_free()
+	_check(played.any(func(x): return x.begins_with(_vk(g) + "_ans_name")) and g.pic.doubt == 0, "your question in the wrong order: shaky, but they get it and answer")
+	await _clear_ask(); _reset_pics()
+	_talk_to(g); var before_huh := played.size()
 	picked = [["b_job", 1], ["b_from", 0]]; await _say_it(); await _secs(0.2); await _wait_free()
-	_check(not back and g.pic.doubt == 1 and played.has(_vk(g) + "_x_cool"), "still no sense: 아... 네., and they wonder about you (back=%s doubt=%d)" % [back, g.pic.doubt])
-	_turn(g); done_btn.pressed.emit(); await _secs(0.1)
+	_check(back and played.slice(before_huh).any(func(x): return HUH.any(func(h): return x == _vk(g) + "_" + h)), "a question that makes no sense: they ask what you meant, and you can say it again")
+	before_huh = played.size()
+	picked = [["b_job", 1], ["b_from", 0]]; await _say_it(); await _secs(0.2); await _wait_free()
+	_check(g.pic.doubt == 0 and not played.slice(before_huh).any(func(x): return HUH.any(func(h): return x == _vk(g) + "_" + h)), "still no sense: never 'what did you mean?' twice on one subject, and shaky Korean isn't suspicious (doubt=%d)" % g.pic.doubt)
+	await _clear_ask()
+	_talk_to(g); done_btn.pressed.emit(); await _secs(0.1)
 	_check(not back and asking.is_empty(), "or tap Done and ask nothing")
-	no_ask = false   # (after: someone walking up to ask you meanwhile isn't what this checks)
 	_reset_pics(); skip_turn = true
 	grp = _guest_group(); g = grp[0]; await _beside(g); reactions.clear()
 	for o in grp: o.pic.met = true   # (as if they'd just met you)
 	reacted.clear(); reactions.clear(); _react(g.spot)
-	_check(reactions.has("glance") or reactions.has("ask"), "come back later: the ones who met you just nod")
-	if not asking.is_empty(): _ask_end("walked")
-	await _secs(0.3)
-	# a near miss, then a bad answer
+	_check(reactions.has("glance") or reactions.has("ignore"), "come back later: the ones who met you just nod")
+	await _clear_ask(); await _secs(0.3)
+	# shaky answers: understood, never suspicious
 	_reset_pics(); for p in people: p.glance = 0.0
 	grp = _guest_group(); g = grp[0]
 	await _beside(g)
-	_ask(g, grp); await _secs(0.1); await _wait_free()
-	var rv := _right_pieces(ask_fact); rv.reverse()
-	if rv.size() < 2: rv = [_right_pieces(ask_fact)[0]]
-	picked = rv if _judge(rv, ask_fact) != "good" else [rv[0]]
-	var first_q := ask_label.text
-	await _say_it(); await _secs(0.1); await _wait_free()
-	_check(not asking.is_empty() and HUH.any(func(h): return played.has(_vk(g) + "_" + h)) and ask_label.text == first_q, "almost right: they ask you to say it again (a few different ways) and ask again")
-	var wrong_f: Dictionary = Cover.FACTS.filter(func(f): return f.k != ask_fact.k)[0]
-	picked = [[wrong_f.k, 0]]; await _say_it(); await _secs(0.2); await _wait_free()
-	_check(g.pic.wary and not Talk.likes(g.pic) and played.has(_vk(g) + "_x_cool"), "a wrong answer: 아... 네. and they're wary of you now")
+	_talk_ask(g, grp, "", "from", 0); await _secs(0.1); await _wait_free()
+	picked = [["from", 1], ["from", 0]]; await _say_it(); await _secs(0.2); await _wait_free()
+	_check("from" in g.pic.told and g.pic.doubt == 0 and not Talk.likes(g.pic) and played.has(_vk(g) + "_x_ok"), "the pieces in the wrong order: they get it (clumsy, not suspicious), but you don't win them over")
+	await _clear_ask(); _reset_pics()
+	_talk_ask(g, grp, "", "job", 0); await _secs(0.1); await _wait_free()
+	picked = [["from", 0]]; await _say_it(); await _secs(0.2); await _wait_free()
+	_check(g.pic.doubt == 0 and not ("job" in g.pic.told), "an answer to something else: they can't tell what you meant, and that's not suspicious either")
+	await _clear_ask(); _reset_pics(); for p in people: p.glance = 0.0
+	# what is suspicious: something that doesn't fit your cover
+	_talk_ask(g, grp, "", "korean", 0); await _secs(0.1); await _wait_free()
+	picked = [["yn", 0]]; await _say_it(); await _secs(0.2); await _wait_free()
+	_check(g.pic.wary and not Talk.likes(g.pic) and played.has(_vk(g) + "_x_cool"), "네, to 'is your Korean good?': it clashes with your cover, perfect Korean or not: 아... 네. and they're wary of you now")
+	no_ask = false
 	var ck: String = g.pic.concern.get("k", "")
 	_check(ck == ask_fact.k and g.pic.concern.src == "direct" and grp.filter(func(o): return o != g and o.id in ASKERS).all(func(o): return o.pic.concern.get("src", "") == "saw"), "they remember why: the question you got wrong (the others in the group saw it)")
 	await _secs(1.5)
@@ -262,7 +276,7 @@ func _t_core() -> void:
 		if asking == g: came = true; break
 	_check(came and not ask_check and ask_fact.k == ck and player.position.distance_to(g.body.position) < 1.8, "and they walk over to you and ask that same thing again: %s (%s %s check=%s %.1f m, %s)" % [ask_label.text, g.id, str(g.pic), ask_check, player.position.distance_to(g.body.position), str(reactions)])
 	await _wait_free()
-	picked = [["yn", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
+	picked = [["yn", 0]]; await _say_it(); await _secs(0.2); await _wait_free()
 	_check(g.pic.doubt == 3, "get it wrong again: alarmed")
 	var told := false
 	for i in 250:
@@ -326,7 +340,8 @@ func _t_core() -> void:
 	for i in 100:   # (until they're not mid-conversation)
 		await _secs(0.1)
 		if _talk_target() == fg and not fg.busy: break
-	_check(talk_btn.visible and not _talk_target().is_empty(), "stand beside someone free: a Talk button (target=%s fg=%s coming=%s doubt=%d asking=%s back=%s)" % [_talk_target().get("id", ""), fg.id, fg.coming, fg.pic.doubt, asking.get("id", ""), back])
+	no_ask = true; await _clear_ask(); await _put(Vector3(-0.5, 0, 6.3)); await _secs(0.2); await _beside(fg); await _secs(0.2)
+	_check(talk_btn.visible and not _talk_target().is_empty(), "stand beside someone free: a Say something? button (target=%s fg=%s coming=%s doubt=%d asking=%s back=%s)" % [_talk_target().get("id", ""), fg.id, fg.coming, fg.pic.doubt, asking.get("id", ""), back])
 	no_ask = true; await _clear_ask(); _talk_to(fg)
 	for i in 100:   # (if a chat just started, they finish it first)
 		await _secs(0.1)
@@ -370,7 +385,7 @@ func _t_core() -> void:
 	_reset_pics()
 	await _beside(g)
 	g.pic.doubt = 2; g.pic.wary = true; g.pic.checked = true; g.pic.told = ["from"]
-	_ask(g, [g], "from"); await _secs(0.1); await _wait_free()
+	_talk_ask(g, [g], "from"); await _secs(0.1); await _wait_free()
 	picked = [["yn", 0]]; await _say_it(); await _secs(0.2); await _wait_free()
 	_check(g.pic.doubt == 1 and played.has(_vk(g) + "_x_fine") and not g.pic.checked, "pass their check: 아, 그렇군요, and their doubt drops a step")
 	# repair: someone who likes you vouches
@@ -396,25 +411,30 @@ func _t_core() -> void:
 	_reset_pics()
 	# silence
 	_reset_pics(); for p in people: p.glance = 0.0
-	await _put(Vector3(-0.5, 0, 6.3))
+	no_ask = true; await _clear_ask(); await _put(Vector3(-0.5, 0, 6.3))
 	grp = _guest_group(); g = grp[0]; await _beside(g)
-	_ask(g, grp); await _secs(0.1); await _wait_free()
+	_talk_ask(g, grp); await _secs(0.1); await _wait_free()
 	ask_t = 0.05; await _secs(0.3); await _wait_free()
-	_check(asking.is_empty() and g.pic.wary, "say nothing and they give up on you, wary (%s asking=%s back=%s doubt=%d busy=%s)" % [g.id, asking.get("id", ""), back, g.pic.doubt, ask_busy])
+	_check(asking.is_empty() and g.pic.doubt == 1, "they asked you something and you said nothing: a small slip, a bit more suspicious (%s asking=%s back=%s doubt=%d busy=%s)" % [g.id, asking.get("id", ""), back, g.pic.doubt, ask_busy])
 	# the phone while they wait
 	_reset_pics(); for p in people: p.glance = 0.0
 	grp = _guest_group(); g = grp[0]; await _beside(g)
-	_ask(g, grp); await _secs(0.1); await _wait_free()
+	_talk_ask(g, grp); await _secs(0.1); await _wait_free()
 	_toggle_phone(); _toggle_phone()
 	picked = _right_pieces(ask_fact); await _say_it(); await _secs(0.2); await _wait_free()
 	_check(g.pic.met and not Talk.likes(g.pic) and not g.pic.wary, "look it up on your phone while they wait: right answer, but they don't warm to you")
 	_reset_pics()
-	# walking off mid-question
+	# walking off mid-talk
 	grp = _guest_group(); g = grp[0]; await _beside(g)
-	_ask(g, grp); await _secs(0.1)
+	_talk_ask(g, grp); await _secs(0.1)
 	await _put(Vector3(-0.5, 0, 6.3)); await _secs(0.2); await _wait_free()
-	_check(asking.is_empty() and g.pic.wary, "walk away while they're asking: rude, and they remember")
-	_reset_pics()
+	_check(asking.is_empty() and g.pic.rude and g.pic.keen == 3 and not g.pic.wary, "walk away mid-talk: rude, so they're less keen next time, but not suspicious (keen %d)" % g.pic.keen)
+	_reset_pics(); g.pic.doubt = 1; g.pic.wary = true
+	await _beside(g); _talk_ask(g, [g]); await _secs(0.1)
+	await _put(Vector3(-0.5, 0, 6.3)); await _secs(0.2); await _wait_free()
+	_check(g.pic.doubt == 2, "if they already doubt you, walking off makes it worse")
+	_doubt(g, -3); g.coming = false   # (before they come over to check you)
+	no_ask = false; _reset_pics()
 	# word gets around
 	var ga := _find("g1"); var gb := _find("g2")
 	ga.pic.told = ["job"]
@@ -425,18 +445,18 @@ func _t_core() -> void:
 	gb.spot = ga.spot
 	ga.pic.told = ["from"]; ga.pic.met = true
 	await _talk("gossip", [[ga, "g_from"], [gb, "r_really"]])
-	_check("from" in gb.pic.told and "from" in gb.pic.second and played.has(_vk(ga) + "_g_from") and played.has(_vk(gb) + "_r_really"), "저 분, LA에서 왔대요: now the other one knows, secondhand")
+	_check("from" in gb.pic.told and "from" in gb.pic.second and played.has(_vk(ga) + "_g_from") and played.has(_vk(gb) + "_r_really"), "저 분, LA에서 왔대요: now the other one knows, secondhand (%s %s %s / %s %s %s gone=%s said %s)" % [ga.id, ga.spot, str(ga.pic.told), gb.id, gb.spot, str(gb.pic.told), ga.gone, str(played.slice(-3))])
 	_check(gb.glance > 0.0, "and they look over at you")
 	var left := Cover.FACTS.filter(func(f): return not (f.k in gb.pic.told))
 	_check(not left.any(func(f): return f.k == "from"), "they won't ask you where you're from")
 	await _beside(gb)
-	_ask(gb, [gb], "from"); await _secs(0.1); await _wait_free()
+	_talk_ask(gb, [gb], "from"); await _secs(0.1); await _wait_free()
 	_check(ask_label.text == CHECK.from and played.has(_vk(gb) + "_c_from"), "but they may check it: " + ask_label.text)
 	picked = [["yn", 0]]; await _say_it(); await _secs(0.2); await _wait_free()
 	_check(Talk.likes(gb.pic) and not ("from" in gb.pic.second) and not gb.pic.wary, "네 is enough: now they've heard it from you")
 	_reset_pics()
 	gb.pic.told = ["job"]; gb.pic.second = ["job"]
-	_ask(gb, [gb], "job"); await _secs(0.1); await _wait_free()
+	_talk_ask(gb, [gb], "job"); await _secs(0.1); await _wait_free()
 	picked = [["yn", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
 	_check(gb.pic.wary and played.has(_vk(gb) + "_x_differ"), "say 아니요 to what they heard: 네? 다르게 들었는데요, and they're wary")
 	_reset_pics()
@@ -486,7 +506,7 @@ func _t_chat() -> void:
 	var tg := _guest_group(); var tw: Dictionary = tg[0]; await _beside(tw)
 	var mate: Dictionary = tg[1] if tg.size() > 1 else _find("host")
 	_talk("t", [[tw, "sq_cold"], [mate, "sa_cold"]]); await _secs(0.1)
-	_check(tw.busy and talk_btn.visible, "they're mid-chat, and you still get a Talk button")
+	_check(tw.busy and talk_btn.visible, "they're mid-chat, and you still get a Say something? button")
 	talk_btn.pressed.emit(); await _secs(0.1)
 	_check(not talk_wait.is_empty() or back, "tap it: they finish what they're saying first (or turn to you if they just did)")
 	for i in 120:
@@ -558,7 +578,7 @@ func _t_english() -> void:
 	_reset_pics(); hold = true; var eg: Dictionary = _guest_group()[0]; await _beside(eg)
 	var _we := clock
 	while eg.busy and clock - _we < 30.0: await _secs(0.1)
-	english = true; ask_busy = false; _ask(eg, [eg], "", "from", 0); await _secs(0.1)
+	english = true; ask_busy = false; _talk_ask(eg, [eg], "", "from", 0); await _secs(0.1)
 	_check(ask_label.text == "Where are you from?" and tile_box.get_children().any(func(b): return b.text == "from LA"), "English mode: their question and your pieces in English (%s)" % ask_label.text)
 	await _shot("g11_english")
 	_check(right_btn.visible, "and a Say the right answer button, for testing")
@@ -727,7 +747,7 @@ func _t_mission() -> void:
 	hst2.pic.like = 2; var _w10 := clock
 	while (hst2.busy) and clock - _w10 < 30.0: await _secs(0.1)   # (never forever)
 	_talk_to(hst2); picked = [["b_appt", 0], ["b_appt", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
-	_check(played.has("host_appt_go") and gate == "host" and hst2.usher, "the host likes you: 아, 네! 같이 가요, and she takes you to him")
+	_check(played.has("host_appt_go") and gate == "host" and hst2.usher, "the host likes you: 아, 네! 같이 가요, and she takes you to him (gate=%s like=%d doubt=%d said %s)" % [gate, hst2.pic.like, hst2.pic.doubt, str(played.slice(-4))])
 	gate = ""; gate_by = {}; hst2.usher = false; hst2.busy = false; _send_back(hst2); gbrk.away = false; gbrk.busy = false; _send_back(gbrk)
 	var gg: Dictionary = _guest_group()[0]; var _w11 := clock
 	while (gg.busy) and clock - _w11 < 30.0: await _secs(0.1)   # (never forever)
@@ -1251,7 +1271,7 @@ func _t_entrance() -> void:
 func _fresh() -> void:   # a clean party: nobody in the middle of anything, everyone in their place, you in the middle of the room
 	hold = true; no_ask = false
 	await _wait_free()
-	asking = {}; back = false; ask_busy = false; ask_ui.visible = false; ask_check = false; deal_ask = false; gate_check = false; talk_wait = {}; talk_btn.text = "Talk"
+	asking = {}; back = false; ask_busy = false; ask_ui.visible = false; ask_check = false; deal_ask = false; gate_check = false; talk_wait = {}; talk_btn.text = SAY_TEXT; convo = {}; say_t = 0.0; say_for = {}
 	hunting = false; hunted = false; escorting = false; hunt_wait = 0.0; done = false; killed = false; end_ui.visible = false; fade.color.a = 0.0; body_mesh.rotation.x = 0.0
 	heat_stage = 0; distract_t = 0.0; blow_t = 0.0; blown = false; skip_turn = true; english = false; en_btn.text = "English: off"
 	in_back = false; door_open = false; gate = ""; gate_by = {}; deal_step = -1; has_drive = false; back_door.position.z = 2.5

@@ -55,7 +55,7 @@ static func lines() -> Array:   # every line someone could say to you in a conve
 	if _all: return _all
 	var gala := Lines.data("gala")
 	for f in Lines.data("cover").facts:
-		for i in f.qs.size(): _all.append(_with({"id": "q_%s_%d" % [f.k, i], "kind": "question", "about": f.k}))
+		for i in f.qs.size(): _all.append(_with({"id": "q_%s_%d" % [f.k, i], "kind": "question", "about": f.k, "q": i}))
 		if gala.check.has(f.k): _all.append(_with({"id": "c_" + f.k, "kind": "check", "about": f.k}))
 	for k in ANSWERS: _all.append(_with({"id": "ans_" + k, "kind": "answer", "about": ANSWERS[k]}))
 	for id in ["x_again", "x_huh1", "x_huh2", "x_huh3"]: _all.append(_with({"id": id, "kind": "huh"}))
@@ -112,7 +112,13 @@ static func scores(pic: Dictionary, ctx: Dictionary) -> Array:   # step 2: point
 
 
 static func choose(pic: Dictionary, ctx: Dictionary) -> Dictionary:   # step 3: pick among the best, by chance (more points, likelier)
-	var all := scores(pic, ctx)
+	var all := []   # the wordings of one thing count as one option (two ways to ask your name aren't twice as likely), then one wording by chance
+	var seen := {}
+	var lst := scores(pic, ctx); lst.shuffle()
+	for s in lst:
+		var key: String = s[0].do if s[0].do != "say" else "%s|%s" % [s[0].line.kind, s[0].line.about]
+		if not seen.has(key): seen[key] = all.size(); all.append(s)
+		elif s[1] > all[seen[key]][1]: all[seen[key]] = s
 	var best := -INF
 	for s in all: best = maxf(best, s[1])
 	var near := all.filter(func(s): return s[1] >= best - D.points.window and s[1] > 0)

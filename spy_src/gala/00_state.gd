@@ -84,6 +84,11 @@ var ask_group: Array = []
 var ask_check := false           # they're checking something they heard about you
 var ask_text := ""
 var back := false                # your turn: you ask them
+var convo := {}                  # the conversation you're in (talk.gd picks their moves): subject, asked_you, you_asked, missed, talks. Empty: none, or a set piece (the door, the assistant's check, the deal)
+const SAY_UP := 4.0              # walk up to someone: "Say something?" stays up this long, then it's their move
+const SAY_TEXT := "Say something?"
+var say_t := 0.0
+var say_for := {}                # who it's for
 var skip_turn := false           # (tester) answers end without your turn
 var hear_btn: Button
 var talk_btn: Button

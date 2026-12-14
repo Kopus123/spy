@@ -10,6 +10,9 @@ A penthouse party in Seoul. You pass as Eric Shin and have to get the broker's U
 What's in the game now:
 - **The car briefing:** your handler gives you the deal facts (the item, the price, what you brought). The broker will test you on them.
 - **The party:** guests, a bartender, the host and the broker's assistant. All talk is voiced Korean, with subtitles for anyone within earshot.
+- **Conversations:** walk up to someone and "Say something?" shows for a few seconds: tap it to speak first, or it's their move. From then on they choose each move (ask you something, wait for you, or leave) from how keen they are, how much they like and trust you, and how suspicious they are (missions/gala/talk.gd; the numbers to tune are in talk.json).
+  - What you say is judged on four checks: could they tell what you meant, does it fit your cover, order and endings, polite enough. Shaky Korean they understand isn't suspicious; anything that clashes with your cover is.
+  - They leave the way that fits: a goodbye, a nod, coldly, or someone calls them away. Walking off mid-talk is rude (they're less keen next time) and counts against you only if they already doubt you.
 - **Two ways in:**
   - **Talk your way in:** the assistant checks your name and fetches the broker (최 사장님), and the host vouches for you if she likes you.
   - **Sneak in:** two masked guards, one with the keycard. Pickpocket people, knock the guard out in the restroom and take his jacket and mask, then use the staff door to the back room.

@@ -131,8 +131,8 @@ func _do(c: String) -> void:
 			if back: _back_end(); _plg("You smile and let them get back to their talk")
 		"talk":
 			var tt := _talk_target()
-			if tt.is_empty(): _plg("(no Talk button: nobody free right beside you)")
-			else: _plg("You tap Talk beside %s" % _desc(tt)); _talk_btn()
+			if tt.is_empty(): _plg("(no Say something? button: nobody free right beside you)")
+			else: _plg("You tap Say something? beside %s" % _desc(tt)); _talk_btn()
 		"talkwith":
 			var cc := _companion()
 			if cc.is_empty(): _plg("(nobody walking with you right now)")

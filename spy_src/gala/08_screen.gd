@@ -42,7 +42,7 @@ func _screen() -> void:
 	bag_box.offset_left = -760; bag_box.offset_right = -14; bag_box.offset_top = -400; bag_box.offset_bottom = -300
 	bag_box.alignment = BoxContainer.ALIGNMENT_END; bag_box.visible = false
 	ring_box = Control.new(); ring_box.set_anchors_preset(Control.PRESET_FULL_RECT); ring_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(ring_box); ring_box.visible = false   # (its buttons still take taps)
-	talk_btn = _btn("Talk", 34, Vector2(200, 110)); root.add_child(talk_btn); talk_btn.pressed.connect(_talk_btn)   # walk up to someone and talk
+	talk_btn = _btn(SAY_TEXT, 30, Vector2(200, 110)); root.add_child(talk_btn); talk_btn.pressed.connect(_talk_btn)   # walk up to someone: speak first
 	talk_btn.anchor_left = 1; talk_btn.anchor_right = 1; talk_btn.anchor_top = 1; talk_btn.anchor_bottom = 1
 	talk_btn.offset_left = -240; talk_btn.offset_right = -30; talk_btn.offset_top = -170; talk_btn.offset_bottom = -40; talk_btn.visible = false
 	comp_btn = _btn("Talk (with you)", 24, Vector2(210, 80)); root.add_child(comp_btn); comp_btn.pressed.connect(func(): _talk_to(_companion()))   # whoever's walking with you
@@ -160,7 +160,7 @@ func _tag(role: String) -> void:   # your guess, nothing more: nobody tells you 
 func _finish(walked_out := false) -> void:   # into the lift: the debrief
 	if done: return
 	done = true
-	if not asking.is_empty(): _ask_end("walked")
+	if not asking.is_empty(): _ask_end("cut")
 	if phone_open: _toggle_phone()
 	leave_btn.visible = false
 	sub.offset_left = -420.0; sub.offset_right = 420.0
@@ -229,6 +229,7 @@ func _ask_screen(root: Control) -> void:   # answering someone: build it from yo
 func _en_map() -> void:   # every Korean line and piece, to its English
 	for l in LINES.values(): EN[l[0]] = l[1]
 	for l in REACT.values(): EN[l[0]] = l[1]
+	for l in Talk.D.lines.values(): EN[l.ko] = l.en
 	for f in Cover.FACTS + deal_now + [Cover.YN]:
 		if f.has("ko"): EN[f.ko] = f.en
 		for q in f.get("qs", []): EN[q[0]] = q[1]

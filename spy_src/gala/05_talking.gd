@@ -17,16 +17,139 @@ func _companion() -> Dictionary:   # someone walking with you, close enough to t
 func _talk_btn() -> void:
 	var p := _talk_target()
 	if p.is_empty(): return
+	say_t = 0.0
 	if p.busy: talk_wait = p; talk_btn.text = "..."   # they finish what they're saying first
 	else: _talk_to(p)
 
 
-func _talk_to(p: Dictionary) -> void:
+func _talk_to(p: Dictionary) -> void:   # you speak first
 	if p.is_empty(): return
-	p.busy = true
+	_convo_start(p, true)
+
+
+func _say_tick(dt: float) -> void:   # walk up to someone: "Say something?" for a few seconds; leave it, and it's their move (maybe nothing)
+	if not asking.is_empty(): return   # (mid-talk)
+	var t := _talk_target()
+	if t != say_for:
+		if t.is_empty() and not say_for.is_empty() and not say_for.gone and player.position.distance_to(say_for.body.position) < TAG_RANGE + 0.5: return   # still beside them: no new "Say something?" till you've walked away
+		say_for = t; say_t = SAY_UP if not t.is_empty() else 0.0
+		return
+	if say_t <= 0.0: return
+	say_t -= dt
+	if say_t > 0.0: return
+	if no_ask or disguised or t.busy or not talk_wait.is_empty(): return   # (nobody quizzes the staff; testing: nobody starts on you)
+	_convo_start(t, false)
+
+# ---------------------------------------------------------------- a conversation: their move (talk.gd decides), your chance, round again until someone leaves
+
+func _convo_start(p: Dictionary, you_first: bool) -> void:
+	_convo_open(p)
+	if you_first: _turn(p)
+	else: _their_move()
+
+
+func _convo_open(p: Dictionary) -> void:
+	say_t = 0.0
+	convo = {"subject": "", "asked_you": false, "you_asked": "", "missed": false, "talks": 0}
+	asking = p; p.busy = true; ask_busy = false; ask_fact = {}
+	ask_group = people.filter(func(o): return o == p or (p.spot != "" and o.spot == p.spot and not o.gone and not o.leaving and o.id in ASKERS))   # whoever's standing with them hears it
 	var d: Vector3 = player.position - p.body.position
 	p.body.rotation.y = atan2(-d.x, -d.z)
-	_turn(p)
+	for o in ask_group:
+		if o != p and not o.busy: o.glance = 3.0
+
+
+func _their_move() -> void:   # say something, wait for you, or leave
+	var p: Dictionary = asking
+	if p.is_empty() or convo.is_empty() or done: return
+	if skip_turn and convo.talks > 0: _back_end(); return   # (tester) one exchange, then they go back to their talk
+	var m := Talk.choose(p.pic, convo.merged({"id": p.id, "role": p.role, "asker": p.id in ASKERS}, true))
+	convo.asked_you = false; convo.you_asked = ""; convo.missed = false
+	if m.do == "leave": await _part(p, m.how); return
+	if m.do == "wait": _turn(p); return   # your chance to speak
+	var l: Dictionary = m.line
+	Talk.said(p.pic, l, convo.subject)
+	if l.about != "": convo.subject = l.about
+	match l.kind:
+		"question": _ask(p, ask_group, "", l.about, l.q)
+		"check": _ask(p, ask_group, l.about)   # "I heard you're…?"
+		_:
+			ask_ui.visible = false; ask_busy = true
+			await _line(p, l.id)
+			ask_busy = false
+			if asking != p or convo.is_empty(): return
+			if l.kind == "huh": _turn_ui() if back else _question()   # what did you mean? and you get to say it again
+			elif l.wants: _turn(p)
+			else: _exchanged(false)
+
+
+func _exchanged(wanted: bool) -> void:   # one exchange done: a little less keen (unless you told them what they wanted to know); their move again
+	var p: Dictionary = asking
+	if p.is_empty() or convo.is_empty(): return
+	Talk.exchange(p.pic, wanted); convo.talks += 1
+	_their_move()
+
+
+func _answered(how: String) -> void:   # what they make of your answer (talk.gd's checks: missed · clash · clumsy · casual · good, or silent), and what the group remembers
+	var who: Dictionary = asking
+	ask_ui.visible = false; ask_busy = true
+	var k: String = ask_fact.k
+	var got := how in ["good", "clumsy", "casual"]   # they understood, and it fits
+	var came: bool = who.came and not convo.has("passed")   # they came over to check you
+	for o in ask_group:
+		if o.gone: continue
+		o.pic.met = true
+		if got:
+			if not (k in o.pic.told): o.pic.told.append(k)
+			o.pic.second.erase(k)   # now they heard it from you
+			if o.pic.concern.get("k", "") == k or (o == who and came): o.pic.concern = {}   # that's cleared up
+		if how == "good" and not ask_phone and o.pic.doubt == 0: Talk.warm(o.pic)
+		if how == "clash":   # it doesn't add up, however good your Korean
+			_doubt(o, 2 if ask_check and o == who else 1)
+			if o.id in ASKERS: o.pic.concern = {"why": "differ" if ask_check else "clash", "k": k, "q": ask_q, "src": "direct" if o == who else "saw"}
+	if how == "casual": who.pic.like = maxi(who.pic.like - 1, 0)   # not polite enough: they like you less
+	if how == "silent":   # they asked, you said nothing: a small slip
+		_slip(who)
+		if who.pic.doubt > 0: who.pic.concern = {"why": "silent", "k": k, "q": ask_q, "src": "direct"}
+	reactions.append("answer_" + how)
+	if got and (ask_check or came): _doubt(who, -1); convo.passed = true   # you passed their check
+	var say := ""
+	if got and (ask_check or came): say = "x_fine" if not ask_phone else "x_cool"
+	elif how in ["good", "clumsy"]: say = "x_ok" if not ask_phone else "x_cool"
+	elif how == "casual": say = "x_cool"
+	elif how == "clash": say = "x_differ" if ask_check else "x_cool"
+	if say != "": await _line(who, say)
+	ask_busy = false
+	if asking != who or convo.is_empty(): return
+	convo.asked_you = true; convo.missed = how == "missed"; convo.subject = k
+	_exchanged(got)
+
+
+func _part(p: Dictionary, how: String) -> void:   # they end it the way that fits: goodbye, a nod, coldly, or someone calls them away
+	reactions.append("left_" + how)
+	ask_ui.visible = false; ask_busy = true
+	match how:
+		"bye": await _line(p, "go_bye")
+		"cold": await _line(p, "x_cool")
+		"called": await _line(p, "called")
+	ask_busy = false
+	if asking != p: return
+	var grp := ask_group
+	_back_end()
+	if how == "called" and not p.gone and not p.following and p.slot >= 0 and not (p.role in Talk.STAFF): p.timer = 0.0   # off to whoever called them (staff stay at their post)
+	for o in (grp if how == "cold" else [p]): o.glance = -3.0   # and they turn back to their own talk
+
+
+func _walked_off() -> void:   # you walk away mid-talk: rude, so they're less keen next time; it counts against you only if they already doubt you
+	var who: Dictionary = asking
+	who.pic.rude = true; who.pic.keen -= 1
+	reactions.append("walked")
+	if who.pic.doubt > 0 and who.id in ASKERS:
+		_doubt(who, 1)
+		if not back and not ask_fact.is_empty(): who.pic.concern = {"why": "walked", "k": ask_fact.k, "q": ask_q, "src": "direct"}   # they'll want that answer
+	var grp := ask_group
+	_back_end()
+	for o in grp: o.glance = -3.0
 
 
 func _turn_keys(who: Dictionary) -> Array:
@@ -80,7 +203,7 @@ func _follow(p: Dictionary, dt: float) -> void:   # a step behind you, wherever 
 
 
 func _ask(p: Dictionary, group: Array, check := "", fact := "", q := -1) -> void:   # "and who are you?", or "I heard you're…?"
-	asking = p; ask_group = group; p.busy = true; ask_tries = 0; ask_phone = false
+	asking = p; ask_group = group; p.busy = true; ask_tries = 0; ask_phone = false; back = false
 	ask_check = check != ""
 	if ask_check:
 		ask_fact = _fact(check); ask_q = 0; ask_text = CHECK[check]; ask_clip = "c_" + check
@@ -133,13 +256,15 @@ func _line(p: Dictionary, id: String) -> void:   # one person says one line out 
 	var cid: String = Lines.pick(LINES, id) if LINES.has(id) else id   # one of the line's wordings (data/gala.json)
 	if id.begins_with("ans_") and guest_ans.has(p.id): cid = "ans_%s_%d" % [id.trim_prefix("ans_"), guest_ans[p.id][id.trim_prefix("ans_")][0]]   # tonight's answer
 	var vid := _vk(p) + "_" + cid
-	p.audio.stream = _clip(vid); p.audio.play(); played.append(vid)
+	p.audio.stream = _clip(vid); played.append(vid)
+	if p.audio.stream: p.audio.play()   # (no recording yet: a line still being written shows, silent)
 	p["said"] = ask_text if id == ask_clip else REACT.get(id.trim_prefix("x_"), [""])[0]
 	if id.begins_with("ans_"): p["said"] = guest_ans[p.id][id.trim_prefix("ans_")][1] if guest_ans.has(p.id) else ANS[_vk(p)][id.trim_prefix("ans_")]
 	if LINES.has(cid): p["said"] = LINES[cid][0]
+	if Talk.D.lines.has(id): p["said"] = Talk.D.lines[id].ko
 	_perceive(p, p.said)
 	_hear(p, _en(p.said) if english else GLOSS.get(id, p.said), vid)
-	await _wait_line(p.audio)
+	await _wait_line(p.audio, p.said)
 	p["said"] = ""
 
 
@@ -198,7 +323,9 @@ func _judge_check(p: Array, f: Dictionary) -> String:   # good · differ · or j
 	return _judge(p, f)
 
 
-func _wait_line(au: Node) -> void:   # until the line's been said (the tester just waits its length, on the fast clock)
+func _wait_line(au: Node, text := "") -> void:   # until the line's been said (the tester just waits its length, on the fast clock)
+	if au.stream == null:   # not recorded yet: time to read it
+		await get_tree().create_timer(maxf(1.5, text.length() * 0.12)).timeout; return
 	if test:
 		var n: float = au.stream.get_length() if au.stream else 0.0
 		au.stop(); await _secs(maxf(n, 0.05)); return
@@ -216,6 +343,15 @@ func _say_it() -> void:
 	if back: _say_back(); return
 	ask_busy = true
 	var who: Dictionary = asking
+	if not convo.is_empty():   # a conversation: talk.gd's checks
+		var how := Talk.judge_answer(picked.map(func(t): return _chunk(t)[0]), ask_fact, ask_check)
+		if how == "good":
+			if picked[0][0] == "yn": await _me("t_yn_%d" % picked[0][1])
+			if picked.size() > 1 or picked[0][0] != "yn": await _me("a_" + _aud(ask_fact.k))
+		else:
+			for t in picked: await _me("t_%s_%d" % [_aud(t[0]), t[1]])
+		if asking == who: _answered(how)
+		return
 	var r := _judge_check(picked, ask_fact) if ask_check else _judge(picked, ask_fact)
 	if r == "good":
 		if picked[0][0] == "yn": await _me("t_yn_%d" % picked[0][1])
@@ -232,41 +368,24 @@ func _say_it() -> void:
 	_ask_end("good" if r == "good" else "bad")
 
 
-func _ask_end(how: String) -> void:   # how it went decides what they think of you, and they remember
-	if back: _back_end(); return
-	var who: Dictionary = asking
+func _ask_end(how: String) -> void:   # how it went decides what they think of you, and they remember (walked: you walked off · cut: something else ended it)
+	if not convo.is_empty():
+		if how == "walked": _walked_off()
+		elif how == "silent" and not back: _answered("silent")
+		elif how == "silent": ask_ui.visible = false; _exchanged(false)   # your chance, and you let it go: nothing wrong with that
+		else: _back_end()
+		return
+	if how == "cut": how = "walked"
+	var who: Dictionary = asking   # a set piece: the doorman, the assistant's check, the broker's three questions
 	if who.is_empty(): return
 	if door_ask: _door_answer(how); return
 	if deal_ask: _deal_answer(how); return
 	if gate_check and who == gate_by: _gate_result(how); return
-	asking = {}; ask_ui.visible = false; ask_busy = true
-	var k: String = ask_fact.k
-	for o in ask_group:   # they all heard it
-		if o.gone: continue
-		o.pic.met = true
-		if how == "good" and not (k in o.pic.told): o.pic.told.append(k)
-		if how == "good": o.pic.second.erase(k)   # now they heard it from you
-		if how == "good" and not ask_phone and o.pic.doubt == 0: Talk.warm(o.pic)
-		if how != "good":
-			_doubt(o, 2 if how == "differ" and o == who else 1)
-			if o.id in ASKERS: o.pic.concern = {"why": how, "k": k, "q": ask_q, "src": "direct" if o == who else "saw"}   # and why
-		elif o.pic.concern.get("k", "") == k or (o == who and who.came): o.pic.concern = {}   # that's cleared up
-	reactions.append("answer_" + how)
-	if how == "good" and (ask_check or who.came): _doubt(who, -1)   # you passed their check
-	if how == "good" and (ask_check or who.came): await _line(who, "x_fine" if not ask_phone else "x_cool")
-	elif how == "good": await _line(who, "x_ok" if not ask_phone else "x_cool")
-	elif how == "differ": await _line(who, "x_differ")
-	elif how != "walked": await _line(who, "x_cool")
-	if how == "good" and not done and not skip_turn and not who.gone and player.position.distance_to(who.body.position) < 3.2:
-		_turn(who); return   # your turn: ask them something
-	who.busy = false; ask_busy = false
-	if who.came: who.came = false; _send_back(who)
-	if how != "good":
-		for o in ask_group: o.glance = -3.0   # they turn back to each other
+	_back_end()   # (every other question comes in a conversation)
 
-
-func _turn(who: Dictionary) -> void:
-	back = true; asking = who; ask_group = [who]; ask_tries = 0; ask_busy = false
+func _turn(who: Dictionary) -> void:   # your chance to speak
+	back = true; asking = who; ask_tries = 0; ask_busy = false
+	if not (who in ask_group): ask_group = [who]
 	_turn_ui()
 
 
@@ -287,28 +406,17 @@ func _turn_ui() -> void:   # every question piece you know, mixed up
 	_plg("YOUR TURN to ask %s something (12 s). Pieces: %s. Or: done" % [_desc(asking), " | ".join(tile_map.keys())])
 
 
-func _judge_back(p: Array) -> String:   # the question you built, or "" if it isn't one
-	for q in BACK:
-		var want := []
-		for i in BACK[q].chunks.size(): want.append([q, i])
-		if p == want: return q
-	return ""
-
-
-func _say_back() -> void:
+func _say_back() -> void:   # your question: shaky but understood is enough
 	ask_busy = true
 	var who: Dictionary = asking
-	var q := _judge_back(picked)
-	if q != "": await _me("ask_" + q)
+	var jq := Talk.judge_question(picked.map(func(t): return _chunk(t)[0]), BACK)
+	var q: String = jq[0]
+	if jq[1] == "good": await _me("ask_" + q)
 	else:
 		for t in picked: await _me("t_%s_%d" % [_aud(t[0]), t[1]])
 	if asking != who or not back: return
-	if q == "":
-		if ask_tries == 0:   # they try to work out what you meant
-			ask_tries = 1; await _line(who, HUH.pick_random())
-			if asking == who and back: _turn_ui(); ask_busy = false
-			return
-		await _line(who, "x_cool"); _slip(who); _back_end(); return   # they give up, and wonder about you
+	ask_ui.visible = false
+	if q == "": convo.missed = true; ask_busy = false; _exchanged(false); return   # they couldn't tell what you meant: their move (maybe "what did you mean?")
 	if q == "b_appt": await _appt(who); return
 	if q == "b_wine":   # 네, 여기 있습니다: you face her and take the glass
 		await _line(who, "r_wine")
@@ -319,18 +427,18 @@ func _say_back() -> void:
 	if k == "go": await _go_ask(who); _back_end(); return
 	if k == "thanks":   # off you go, and thanks
 		await _line(who, "go_bye"); _back_end(); _end_follow(who); return
-	if k in who.pic.asked:   # you asked that already
-		await _line(who, "x_cool")
-		_slip(who)   # and again, and again: they start to wonder what you're up to
-	else:
-		who.pic.asked.append(k); reactions.append("told_" + k)
-		await _line(who, "ans_" + k)
-	_back_end()
+	if k in who.pic.asked:   # you asked that already: and again, and again, they start to wonder what you're up to
+		await _line(who, "x_cool"); _slip(who); ask_busy = false
+		if asking == who: _exchanged(false)
+		return
+	who.pic.asked.append(k); reactions.append("told_" + k)
+	convo.you_asked = Talk.ANSWERS[k]; convo.subject = convo.you_asked
+	ask_busy = false
+	_their_move()   # they answer it (unless they've had enough)
 
-
-func _back_end() -> void:   # your turn's over: they go back to their talk
+func _back_end() -> void:   # the talk's over: they go back to theirs
 	var who: Dictionary = asking
-	back = false; asking = {}; ask_ui.visible = false; ask_busy = false; done_btn.visible = false
+	convo = {}; back = false; asking = {}; ask_ui.visible = false; ask_busy = false; done_btn.visible = false
 	if who.is_empty(): return
 	who.busy = false
 	if who.came: who.came = false; _send_back(who)

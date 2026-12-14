@@ -50,8 +50,9 @@ func _aud(k: String) -> String:   # the sound file for a fact (tonight's deal ha
 	return k
 
 
-func _clip(id: String) -> AudioStream:
-	if not clips.has(id): clips[id] = load("res://voice/gala/%s.mp3" % id)
+func _clip(id: String) -> AudioStream:   # (null: not recorded yet, like a line whose Korean is still being written)
+	var f := "res://voice/gala/%s.mp3" % id
+	if not clips.has(id): clips[id] = load(f) if ResourceLoader.exists(f) else null
 	return clips[id]
 
 
@@ -121,8 +122,8 @@ func _process(dt: float) -> void:
 	_items_ui()
 	if not talk_wait.is_empty():   # you asked for them: they turn to you as soon as they're free
 		var tw: Dictionary = talk_wait
-		if tw.gone or done or not asking.is_empty() or back or player.position.distance_to(tw.body.position) > 3.2: talk_wait = {}; talk_btn.text = "Talk"
-		elif not tw.busy: talk_wait = {}; talk_btn.text = "Talk"; _talk_to(tw)
+		if tw.gone or done or not asking.is_empty() or back or player.position.distance_to(tw.body.position) > 3.2: talk_wait = {}; talk_btn.text = SAY_TEXT
+		elif not tw.busy: talk_wait = {}; talk_btn.text = SAY_TEXT; _talk_to(tw)
 	talk_cd -= dt
 	if talk_cd <= 0.0 and not in_lobby:
 		_maybe_talk(); talk_cd = randf_range(1.5, 3.5)
@@ -143,13 +144,14 @@ func _process(dt: float) -> void:
 	ring.visible = not n.is_empty()
 	if ring.visible: ring.position = n.body.position + Vector3(0, 0.05, 0)
 	for r in role_btns: role_btns[r].disabled = n.is_empty()
-	talk_btn.visible = (not _talk_target().is_empty() or not talk_wait.is_empty()) and not phone_open
+	talk_btn.visible = ((say_t > 0.0 and not _talk_target().is_empty()) or not talk_wait.is_empty()) and not phone_open
 	comp_btn.visible = not _companion().is_empty() and not phone_open
 	leave_btn.visible = not done and not escorting and asking.is_empty() and player.position.z > 5.3 and absf(player.position.x + 6.0) < 1.2
 	var lmat: StandardMaterial3D = lift_pad.material_override   # pulses when you need to get out
 	lmat.emission_energy_multiplier = (1.4 + 1.2 * sin(clock * 6.0)) if (hunting or heat_stage >= 2) and not done else 0.6
 	if done: return
 	_doors(); _deal_tick()
+	_say_tick(dt)
 	if not _off_floor() and not no_ask and not disguised: _linger(dt)   # (nobody quizzes the staff)
 	if not asking.is_empty():
 		var who: Dictionary = asking

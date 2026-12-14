@@ -49,8 +49,11 @@ func _finger(at: Vector2, hold_for: float) -> void:   # (tester) a real touch, t
 
 func _clear_ask() -> void:   # (tester) nobody's in the middle of asking you anything
 	await _wait_free()
-	if not asking.is_empty(): asking.busy = false
-	asking = {}; back = false; ask_ui.visible = false; ask_busy = false
+	_back_end()
+
+
+func _talk_ask(p: Dictionary, group: Array, check := "", fact := "", q := -1) -> void:   # (tester) a conversation whose first move is this question
+	_convo_open(p); _ask(p, group, check, fact, q)
 
 
 func _reset_pics() -> void:

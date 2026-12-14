@@ -145,7 +145,7 @@ func _shoot() -> void:   # pfft: they drop. Anyone who sees it panics, and secur
 
 
 func _drop(p: Dictionary) -> void:   # down on the floor, out of the party
-	if asking == p: _ask_end("walked")
+	if asking == p: _ask_end("cut")
 	p.gone = true; p.busy = true; p.following = false; p.shadow = false; p.coming = false
 	if p.slot >= 0: slots_taken.erase("%s:%d" % [p.spot, p.slot])
 	downed.append(p.id)
