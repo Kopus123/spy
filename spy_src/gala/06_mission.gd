@@ -9,7 +9,7 @@ func _appt(who: Dictionary) -> void:   # "최 사장님하고 약속 있어요":
 			gate_by = who; gate_check = true
 			_ask(who, [who], "", "name")
 		"host":   # she threw this party for the deal: she'll take you, if she likes you
-			if who.pic.ok and who.pic.doubt == 0: await _line(who, "appt_go"); _back_end(); _open_gate(who)
+			if Talk.likes(who.pic) and who.pic.doubt == 0: await _line(who, "appt_go"); _back_end(); _open_gate(who)
 			else: await _line(who, "appt_meh"); _back_end()
 		"broker": await _line(who, "appt_asst"); _back_end()
 		_: await _line(who, "appt_huh"); _doubt(who, 1); _back_end()   # a guest: no idea what you're on about

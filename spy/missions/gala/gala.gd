@@ -6,6 +6,7 @@ extends Node3D
 ## debrief, after you leave by the lift. Linger by a group and they notice you: some ask who you are (answer with your
 ## cover pieces), some just glance and carry on. Each person remembers how that went.
 const Cover = preload("res://missions/gala/cover.gd")
+const Talk = preload("res://missions/gala/talk.gd")   # what people think of you, as numbers
 const Lines = preload("res://core/lines.gd")   # the Korean comes from spy/data/*.json
 const SPEED := 3.6
 const CAM_OFF := Vector3(0, 15.0, 9.5)
@@ -577,7 +578,7 @@ func _spawn(id: String, c: Color, late: bool) -> Dictionary:
 	var role := id if id in ROLES or id == "guard" else "guest"
 	var p := {"id": id, "role": role, "body": b, "look": look, "audio": au, "ko": ko, "tag": tag, "spot": "", "slot": -1,
 		"timer": randf_range(2.0, 12.0), "veer": 0.0, "veer_t": 0.0, "coming": false, "came": false, "errand": false, "goto": Vector3.ZERO, "come_t": 0.0, "calm_t": 0.0, "tell": false, "chk_t": 0.0, "tell_t": 0.0, "speed": 1.4, "following": false, "follow_t": 0.0, "shadow": false, "away": false, "inside": false, "usher": false, "said_in": false, "trip": "", "look_t": 0.0, "look_pt": Vector3.ZERO, "chk_d": INF, "stuck": 0, "busy": false, "leaving": false, "gone": false, "glance": 0.0,
-		"pic": {"met": false, "told": [], "second": [], "ok": false, "wary": false, "doubt": 0, "checked": false, "told_sec": false, "vouched": false, "asked": [], "concern": {}}}   # their picture of you
+		"pic": Talk.new_pic(role)}   # their picture of you
 	people.append(p)
 	if id == "security" or id == "guard": look.add_child(_mask_mesh())   # staff wear masks tonight
 	if id == "security":   # a gun on his hip, always
@@ -753,7 +754,7 @@ func _options() -> Array:   # every conversation that could start now: [kind, [[
 		var asst := _who(m, ["assistant"]); var sec := _who(m, ["security"]); var bt := _who(m, ["bartender"])
 		var talkers := m.filter(func(x): return x.id in TALKERS)
 		# business stays private: not with a stranger standing right there, unless he or his people have taken to you
-		var stranger: bool = player.position.distance_to(SPOTS[spot]) < 4.0 and not (br and br[0].pic.ok) and not (asst and asst[0].pic.ok)
+		var stranger: bool = player.position.distance_to(SPOTS[spot]) < 4.0 and not (br and Talk.likes(br[0].pic)) and not (asst and Talk.likes(asst[0].pic))
 		if talkers.size() >= 2:
 			talkers.shuffle()
 			var topics := SMALL if talkers[0].role == "guest" and talkers[1].role == "guest" else SMALL.filter(func(x): return x != "know")   # the host and the broker's people know everyone
@@ -829,7 +830,7 @@ func _gossip(m: Array) -> Array:   # someone here knows something about you the 
 			for k in p.pic.told:
 				if not (k in o.pic.told) and o.pic.doubt < 2 and not (k == "invited" and o.role == "host"): out.append(["gossip", [[p, "g_" + k], [o, "r_really"]]])
 	for p in m:   # someone who's taken to you speaks up for you
-		if not (p.id in ASKERS) or not p.pic.ok or p.pic.doubt > 0: continue
+		if not (p.id in ASKERS) or not Talk.likes(p.pic) or p.pic.doubt > 0: continue
 		for o in m:
 			if o != p and o.id in ASKERS and o.pic.doubt > 0 and not o.pic.vouched: out.append(["vouch", [[p, "v_ok"], [o, "r_really"]]])
 	return out
@@ -943,7 +944,7 @@ func _talk(kind: String, lines: Array) -> void:
 func _doubt(o: Dictionary, n: int) -> void:   # curious (1) · doubtful (2) · alarmed (3)
 	if not (o.id in ASKERS): return
 	o.pic.doubt = clampi(o.pic.doubt + n, 0, 3); o.pic.wary = o.pic.doubt > 0
-	if n > 0: o.pic.ok = false; o.calm_t = 0.0   # something new looked odd
+	if n > 0: Talk.cool(o.pic); o.calm_t = 0.0   # something new looked odd
 	if o.pic.doubt < 2: o.pic.checked = false
 	if o.pic.doubt < 3: o.pic.told_sec = false
 
@@ -1206,7 +1207,7 @@ func _turn_keys(who: Dictionary) -> Array:
 
 func _will_follow(p: Dictionary) -> bool:   # each of them decides from what they think of you
 	if p.pic.doubt > 0 or p.role == "security" or p.role == "bartender": return false
-	var ok: bool = p.pic.ok
+	var ok: bool = Talk.likes(p.pic)
 	match p.role:
 		"host": return ok and randf() < 0.9   # looking after her guests is her job
 		"broker": return ok and randf() < 0.5
@@ -1416,7 +1417,7 @@ func _ask_end(how: String) -> void:   # how it went decides what they think of y
 		o.pic.met = true
 		if how == "good" and not (k in o.pic.told): o.pic.told.append(k)
 		if how == "good": o.pic.second.erase(k)   # now they heard it from you
-		if how == "good" and not ask_phone and o.pic.doubt == 0: o.pic.ok = true
+		if how == "good" and not ask_phone and o.pic.doubt == 0: Talk.warm(o.pic)
 		if how != "good":
 			_doubt(o, 2 if how == "differ" and o == who else 1)
 			if o.id in ASKERS: o.pic.concern = {"why": how, "k": k, "q": ask_q, "src": "direct" if o == who else "saw"}   # and why
@@ -1525,7 +1526,7 @@ func _appt(who: Dictionary) -> void:   # "최 사장님하고 약속 있어요":
 			gate_by = who; gate_check = true
 			_ask(who, [who], "", "name")
 		"host":   # she threw this party for the deal: she'll take you, if she likes you
-			if who.pic.ok and who.pic.doubt == 0: await _line(who, "appt_go"); _back_end(); _open_gate(who)
+			if Talk.likes(who.pic) and who.pic.doubt == 0: await _line(who, "appt_go"); _back_end(); _open_gate(who)
 			else: await _line(who, "appt_meh"); _back_end()
 		"broker": await _line(who, "appt_asst"); _back_end()
 		_: await _line(who, "appt_huh"); _doubt(who, 1); _back_end()   # a guest: no idea what you're on about
@@ -2479,7 +2480,7 @@ func _finish(walked_out := false) -> void:   # into the lift: the debrief
 			if p.role == r: line += "right"; right += 1
 			else: line += "wrong, that was " + (("the real Eric Shin" if p.role == "buyer" else "a guest") if not ROLE_NAME.has(p.role) else ROLE_NAME[p.role][1])
 		t += line + "\n"
-	var ok := people.filter(func(o): return o.pic.ok).size()
+	var ok := people.filter(func(o): return Talk.likes(o.pic)).size()
 	var wary := people.filter(func(o): return o.pic.wary).size()
 	t += "\n%d of 5 right. %d:%02d at the party.\n%d took to you, %d are wary of you." % [right, int(clock) / 60, int(clock) % 60, ok, wary]
 	end_text.text = t
@@ -2600,7 +2601,7 @@ func _clear_ask() -> void:   # (tester) nobody's in the middle of asking you any
 
 func _reset_pics() -> void:
 	for p in people: p.calm_t = 0.0
-	for p in people: p.pic = {"met": false, "told": [], "second": [], "ok": false, "wary": false, "doubt": 0, "checked": false, "told_sec": false, "vouched": false, "asked": [], "concern": {}}
+	for p in people: p.pic = Talk.new_pic(p.role)
 
 
 func _guest_group() -> Array:   # a guest, and whoever's with them (everyone put in their places first)

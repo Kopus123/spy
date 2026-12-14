@@ -189,7 +189,7 @@ func _finish(walked_out := false) -> void:   # into the lift: the debrief
 			if p.role == r: line += "right"; right += 1
 			else: line += "wrong, that was " + (("the real Eric Shin" if p.role == "buyer" else "a guest") if not ROLE_NAME.has(p.role) else ROLE_NAME[p.role][1])
 		t += line + "\n"
-	var ok := people.filter(func(o): return o.pic.ok).size()
+	var ok := people.filter(func(o): return Talk.likes(o.pic)).size()
 	var wary := people.filter(func(o): return o.pic.wary).size()
 	t += "\n%d of 5 right. %d:%02d at the party.\n%d took to you, %d are wary of you." % [right, int(clock) / 60, int(clock) % 60, ok, wary]
 	end_text.text = t

@@ -5,6 +5,7 @@ extends Node3D
 ## debrief, after you leave by the lift. Linger by a group and they notice you: some ask who you are (answer with your
 ## cover pieces), some just glance and carry on. Each person remembers how that went.
 const Cover = preload("res://missions/gala/cover.gd")
+const Talk = preload("res://missions/gala/talk.gd")   # what people think of you, as numbers
 const Lines = preload("res://core/lines.gd")   # the Korean comes from spy/data/*.json
 const SPEED := 3.6
 const CAM_OFF := Vector3(0, 15.0, 9.5)

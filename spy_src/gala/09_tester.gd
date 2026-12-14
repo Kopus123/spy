@@ -55,7 +55,7 @@ func _clear_ask() -> void:   # (tester) nobody's in the middle of asking you any
 
 func _reset_pics() -> void:
 	for p in people: p.calm_t = 0.0
-	for p in people: p.pic = {"met": false, "told": [], "second": [], "ok": false, "wary": false, "doubt": 0, "checked": false, "told_sec": false, "vouched": false, "asked": [], "concern": {}}
+	for p in people: p.pic = Talk.new_pic(p.role)
 
 
 func _guest_group() -> Array:   # a guest, and whoever's with them (everyone put in their places first)

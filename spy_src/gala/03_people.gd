@@ -22,7 +22,7 @@ func _spawn(id: String, c: Color, late: bool) -> Dictionary:
 	var role := id if id in ROLES or id == "guard" else "guest"
 	var p := {"id": id, "role": role, "body": b, "look": look, "audio": au, "ko": ko, "tag": tag, "spot": "", "slot": -1,
 		"timer": randf_range(2.0, 12.0), "veer": 0.0, "veer_t": 0.0, "coming": false, "came": false, "errand": false, "goto": Vector3.ZERO, "come_t": 0.0, "calm_t": 0.0, "tell": false, "chk_t": 0.0, "tell_t": 0.0, "speed": 1.4, "following": false, "follow_t": 0.0, "shadow": false, "away": false, "inside": false, "usher": false, "said_in": false, "trip": "", "look_t": 0.0, "look_pt": Vector3.ZERO, "chk_d": INF, "stuck": 0, "busy": false, "leaving": false, "gone": false, "glance": 0.0,
-		"pic": {"met": false, "told": [], "second": [], "ok": false, "wary": false, "doubt": 0, "checked": false, "told_sec": false, "vouched": false, "asked": [], "concern": {}}}   # their picture of you
+		"pic": Talk.new_pic(role)}   # their picture of you
 	people.append(p)
 	if id == "security" or id == "guard": look.add_child(_mask_mesh())   # staff wear masks tonight
 	if id == "security":   # a gun on his hip, always
@@ -198,7 +198,7 @@ func _options() -> Array:   # every conversation that could start now: [kind, [[
 		var asst := _who(m, ["assistant"]); var sec := _who(m, ["security"]); var bt := _who(m, ["bartender"])
 		var talkers := m.filter(func(x): return x.id in TALKERS)
 		# business stays private: not with a stranger standing right there, unless he or his people have taken to you
-		var stranger: bool = player.position.distance_to(SPOTS[spot]) < 4.0 and not (br and br[0].pic.ok) and not (asst and asst[0].pic.ok)
+		var stranger: bool = player.position.distance_to(SPOTS[spot]) < 4.0 and not (br and Talk.likes(br[0].pic)) and not (asst and Talk.likes(asst[0].pic))
 		if talkers.size() >= 2:
 			talkers.shuffle()
 			var topics := SMALL if talkers[0].role == "guest" and talkers[1].role == "guest" else SMALL.filter(func(x): return x != "know")   # the host and the broker's people know everyone
@@ -274,7 +274,7 @@ func _gossip(m: Array) -> Array:   # someone here knows something about you the 
 			for k in p.pic.told:
 				if not (k in o.pic.told) and o.pic.doubt < 2 and not (k == "invited" and o.role == "host"): out.append(["gossip", [[p, "g_" + k], [o, "r_really"]]])
 	for p in m:   # someone who's taken to you speaks up for you
-		if not (p.id in ASKERS) or not p.pic.ok or p.pic.doubt > 0: continue
+		if not (p.id in ASKERS) or not Talk.likes(p.pic) or p.pic.doubt > 0: continue
 		for o in m:
 			if o != p and o.id in ASKERS and o.pic.doubt > 0 and not o.pic.vouched: out.append(["vouch", [[p, "v_ok"], [o, "r_really"]]])
 	return out

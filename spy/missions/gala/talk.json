@@ -1,0 +1,35 @@
+{
+ "_about": "The gala's conversations (see talk.gd, and the board 'Gala · how a conversation runs'). Each person keeps four numbers about you: keen (to keep talking), like (0-3), trust (0-3) and doubt (0-3, in the party's own code). start: what they begin at, by role (guests: 'guest'). points: what each move is worth when it's their move (the board's table); 'say' is the starting worth of any line they could say, before the rest is added; window: anything this close to the best can be picked; keen_cap: keen never goes past where it started plus this. The numbers are guesses, to be tuned by playing. kinds: what every line of a kind holds unless the line says otherwise (see talk.gd). casual: tile words too casual to say to anyone at the party (반말, or 시 about yourself): a line with one isn't polite enough (none yet). lines: the conversation's own lines; [Korean in brackets] is a placeholder until it's written, and has no voice yet.",
+ "start": {
+  "keen": {"guest": 4, "host": 5, "assistant": 3, "broker": 3, "security": 2, "guard": 2, "bartender": 4},
+  "like": {"guest": 1},
+  "trust": {"guest": 0, "host": 1}
+ },
+ "points": {
+  "say": 2,
+  "huh": 6,
+  "on_subject": 6,
+  "for_them": 4,
+  "for_job": 2,
+  "info": 3,
+  "gossip": 2,
+  "talked": -5,
+  "friendly_doubt": -3,
+  "check_doubt": 3,
+  "wait": 4,
+  "leave_keen": 4,
+  "leave_doubt": 3,
+  "keen_cap": 2,
+  "window": 3
+ },
+ "kinds": {
+  "question": {"who": "askers", "when": "not_told", "wants": true, "tone": "curious"},
+  "check": {"who": "askers", "when": "heard", "wants": true, "tone": "curious"},
+  "answer": {"who": "askers", "when": "you_asked", "wants": false, "tone": "friendly"},
+  "huh": {"who": "anyone", "when": "missed", "wants": true, "tone": "curious", "repeat": true}
+ },
+ "casual": [],
+ "lines": {
+  "called": {"kind": "leave", "who": "anyone", "ko": "[실례할게요. 저 좀 불러서요.]", "en": "Excuse me, someone's calling me."}
+ }
+}

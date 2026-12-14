@@ -4,7 +4,7 @@ extends "res://missions/gala/gala.gd"
 ## Every section but core starts from a clean party (_fresh), so one can't break the next.
 
 
-const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "eric", "shuffle", "clues", "phone", "entrance", "exit"]
+const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "eric", "shuffle", "clues", "phone", "entrance", "exit", "talk"]
 
 
 func _run_test() -> void:
@@ -37,8 +37,60 @@ func _run_test() -> void:
 			"phone": await _t_phone()
 			"entrance": await _t_entrance()
 			"exit": await _t_exit()
+			"talk": _t_talk()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
+
+
+func _t_talk() -> void:   # the conversation's brain on its own (talk.gd): no room, just the numbers and the picking
+	var g := Talk.new_pic("guest"); var h := Talk.new_pic("host"); var s := Talk.new_pic("security")
+	_check(g.keen == 4 and h.keen == 5 and Talk.new_pic("broker").keen == 3 and s.keen == 2 and g.like == 1 and g.trust == 0 and h.trust == 1, "four numbers each: keen by role (guest 4, host 5, broker 3, guard 2), like 1, trust 0 (the host 1: she invited you)")
+	_check(not Talk.likes(g) and (func(): Talk.warm(g); return Talk.likes(g) and g.trust == 1).call(), "answer well: they like you a little more (2 = they've taken to you) and trust you more")
+	Talk.cool(g); _check(not Talk.likes(g) and g.trust == 0, "something odd: what they'd warmed to is gone")
+	_check(Talk.line("q_name_0").kind == "question" and Talk.line("c_from").kind == "check" and Talk.line("ans_host").about == "invited" and Talk.line("x_huh1").kind == "huh" and Talk.line("called").kind == "leave", "every line knows what it is and what it's about (your 'how do you know the host?' is about the invite)")
+	var ctx := {"id": "g1", "role": "guest", "asker": true, "subject": "", "asked_you": false, "you_asked": "", "missed": false, "talks": 0}
+	var kinds := func(pic, c): return Talk.scores(pic, c).filter(func(x): return x[0].do == "say").map(func(x): return x[0].line.kind)
+	g = Talk.new_pic("guest")
+	var sc := Talk.scores(g, ctx)
+	_check(sc.filter(func(x): return x[0].do == "wait")[0][1] == 4 and sc.filter(func(x): return x[0].do == "leave")[0][1] == 0 and kinds.call(g, ctx).all(func(k): return k == "question"), "walk up: they could ask you something or wait for you; no answers, no checks, no 'what did you mean?'")
+	_check(not kinds.call(g, ctx.merged({"asker": false}, true)).has("question"), "someone who doesn't ask people who they are never does")
+	var c2 := ctx.merged({"subject": "name", "you_asked": "name"}, true)
+	_check(range(30).all(func(_i): var m := Talk.choose(g, c2); return m.do == "say" and m.line.id == "ans_name"), "you asked their name and they followed: they answer it, every time")
+	c2 = ctx.merged({"subject": "name"}, true)
+	_check(range(30).all(func(_i): var m := Talk.choose(g, c2); return m.do == "say" and m.line.about == "name" and m.line.kind == "question"), "they told you their name: they ask yours back (the same subject wins)")
+	g.told.append("name"); g.talked.append("name"); c2 = ctx.merged({"subject": "job"}, true)
+	_check(Talk.scores(g, c2).all(func(x): return x[0].do != "say" or x[0].line.about != "name"), "what you've told them, they don't ask")
+	c2 = ctx.merged({"subject": "job", "missed": true}, true)
+	var top: int = Talk.scores(g, c2).map(func(x): return x[1]).max()
+	_check(Talk.scores(g, c2).any(func(x): return x[1] == top and x[0].do == "say" and x[0].line.kind == "huh"), "they couldn't tell what you meant: asking what you meant is among their best moves")
+	Talk.said(g, Talk.line("x_huh1"), "job")
+	_check(not kinds.call(g, c2).has("huh") and kinds.call(g, c2.merged({"subject": "from"}, true)).has("huh"), "never twice on one subject (another subject, yes)")
+	var q := Talk.line("q_from_0"); Talk.said(g, q, "")
+	_check(Talk.scores(g, ctx).all(func(x): return x[0].do != "say" or x[0].line.id != "q_from_0"), "a line said tonight isn't said again")
+	g.second.append("job")
+	_check(kinds.call(g, ctx).has("check"), "heard something about you: they can check it ('I heard you're…?')")
+	g = Talk.new_pic("guest"); g.keen = 0
+	_check(range(10).all(func(_i): return Talk.choose(g, ctx).do == "leave"), "not keen any more: they leave")
+	g.doubt = 1; _check(Talk.choose(g, ctx).how == "cold", "and if they doubt you, coldly")
+	g = Talk.new_pic("guest"); g.doubt = 2
+	s.doubt = 2
+	var lv := func(pic, c): return Talk.scores(pic, c).filter(func(x): return x[0].do == "leave")[0][1]
+	_check(lv.call(g, ctx) == 6 and lv.call(s, ctx.merged({"role": "security"}, true)) == 4, "a guest who doubts you wants to leave (6); security's doubt doesn't add to it (only his low keen, 4)")
+	g = Talk.new_pic("guest"); Talk.exchange(g); Talk.exchange(g, true)
+	_check(g.keen == 3, "each exchange: a little less keen, unless you told them something they wanted (%d)" % g.keen)
+	for i in 9: Talk.exchange(g, true); Talk.exchange(g, true)
+	_check(g.keen <= 6, "keen never goes past where it started plus two")
+	# what they make of what you said
+	var fk := func(k): return Cover.FACTS.filter(func(f): return f.k == k)[0]
+	_check(Talk.judge_answer(["LA에서", "왔습니다"], fk.call("from")) == "good" and Talk.judge_answer(["네", "LA에서", "왔습니다"], fk.call("from")) == "good", "LA에서 왔습니다 (or 네, …): good")
+	_check(Talk.judge_answer(["왔습니다", "LA에서"], fk.call("from")) == "clumsy" and Talk.judge_answer(["LA에서"], fk.call("from")) == "clumsy", "the wrong order, or the ending missing: understood, just clumsy (never suspicious)")
+	_check(Talk.judge_answer(["왔습니다"], fk.call("from")) == "missed" and Talk.judge_answer(["투자자", "~입니다"], fk.call("from")) == "missed" and Talk.judge_answer(["네"], fk.call("from")) == "missed", "without 'LA' they can't tell what you meant (an answer to something else, or a bare 네)")
+	_check(Talk.judge_answer(["아니요"], fk.call("korean")) == "good" and Talk.judge_answer(["네"], fk.call("korean")) == "clash" and Talk.judge_answer(["네", "두 번", "왔습니다"], fk.call("twice")) == "clash", "a yes/no question: 아니요 is your cover's answer; 네 contradicts it")
+	_check(Talk.judge_answer(["네"], fk.call("from"), true) == "good" and Talk.judge_answer(["아니요"], fk.call("from"), true) == "clash", "'I heard you're from LA?': 네 is enough; 아니요 clashes with what they heard")
+	_check(Talk.judge_question(["무슨 일", "하세요?"], BACK) == ["b_job", "good"] and Talk.judge_question(["하세요?", "무슨 일"], BACK) == ["b_job", "clumsy"] and Talk.judge_question(["무슨 일"], BACK) == ["b_job", "clumsy"], "your question: right; shuffled or half of it, they still get it")
+	_check(Talk.judge_question(["하세요?"], BACK) == ["", "missed"] and Talk.judge_question(["무슨 일", "오셨어요?"], BACK) == ["", "missed"], "no topic, or two questions mixed: they can't tell")
+	Talk.D.casual.append("왔어"); var casual_ok: bool = Talk.judge_answer(["LA에서", "왔어"], fk.call("from").merged({"chunks": [["LA에서", ""], ["왔어", ""]]}, true)) == "casual"; Talk.D.casual.erase("왔어")
+	_check(casual_ok, "a casual ending, all else right: not polite enough")
 
 
 func _t_core() -> void:
@@ -76,9 +128,9 @@ func _t_core() -> void:
 	var _w3 := clock
 	while (br.busy or asst.busy) and clock - _w3 < 30.0: await _secs(0.1)   # (never forever)
 	_check(not _options().any(func(o): return o[0] == "boss"), "near a stranger, the broker and his assistant don't talk business")
-	asst.pic.ok = true
+	asst.pic.like = 2
 	_check(_options().any(func(o): return o[0] == "boss"), "once his assistant has taken to you, they do")
-	asst.pic.ok = false
+	asst.pic.like = 1
 	await _put(Vector3(-0.5, 0, 6.3))
 	# marking people: your guess, no verdict
 	_toggle_phone(); await _secs(0.2)
@@ -127,7 +179,7 @@ func _t_core() -> void:
 	_check(tile_box.get_children().all(func(b): return not b.text.contains("I am") and not b.text.contains("from")), "your pieces are Korean only")
 	await _shot("g5_asked")
 	picked = _right_pieces(ask_fact); await _say_it(); await _secs(0.2); await _wait_free()
-	_check(g.pic.ok and g.pic.met and ask_fact.k in g.pic.told and grp.all(func(o): return o.pic.met), "answer well: they take to you, and the whole group remembers what you said")
+	_check(Talk.likes(g.pic) and g.pic.met and ask_fact.k in g.pic.told and grp.all(func(o): return o.pic.met), "answer well: they take to you, and the whole group remembers what you said")
 	_check(played.has(_vk(g) + "_x_ok"), "and they say 아, 반갑습니다")
 	# your turn: ask them back
 	_reset_pics(); skip_turn = false
@@ -162,9 +214,9 @@ func _t_core() -> void:
 	_check(back and played.slice(before_huh).any(func(x): return HUH.any(func(h): return x == _vk(g) + "_" + h)), "a question that doesn't make sense: they try to work out what you meant")
 	picked = [["b_job", 1], ["b_from", 0]]; await _say_it(); await _secs(0.2); await _wait_free()
 	_check(not back and g.pic.doubt == 1 and played.has(_vk(g) + "_x_cool"), "still no sense: 아... 네., and they wonder about you (back=%s doubt=%d)" % [back, g.pic.doubt])
-	no_ask = false
 	_turn(g); done_btn.pressed.emit(); await _secs(0.1)
 	_check(not back and asking.is_empty(), "or tap Done and ask nothing")
+	no_ask = false   # (after: someone walking up to ask you meanwhile isn't what this checks)
 	_reset_pics(); skip_turn = true
 	grp = _guest_group(); g = grp[0]; await _beside(g); reactions.clear()
 	for o in grp: o.pic.met = true   # (as if they'd just met you)
@@ -185,7 +237,7 @@ func _t_core() -> void:
 	_check(not asking.is_empty() and HUH.any(func(h): return played.has(_vk(g) + "_" + h)) and ask_label.text == first_q, "almost right: they ask you to say it again (a few different ways) and ask again")
 	var wrong_f: Dictionary = Cover.FACTS.filter(func(f): return f.k != ask_fact.k)[0]
 	picked = [[wrong_f.k, 0]]; await _say_it(); await _secs(0.2); await _wait_free()
-	_check(g.pic.wary and not g.pic.ok and played.has(_vk(g) + "_x_cool"), "a wrong answer: 아... 네. and they're wary of you now")
+	_check(g.pic.wary and not Talk.likes(g.pic) and played.has(_vk(g) + "_x_cool"), "a wrong answer: 아... 네. and they're wary of you now")
 	var ck: String = g.pic.concern.get("k", "")
 	_check(ck == ask_fact.k and g.pic.concern.src == "direct" and grp.filter(func(o): return o != g and o.id in ASKERS).all(func(o): return o.pic.concern.get("src", "") == "saw"), "they remember why: the question you got wrong (the others in the group saw it)")
 	await _secs(1.5)
@@ -280,7 +332,7 @@ func _t_core() -> void:
 		await _secs(0.1)
 		if back: break
 	_check(back and asking == fg and tile_map.has("같이") and tile_map.has("가요") and not tile_map.has("감사합니다"), "Talk: your turn, with 같이 + 가요 among the pieces")
-	fg.pic.ok = true; fg.pic.met = true
+	fg.pic.like = 2; fg.pic.met = true
 	var fol := false
 	for tries in 8:
 		picked = [["b_go", 0], ["b_go", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
@@ -306,11 +358,11 @@ func _t_core() -> void:
 	_reset_pics(); fg.pic.doubt = 1
 	_check(not _will_follow(fg) and not _will_follow(_find("security")), "someone who doubts you, or security: never")
 	var hh := _find("host"); var bb := _find("broker")
-	hh.pic.ok = false; bb.pic.ok = false
+	hh.pic.like = 1; bb.pic.like = 1
 	_check(range(30).all(func(_i): return not _will_follow(hh) and not _will_follow(bb)), "the host and the broker won't, unless they like you")
-	hh.pic.ok = true; bb.pic.ok = true
+	hh.pic.like = 2; bb.pic.like = 2
 	_check(range(40).any(func(_i): return _will_follow(hh)) and range(60).any(func(_i): return _will_follow(bb)), "once they like you: the host often comes along, the broker sometimes")
-	_reset_pics(); fg.pic.ok = true; fg.pic.met = true
+	_reset_pics(); fg.pic.like = 2; fg.pic.met = true
 	_start_follow(fg); fg.follow_t = 0.2; await _secs(0.6)
 	_check(not fg.following, "after a while they go back to their own evening")
 	no_ask = false
@@ -326,7 +378,7 @@ func _t_core() -> void:
 	var va := _find("g3"); var vb := _find("g4")
 	var _w7 := clock
 	while (va.busy or vb.busy) and clock - _w7 < 30.0: await _secs(0.1)   # (never forever)
-	vb.spot = va.spot; va.pic.ok = true; vb.pic.doubt = 2; vb.pic.wary = true
+	vb.spot = va.spot; va.pic.like = 2; vb.pic.doubt = 2; vb.pic.wary = true
 	_check(_gossip([va, vb]).any(func(o): return o[0] == "vouch" and o[1][0][0] == va), "someone who likes you, standing with someone who doubts you: they can vouch for you (%s %s / %s %s)" % [va.id, str(va.pic), vb.id, str(vb.pic)])
 	await _talk("vouch", [[va, "v_ok"], [vb, "r_really"]])
 	_check(vb.pic.doubt == 1 and played.has(_vk(va) + "_v_ok"), "저 분, 괜찮은 분이에요: their doubt drops a step (%s doubt=%d vouched=%s %s)" % [vb.id, vb.pic.doubt, vb.pic.vouched, str(reactions.slice(-4))])
@@ -355,7 +407,7 @@ func _t_core() -> void:
 	_ask(g, grp); await _secs(0.1); await _wait_free()
 	_toggle_phone(); _toggle_phone()
 	picked = _right_pieces(ask_fact); await _say_it(); await _secs(0.2); await _wait_free()
-	_check(g.pic.met and not g.pic.ok and not g.pic.wary, "look it up on your phone while they wait: right answer, but they don't warm to you")
+	_check(g.pic.met and not Talk.likes(g.pic) and not g.pic.wary, "look it up on your phone while they wait: right answer, but they don't warm to you")
 	_reset_pics()
 	# walking off mid-question
 	grp = _guest_group(); g = grp[0]; await _beside(g)
@@ -381,7 +433,7 @@ func _t_core() -> void:
 	_ask(gb, [gb], "from"); await _secs(0.1); await _wait_free()
 	_check(ask_label.text == CHECK.from and played.has(_vk(gb) + "_c_from"), "but they may check it: " + ask_label.text)
 	picked = [["yn", 0]]; await _say_it(); await _secs(0.2); await _wait_free()
-	_check(gb.pic.ok and not ("from" in gb.pic.second) and not gb.pic.wary, "네 is enough: now they've heard it from you")
+	_check(Talk.likes(gb.pic) and not ("from" in gb.pic.second) and not gb.pic.wary, "네 is enough: now they've heard it from you")
 	_reset_pics()
 	gb.pic.told = ["job"]; gb.pic.second = ["job"]
 	_ask(gb, [gb], "job"); await _secs(0.1); await _wait_free()
@@ -511,7 +563,7 @@ func _t_english() -> void:
 	await _shot("g11_english")
 	_check(right_btn.visible, "and a Say the right answer button, for testing")
 	await _wait_free(); right_btn.pressed.emit(); await _secs(0.2); await _wait_free()
-	_check(played.has(_vk(eg) + "_x_ok") and eg.pic.ok, "tap it: you say the right answer, and they take to you (asking=%s back=%s %.1f m)" % [asking.get("id", ""), back, player.position.distance_to(eg.body.position)])
+	_check(played.has(_vk(eg) + "_x_ok") and Talk.likes(eg.pic), "tap it: you say the right answer, and they take to you (asking=%s back=%s %.1f m)" % [asking.get("id", ""), back, player.position.distance_to(eg.body.position)])
 	asking = {}; back = false; ask_ui.visible = false; ask_busy = false; eg.busy = false; english = false; await _secs(0.2); _reset_pics()
 
 
@@ -672,7 +724,7 @@ func _t_mission() -> void:
 	# the host can take you in too, if she likes you; a guest has no idea what you mean
 	var hst2 := _find("host"); await _beside(hst2)
 	no_ask = true; await _clear_ask()
-	hst2.pic.ok = true; var _w10 := clock
+	hst2.pic.like = 2; var _w10 := clock
 	while (hst2.busy) and clock - _w10 < 30.0: await _secs(0.1)   # (never forever)
 	_talk_to(hst2); picked = [["b_appt", 0], ["b_appt", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
 	_check(played.has("host_appt_go") and gate == "host" and hst2.usher, "the host likes you: 아, 네! 같이 가요, and she takes you to him")

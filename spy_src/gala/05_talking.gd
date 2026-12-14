@@ -36,7 +36,7 @@ func _turn_keys(who: Dictionary) -> Array:
 
 func _will_follow(p: Dictionary) -> bool:   # each of them decides from what they think of you
 	if p.pic.doubt > 0 or p.role == "security" or p.role == "bartender": return false
-	var ok: bool = p.pic.ok
+	var ok: bool = Talk.likes(p.pic)
 	match p.role:
 		"host": return ok and randf() < 0.9   # looking after her guests is her job
 		"broker": return ok and randf() < 0.5
@@ -246,7 +246,7 @@ func _ask_end(how: String) -> void:   # how it went decides what they think of y
 		o.pic.met = true
 		if how == "good" and not (k in o.pic.told): o.pic.told.append(k)
 		if how == "good": o.pic.second.erase(k)   # now they heard it from you
-		if how == "good" and not ask_phone and o.pic.doubt == 0: o.pic.ok = true
+		if how == "good" and not ask_phone and o.pic.doubt == 0: Talk.warm(o.pic)
 		if how != "good":
 			_doubt(o, 2 if how == "differ" and o == who else 1)
 			if o.id in ASKERS: o.pic.concern = {"why": how, "k": k, "q": ask_q, "src": "direct" if o == who else "saw"}   # and why

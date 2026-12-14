@@ -3,7 +3,7 @@
 func _doubt(o: Dictionary, n: int) -> void:   # curious (1) · doubtful (2) · alarmed (3)
 	if not (o.id in ASKERS): return
 	o.pic.doubt = clampi(o.pic.doubt + n, 0, 3); o.pic.wary = o.pic.doubt > 0
-	if n > 0: o.pic.ok = false; o.calm_t = 0.0   # something new looked odd
+	if n > 0: Talk.cool(o.pic); o.calm_t = 0.0   # something new looked odd
 	if o.pic.doubt < 2: o.pic.checked = false
 	if o.pic.doubt < 3: o.pic.told_sec = false
 

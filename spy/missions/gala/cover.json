@@ -1,8 +1,9 @@
 {
- "_about": "The car: your cover. facts: pieces of who you are (\"~\" joins onto the word before). items, prices: what tonight's deal can be. titles: who you're there for. dodges, subs: what you can say to dodge, and the handler's subtitles.",
+ "_about": "The car: your cover. facts: pieces of who you are (\"~\" joins onto the word before; key: the pieces that carry the meaning, so someone can tell what you meant even if the rest is off). items, prices: what tonight's deal can be. titles: who you're there for. dodges, subs: what you can say to dodge, and the handler's subtitles.",
  "facts": [
   {
    "k": "name",
+   "key": [0],
    "group": "core",
    "ko": "에릭 신입니다.",
    "en": "I'm Eric Shin.",
@@ -29,6 +30,7 @@
   },
   {
    "k": "from",
+   "key": [0],
    "group": "core",
    "ko": "LA에서 왔습니다.",
    "en": "I'm from LA.",
@@ -55,6 +57,7 @@
   },
   {
    "k": "job",
+   "key": [0],
    "group": "core",
    "ko": "투자자입니다.",
    "en": "I'm an investor.",
@@ -81,6 +84,7 @@
   },
   {
    "k": "stay",
+   "key": [0],
    "group": "core",
    "ko": "일주일 있습니다.",
    "en": "I'm here for a week.",
@@ -107,6 +111,7 @@
   },
   {
    "k": "invited",
+   "key": [0],
    "group": "core",
    "ko": "김 대표님이 초대하셨습니다.",
    "en": "CEO Kim invited me.",
@@ -133,6 +138,7 @@
   },
   {
    "k": "parents",
+   "key": [1],
    "group": "background",
    "ko": "부모님은 부산 분이십니다.",
    "en": "My parents are from Busan.",
@@ -163,6 +169,7 @@
   },
   {
    "k": "korean",
+   "key": [1],
    "group": "background",
    "yn": true,
    "ko": "한국어 잘 못합니다.",
@@ -190,6 +197,7 @@
   },
   {
    "k": "twice",
+   "key": [0],
    "group": "background",
    "yn": true,
    "ko": "두 번 왔습니다.",
