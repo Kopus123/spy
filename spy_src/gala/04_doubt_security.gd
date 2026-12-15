@@ -1,7 +1,11 @@
 # ---------------------------------------------------------------- what they think of you, word getting round, security
 
+func _asks(p: Dictionary) -> bool:   # someone who might ask who you are, and doubt what you say
+	return p.id in ASKERS or p.id in GUARDS
+
+
 func _doubt(o: Dictionary, n: int) -> void:   # curious (1) · doubtful (2) · alarmed (3)
-	if not (o.id in ASKERS): return
+	if not _asks(o): return
 	o.pic.doubt = clampi(o.pic.doubt + n, 0, 3); o.pic.wary = o.pic.doubt > 0
 	if n > 0: Talk.cool(o.pic); o.calm_t = 0.0   # something new looked odd
 	if o.pic.doubt < 2: o.pic.checked = false
@@ -12,7 +16,7 @@ func _doubters(dt: float) -> void:   # doubt shows in what people do
 	if done: return
 	var sec := _find("security")
 	for p in people:
-		if p.gone or p.leaving or not (p.id in ASKERS) or p.away or p.usher: continue
+		if p.gone or p.leaving or not _asks(p) or p.away or p.usher: continue
 		if p.following: _follow(p, dt); continue
 		var d: int = p.pic.doubt
 		if d > 0:   # keep out of their way and it cools, a step at a time; what they heard stays
@@ -20,6 +24,7 @@ func _doubters(dt: float) -> void:   # doubt shows in what people do
 				p.calm_t += dt
 				if p.calm_t >= COOL: p.calm_t = 0.0; _doubt(p, -1); d = p.pic.doubt
 			else: p.calm_t = 0.0
+		if p.role == "security" and (p.shadow or hunting or armed or distract_t > 0.0): p.coming = false; continue   # he's already on the move
 		if p.coming:   # doubtful: they come over to check you
 			var gap: Vector3 = player.position - p.body.position; gap.y = 0
 			p.come_t -= dt
@@ -45,7 +50,7 @@ func _doubters(dt: float) -> void:   # doubt shows in what people do
 		if d == 2 and not p.pic.checked and asking.is_empty() and _at(p):
 			p.coming = true; p.come_t = 20.0
 			slots_taken.erase("%s:%d" % [p.spot, p.slot]); p.slot = -1
-		if d >= 3 and not p.pic.told_sec and sec and _at(p):   # alarmed: they tell security
+		if d >= 3 and not p.pic.told_sec and sec and p != sec and _at(p):   # alarmed: they tell security
 			if p.spot != sec.spot:
 				if _has_room(sec.spot): _go(p, sec.spot); p.errand = true
 				else: p.tell = true; p.tell_t = 0.0; slots_taken.erase("%s:%d" % [p.spot, p.slot]); p.slot = -1
@@ -57,7 +62,7 @@ func _doubters(dt: float) -> void:   # doubt shows in what people do
 func _room_doubt() -> int:   # everyone's doubt about you, added up
 	var n := 0
 	for p in people:
-		if not p.gone and p.id in ASKERS: n += p.pic.doubt
+		if not p.gone and _asks(p): n += p.pic.doubt
 	return n
 
 
@@ -69,7 +74,7 @@ func _heat(dt: float) -> void:   # the more of the room doubts you, the closer s
 	var st := 0
 	for t in HEAT:
 		if h >= t: st += 1
-	if hunting: st = 3
+	if hunting or sec.pic.doubt >= 3: st = 3   # (the head of security, sure about you: nobody needs to tell him)
 	if st > heat_stage:
 		heat_stage = st
 		if st == 1:

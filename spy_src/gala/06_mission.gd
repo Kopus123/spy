@@ -1,18 +1,19 @@
 # ---------------------------------------------------------------- the mission: getting to the broker, the back room, the real buyer
 
 func _appt(who: Dictionary) -> void:   # "최 사장님하고 약속 있어요": only two people at the party can take you to him
-	if gate != "" or has_drive: await _line(who, "x_cool"); _back_end(); return
+	var c := convo
+	if gate != "" or has_drive: await _line(who, "x_cool"); _close(c); return
 	match who.role:
 		"assistant":   # it's her job: she checks who you are
-			if who.pic.doubt >= 2: await _line(who, "appt_no"); _back_end(); return
+			if who.pic.doubt >= 2: await _line(who, "appt_no"); _close(c); return
 			_back_end(); who.busy = true
 			gate_by = who; gate_check = true
 			_ask(who, [who], "", "name")
 		"host":   # she threw this party for the deal: she'll take you, if she likes you
-			if Talk.likes(who.pic) and who.pic.doubt == 0: await _line(who, "appt_go"); _back_end(); _open_gate(who)
-			else: await _line(who, "appt_meh"); _back_end()
-		"broker": await _line(who, "appt_asst"); _back_end()
-		_: await _line(who, "appt_huh"); _doubt(who, 1); _back_end()   # a guest: no idea what you're on about
+			if Talk.likes(who.pic) and who.pic.doubt == 0: await _line(who, "appt_go"); _close(c); _open_gate(who)
+			else: await _line(who, "appt_meh"); _close(c)
+		"broker", "security", "guard": await _line(who, "appt_asst"); _close(c)   # (the guards know who he is, but it isn't their job)
+		_: await _line(who, "appt_huh"); _doubt(who, 1); _close(c)   # a guest: no idea what you're on about
 
 
 func _gate_result(how: String) -> void:   # the assistant heard your name
@@ -55,7 +56,7 @@ func _guard_tick(dt: float) -> void:   # now and then the guard goes to the rest
 	guard_t -= dt
 	match gd.get("trip", ""):
 		"":
-			if guard_t <= 0.0 and not gd.busy:
+			if guard_t <= 0.0 and not gd.busy and not gd.coming and not gd.tell and not gd.errand:
 				gd.trip = "going"; gd.away = true; gd.busy = true
 				if gd.slot >= 0: slots_taken.erase("%s:%d" % [gd.spot, gd.slot]); gd.slot = -1
 		"going":

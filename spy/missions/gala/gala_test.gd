@@ -4,7 +4,7 @@ extends "res://missions/gala/gala.gd"
 ## Every section but core starts from a clean party (_fresh), so one can't break the next.
 
 
-const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "eric", "shuffle", "clues", "phone", "entrance", "exit", "talk"]
+const SECTIONS := ["core", "chat", "heat", "gun", "english", "items", "mission", "danger", "sneak", "eric", "shuffle", "clues", "phone", "entrance", "exit", "talk", "guards"]
 
 
 func _run_test() -> void:
@@ -38,6 +38,7 @@ func _run_test() -> void:
 			"entrance": await _t_entrance()
 			"exit": await _t_exit()
 			"talk": _t_talk()
+			"guards": await _t_guards()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
 
@@ -58,6 +59,7 @@ func _t_talk() -> void:   # the conversation's brain on its own (talk.gd): no ro
 	_check(range(30).all(func(_i): var m := Talk.choose(g, c2); return m.do == "say" and m.line.id == "ans_name"), "you asked their name and they followed: they answer it, every time")
 	c2 = ctx.merged({"subject": "name"}, true)
 	_check(range(30).all(func(_i): var m := Talk.choose(g, c2); return m.do == "say" and m.line.about == "name" and m.line.kind == "question"), "they told you their name: they ask yours back (the same subject wins)")
+	_check(Talk.scores(h, ctx.merged({"role": "host", "knows": ["invited"]}, true)).all(func(x): return x[0].do != "say" or x[0].line.about != "invited"), "the host never asks who invited you: she did")
 	g.told.append("name"); g.talked.append("name"); c2 = ctx.merged({"subject": "job"}, true)
 	_check(Talk.scores(g, c2).all(func(x): return x[0].do != "say" or x[0].line.about != "name"), "what you've told them, they don't ask")
 	c2 = ctx.merged({"subject": "job", "missed": true}, true)
@@ -91,6 +93,63 @@ func _t_talk() -> void:   # the conversation's brain on its own (talk.gd): no ro
 	_check(Talk.judge_question(["하세요?"], BACK) == ["", "missed"] and Talk.judge_question(["무슨 일", "오셨어요?"], BACK) == ["", "missed"], "no topic, or two questions mixed: they can't tell")
 	Talk.D.casual.append("왔어"); var casual_ok: bool = Talk.judge_answer(["LA에서", "왔어"], fk.call("from").merged({"chunks": [["LA에서", ""], ["왔어", ""]]}, true)) == "casual"; Talk.D.casual.erase("왔어")
 	_check(casual_ok, "a casual ending, all else right: not polite enough")
+
+
+func _t_guards() -> void:   # the two guards: you can talk to them, and they check you when they doubt you
+	no_ask = true; talk_cd = 999.0
+	var sec := _find("security"); var gd := _find("guard")
+	for w in [gd, sec]:
+		await _clear_ask(); _reset_pics(); w.busy = false
+		await _put(Vector3(-0.5, 0, 6.3)); await _secs(0.2); await _beside(w); await _secs(0.2)
+		_check(_talk_target() == w and talk_btn.visible, "%s: walk up to him and Say something? shows (target %s)" % [w.id, _talk_target().get("id", "nobody")])
+		_talk_to(w); await _secs(0.1)
+		_check(back and tile_map.has("무슨 일") and not tile_map.has("같이"), "%s: your question pieces, without 같이 가요 (he's on duty)" % w.id)
+		picked = [["b_job", 0], ["b_job", 1]]; await _say_it(); await _secs(2.0); await _wait_free()
+		_check(played.has(w.id + "_ans_job") and heard.any(func(x): return x.text == ANS[w.id].job), "%s: he answers: %s" % [w.id, ANS[w.id].job])
+		await _clear_ask(); _talk_to(w)
+		picked = [["b_appt", 0], ["b_appt", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
+		_check(played.has(w.id + "_appt_asst") and w.pic.doubt == 0 and gate == "", "%s: an appointment with Choi? 비서한테 얘기하세요, and nothing odd about it" % w.id)
+		await _clear_ask(); _reset_pics()
+		_talk_ask(w, [w], "", "korean", 0); await _secs(0.1); await _wait_free()
+		picked = [["yn", 0]]; await _say_it(); await _secs(0.2); await _wait_free()
+		_check(w.pic.doubt == 1 and _room_doubt() == 1 and w.pic.concern.get("k", "") == "korean", "%s: an answer that clashes with your cover: he doubts you, and it counts towards the room" % w.id)
+		await _clear_ask()
+	_check(Lines.data("gala").voice.keys().all(func(v): return not (v.begins_with("gala/guard_") or v.begins_with("gala/security_")) or ResourceLoader.exists("res://voice/%s.mp3" % v)), "every line of theirs that's written is recorded")
+	# walk off while he's mid-line and start on someone else: the old talk doesn't touch the new one
+	_reset_pics(); await _beside(gd); _talk_ask(gd, [gd], "", "invited", 0); await get_tree().process_frame
+	_walked_off(); await _beside(sec); _talk_to(sec); ask_busy = true; await _secs(4.0)
+	_check(asking == sec and back and ask_busy, "walk off mid-line and talk to someone else: the old talk ending doesn't touch the new one")
+	await _clear_ask()
+	# doubtful: he comes over and checks you himself
+	_reset_pics(); await _put(gd.body.position + Vector3(0, 0, 2.0)); gd.pic.doubt = 2; gd.pic.concern = {"why": "clash", "k": "from", "q": 0, "src": "direct"}
+	for i in 150:
+		await _secs(0.1)
+		if asking == gd: break
+	_check(asking == gd and ask_fact.get("k", "") == "from", "a guard who doubts you comes over and asks again (%s)" % ask_label.text)
+	await _wait_free(); picked = _right_pieces(ask_fact); await _say_it(); await _secs(0.2); await _wait_free()
+	_check(gd.pic.doubt == 1 and played.has("guard_x_fine"), "answer it well: 아, 그렇군요, and his doubt drops")
+	await _clear_ask(); _reset_pics()
+	# alarmed: he tells his boss
+	gd.pic.doubt = 3
+	for i in 250:
+		await _secs(0.1)
+		if played.has("guard_al_sec"): break
+	_check(played.has("guard_al_sec"), "alarmed: the guard goes to the head of security, 팀장님, 저 분 좀 보세요")
+	for i in 60:
+		if hunting: break
+		await _secs(0.1)
+	_check(hunting, "and he comes for you")
+	await _fresh(); no_ask = true
+	# the head of security needs nobody to tell him, and you can't stall him by talking
+	sec = _find("security"); hunting = false; sec.shadow = false; sec.busy = false; _send_back(sec); sec.body.position = _slot_pos(sec.spot, sec.slot); heat_stage = 0
+	await _beside(sec); _talk_to(sec); no_heat = false
+	sec.pic.doubt = 3; await _secs(0.3)
+	_check(hunting and asking.is_empty(), "the head of security sure about you: the talk's over, he's after you (hunting=%s asking=%s)" % [hunting, asking.get("id", "")])
+	_check(_talk_target() != sec, "and you can't talk to him any more")
+	no_heat = true; hunting = false; _reset_pics(); no_ask = true
+	disguised = true
+	await _beside(gd); _check(_talk_target() != gd, "in a guard's mask: no Say something? with the guards")
+	disguised = false
 
 
 func _t_core() -> void:
@@ -365,6 +424,9 @@ func _t_core() -> void:
 	_check(fg.following and player.position.distance_to(fg.body.position) < 2.2, "walk off: they keep up, a step behind (%.1f m)" % player.position.distance_to(fg.body.position))
 	await _put(Vector3(-0.5, 0, 6.3)); await _secs(5.0)   # somewhere quiet (and they catch up)
 	if not asking.is_empty(): _ask_end("walked"); await _secs(0.3)
+	for i in 100:   # (they may have someone to walk round)
+		if comp_btn.visible: break
+		await _secs(0.1)
 	_check(comp_btn.visible, "with someone along: a Talk (with you) button (%.1f m, asking=%s)" % [player.position.distance_to(fg.body.position), asking.get("id", "")])
 	comp_btn.pressed.emit(); await _secs(0.1)
 	_check(back and asking == fg and tile_map.has("감사합니다") and not tile_map.has("같이"), "talk to your companion: you can say 감사합니다 (talking to %s, %s following=%s %.1f m busy=%s)" % [asking.get("id", "nobody"), fg.id, fg.following, player.position.distance_to(fg.body.position), fg.busy])
@@ -746,6 +808,7 @@ func _t_mission() -> void:
 	no_ask = true; await _clear_ask()
 	hst2.pic.like = 2; var _w10 := clock
 	while (hst2.busy) and clock - _w10 < 30.0: await _secs(0.1)   # (never forever)
+	await _beside(hst2)   # (she may have moved on while she finished)
 	_talk_to(hst2); picked = [["b_appt", 0], ["b_appt", 1]]; await _say_it(); await _secs(0.2); await _wait_free()
 	_check(played.has("host_appt_go") and gate == "host" and hst2.usher, "the host likes you: 아, 네! 같이 가요, and she takes you to him (gate=%s like=%d doubt=%d said %s)" % [gate, hst2.pic.like, hst2.pic.doubt, str(played.slice(-4))])
 	gate = ""; gate_by = {}; hst2.usher = false; hst2.busy = false; _send_back(hst2); gbrk.away = false; gbrk.busy = false; _send_back(gbrk)
@@ -865,7 +928,7 @@ func _t_sneak() -> void:
 	_check(played.has("pickpocket") and not played.has("pp_caught") and sub.text.contains("wallet"), "tap a guest beside you: a hand in their pocket (just a wallet)")
 	force_pp = 0; _world_tap(cam.unproject_position(pg.body.position + Vector3(0, 0.8, 0))); await _secs(0.5)
 	_check(played.has("pp_caught") and played.has(_vk(pg) + "_x_thief") and hunting and pg.pic.doubt == 3, "caught: 도둑이야! and security comes for you")
-	await _fresh(); sec = _find("security")
+	await _fresh(); sec = _find("security"); no_ask = true   # (nobody starts on you: doors don't open mid-talk)
 	# lift the head of security's keycard
 	await _beside(sec); force_pp = 1; _world_tap(cam.unproject_position(sec.body.position + Vector3(0, 0.8, 0))); await _secs(0.2)
 	_check("card" in inv and played.has("pp_card"), "lift the head of security's keycard")
@@ -1260,7 +1323,7 @@ func _t_entrance() -> void:
 	await _door_wait(); await _wait_free()
 	_check(dm_turned and played.has("doorman_dm_again") and played.has("doorman_dm_no") and played.has("h_planb"), "wrong, a second chance, wrong again: 명단에 안 계십니다, and the handler sends you to the service door")
 	await _put(LB + Vector3(-4.6, 0, 0.5)); joy_vec = Vector2(-1, 0)
-	for i in 60:
+	for i in 300:   # (the door slides open first)
 		if not in_lobby: break
 		await get_tree().physics_frame
 	joy_vec = Vector2.ZERO

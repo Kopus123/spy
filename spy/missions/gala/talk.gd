@@ -69,7 +69,7 @@ static func line(id: String) -> Dictionary:
 
 
 ## ctx, from the party: who they are and where the talk stands
-##   id, role   · asker: they're someone who asks people who they are
+##   id, role   · asker: they're someone who asks people who they are · knows: subjects they'd never ask about (the host invited you)
 ##   subject    what you just talked about ("" at the start)
 ##   asked_you  they'd just asked you something · you_asked: the subject you just asked them about ("" if not)
 ##   missed     they couldn't tell what you meant · talks: exchanges so far
@@ -80,6 +80,7 @@ static func _sensible(l: Dictionary, pic: Dictionary, ctx: Dictionary) -> bool: 
 		"askers": if not ctx.asker: return false
 		"anyone": pass
 		_: if not (ctx.id in l.who or ctx.role in l.who): return false
+	if l.kind in ["question", "check"] and l.about in ctx.get("knows", []): return false
 	if l.has("trust") and pic.trust < l.trust: return false   # they don't trust you with it yet
 	if ctx.you_asked != "" and not ctx.missed: return l.kind == "answer" and l.about == ctx.you_asked   # you asked them something: they answer it
 	match l.when:

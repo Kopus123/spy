@@ -85,7 +85,9 @@ func _words_of(text: String) -> Array:   # "최 사장님[President Choi]이 저
 
 
 func _replay(clip: String) -> void:
-	log_voice.stream = _clip(clip); log_voice.play(); played.append("replay_" + clip)
+	log_voice.stream = _clip(clip)
+	if log_voice.stream: log_voice.play()   # (not recorded yet: nothing to hear)
+	played.append("replay_" + clip)
 
 
 # ---------------------------------------------------------------- tap a word: the phone "searches" it, and shows its parts in colour

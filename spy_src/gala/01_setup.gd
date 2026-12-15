@@ -155,7 +155,8 @@ func _process(dt: float) -> void:
 	if not _off_floor() and not no_ask and not disguised: _linger(dt)   # (nobody quizzes the staff)
 	if not asking.is_empty():
 		var who: Dictionary = asking
-		if player.position.distance_to(who.body.position) > 3.2: _ask_end("walked")      # walking off mid-question
+		if who.role == "security" and (hunting or armed): _ask_end("cut")   # no more talk: he's coming for you
+		elif player.position.distance_to(who.body.position) > 3.2: _ask_end("walked")      # walking off mid-question
 		elif not ask_busy:
 			ask_t -= dt
 			if ask_t <= 0.0: _ask_end("silent")

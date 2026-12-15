@@ -43,6 +43,7 @@ static var SMALL: Array = Lines.data("gala").small
 static var HANDLER: Dictionary = Lines.data("gala").handler
 const HEAT := [2, 4, 6]          # how much doubt in the room (everyone's added up) before: talk, security watches you, security comes
 const ASKERS := ["host", "broker", "assistant", "g1", "g2", "g3", "g4", "g5", "g6"]   # who might ask who you are
+const GUARDS := ["security", "guard"]   # they can too, and they doubt you like anyone; but they don't gossip, and don't go off with you
 static var REACT: Dictionary = Lines.data("gala").react
 const SPOTS := {   # where people gather
 	"bar": Vector3(6.6, 0, -1.0), "buffet": Vector3(-4.0, 0, -1.6), "window_l": Vector3(-5.5, 0, -5.3), "window_r": Vector3(1.0, 0, -5.3),
