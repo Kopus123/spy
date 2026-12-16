@@ -1,5 +1,5 @@
 {
- "_about": "GENERATED from the doc '화성 · Lines to relay' by lines_from_doc.py: don't edit; change the doc and run it again. Each line: who says it, when (a site event), the Korean (empty: a placeholder, shown in brackets), its meaning, new words' meanings, what the firm gains if your letter gets every fact right, the facts (words that count for and against, your partner's question if it's left out, what it costs if wrong), and test letters (tested by _letters_check in hwaseong_test.gd). No facts: said, but in no letter.",
+ "_about": "GENERATED from the doc '화성 · Lines to relay' by lines_from_doc.py: don't edit; change the doc and run it again. Each line: who says it, when (a site event), the Korean (empty: a placeholder, shown in brackets), its meaning, new words' meanings, what the firm gains if your letter gets every fact right, the facts (the Korean words it rests on, its topic, the English that counts for and against, your partner's question if it's left out, the three answers to tap (the right one first), what it costs if wrong), whether it can come up at any time, and test letters (tested by _letters_check in hwaseong_test.gd). No facts: said, but in no letter.",
  "lines": [
   {
    "id": "cleared",
@@ -23,19 +23,346 @@
    "id": "dug",
    "who": "십장 · the foreman",
    "when": "dug",
-   "ko": "",
-   "means": "",
-   "words": {},
-   "facts": []
+   "any_time": true,
+   "ko": "단단한 흙이 나올 때까지 깊게 팝니다.",
+   "means": "We dig deep, until hard earth comes out.",
+   "words": {
+    "단단한": "hard, firm",
+    "나올": "comes out",
+    "때까지": "until",
+    "깊게": "deep",
+    "팝니다": "(we) dig"
+   },
+   "gain": [
+    1600,
+    "The warehouse in Salem stands on ground as hard as a drum. The owner wants a second one."
+   ],
+   "facts": [
+    {
+     "name": "deep",
+     "words": [
+      {
+       "word": "깊다",
+       "said": "깊게",
+       "en": [
+        "deep"
+       ]
+      },
+      {
+       "word": "파다",
+       "said": "팝니다",
+       "en": [
+        "dig"
+       ]
+      }
+     ],
+     "topic": [
+      "trench",
+      "hole",
+      "ditch",
+      "foundation",
+      "footing"
+     ],
+     "counts": [
+      "deep",
+      "far down",
+      "way down",
+      "long way down"
+     ],
+     "against": [
+      "shallow",
+      "not deep",
+      "just the top",
+      "only the top"
+     ],
+     "ask": "How far down do they dig?",
+     "choices": [
+      "They dig deep",
+      "They keep it shallow",
+      "They only clear the top"
+     ],
+     "loss": [
+      1400,
+      "We kept the trenches shallow in Salem, as you wrote. The first frost lifted the whole corner."
+     ]
+    },
+    {
+     "name": "to hard earth",
+     "words": [
+      {
+       "word": "단단하다",
+       "said": "단단한",
+       "en": [
+        "hard",
+        "firm",
+        "solid"
+       ]
+      },
+      {
+       "word": "까지",
+       "said": "때까지",
+       "en": [
+        "until",
+        "till",
+        "reach"
+       ]
+      }
+     ],
+     "topic": [
+      "digging",
+      "bottom",
+      "trench"
+     ],
+     "counts": [
+      "hard ground",
+      "hard earth",
+      "hard soil",
+      "hard dirt",
+      "firm ground",
+      "firm earth",
+      "firm soil",
+      "solid ground",
+      "solid earth",
+      "solid soil",
+      "until hard",
+      "until firm",
+      "until solid",
+      "reach hard"
+     ],
+     "against": [
+      "soft ground",
+      "soft earth",
+      "soft soil",
+      "until water",
+      "reach water",
+      "hit water",
+      "until rock",
+      "until soft"
+     ],
+     "ask": "How do they know when to stop digging?",
+     "choices": [
+      "When they reach hard earth",
+      "When they reach water",
+      "When it's as deep as a man"
+     ],
+     "loss": [
+      1900,
+      "The men dug until it looked right and built on soft ground. The warehouse in Salem leans like a drunk."
+     ]
+    }
+   ],
+   "right": [
+    "The foreman says they dig deep, until they reach hard earth.",
+    "They keep digging deep down till the ground is solid. Solid ground is what they want.",
+    "Dig a deep trench and stop when you hit firm soil."
+   ],
+   "wrong": [
+    [
+     "They dig a shallow trench until they reach hard ground.",
+     "deep"
+    ],
+    [
+     "They dig deep until they hit water.",
+     "to hard earth"
+    ]
+   ]
   },
   {
    "id": "packed",
    "who": "십장 · the foreman",
    "when": "packed",
-   "ko": "",
-   "means": "",
-   "words": {},
-   "facts": []
+   "any_time": true,
+   "ko": "흙을 얇게 깔고, 달구가 튈 때까지 다집니다.",
+   "means": "We spread the earth thin, and pack it until the rammer bounces.",
+   "words": {
+    "흙을": "the earth",
+    "얇게": "thinly",
+    "깔고": "spread, and",
+    "달구가": "the rammer (달구, a heavy stone for packing earth)",
+    "튈": "bounces",
+    "때까지": "until",
+    "다집니다": "(we) pack it down"
+   },
+   "gain": [
+    1800,
+    "The Boston customs house footings went in your way. The inspector passed them first time, and we've got the next contract."
+   ],
+   "facts": [
+    {
+     "name": "thin",
+     "words": [
+      {
+       "word": "얇다",
+       "said": "얇게",
+       "en": [
+        "thin"
+       ]
+      }
+     ],
+     "topic": [
+      "earth",
+      "soil",
+      "dirt"
+     ],
+     "counts": [
+      "thin layer",
+      "thin earth",
+      "thin soil",
+      "thin dirt",
+      "spread thin",
+      "lay thin",
+      "put thin",
+      "make thin",
+      "keep thin",
+      "thin out",
+      "little at a time",
+      "bit by bit",
+      "bit at a time"
+     ],
+     "against": [
+      "thick layer",
+      "thick earth",
+      "spread thick",
+      "lay thick",
+      "all at once",
+      "one go",
+      "deep layer",
+      "heap",
+      "pile"
+     ],
+     "ask": "How do they lay the earth down?",
+     "choices": [
+      "Spread thin",
+      "In one thick layer",
+      "Piled up in a heap"
+     ],
+     "loss": [
+      2400,
+      "We filled the Hartford bank's footings in one deep go, as you wrote. They settled two inches by spring, and we're paying to shore them up."
+     ]
+    },
+    {
+     "name": "packed down",
+     "words": [
+      {
+       "word": "다지다",
+       "said": "다집니다",
+       "en": [
+        "pack",
+        "pound",
+        "ram",
+        "tamp",
+        "beat"
+       ]
+      }
+     ],
+     "topic": [
+      "earth",
+      "soil",
+      "dirt"
+     ],
+     "counts": [
+      "pack",
+      "pound",
+      "ram",
+      "tamp",
+      "beat",
+      "compact",
+      "stamp",
+      "stomp",
+      "press",
+      "smash",
+      "squash",
+      "crush",
+      "hit rammer"
+     ],
+     "against": [
+      "loose",
+      "leave soft",
+      "leave alone",
+      "soak"
+     ],
+     "ask": "What do they do with the earth once it's down?",
+     "choices": [
+      "They pack it down",
+      "They leave it loose",
+      "They soak it and wait"
+     ],
+     "loss": [
+      1500,
+      "We just shovelled the Hartford footings full and smoothed them over. Soft as bread: we dug it all out again."
+     ]
+    },
+    {
+     "name": "until it bounces",
+     "words": [
+      {
+       "word": "튀다",
+       "said": "튈",
+       "en": [
+        "bounce",
+        "spring back",
+        "jump"
+       ]
+      },
+      {
+       "word": "까지",
+       "said": "때까지",
+       "en": [
+        "until",
+        "till"
+       ]
+      }
+     ],
+     "topic": [
+      "rammer",
+      "tool"
+     ],
+     "counts": [
+      "bounce",
+      "spring",
+      "rebound",
+      "jump"
+     ],
+     "against": [
+      "few times",
+      "three times",
+      "until flat",
+      "until smooth",
+      "lightly",
+      "gently"
+     ],
+     "ask": "How do they know when to stop packing?",
+     "choices": [
+      "When the rammer bounces",
+      "When it looks flat",
+      "After three blows"
+     ],
+     "loss": [
+      1200,
+      "We stopped as soon as it looked flat. The cellar floor sank at one corner."
+     ]
+    }
+   ],
+   "right": [
+    "They spread the earth thin and pack it until the rammer bounces.",
+    "He says the soil goes down in thin layers, and they pound each one till the rammer springs back.",
+    "Lay the dirt a little at a time. Ram it until the tool jumps back up."
+   ],
+   "wrong": [
+    [
+     "They put the earth down in one thick layer and pack it until the rammer bounces.",
+     "thin"
+    ],
+    [
+     "They spread the earth thin and leave it loose.",
+     "packed down"
+    ],
+    [
+     "They spread the earth thin and pack it three times.",
+     "until it bounces"
+    ]
+   ]
   },
   {
    "id": "flooded",
@@ -68,10 +395,158 @@
    "id": "wall_built",
    "who": "석수 · the stonemason",
    "when": "wall_built",
-   "ko": "",
-   "means": "",
-   "words": {},
-   "facts": []
+   "any_time": true,
+   "ko": "큰 돌을 아래에 놓고, 틈에는 얇은 돌을 끼웁니다.",
+   "means": "We put the big stones at the bottom, and wedge thin stones into the gaps.",
+   "words": {
+    "큰": "big",
+    "돌을": "stones",
+    "아래에": "at the bottom",
+    "놓고": "put, and",
+    "틈에는": "in the gaps",
+    "얇은": "thin",
+    "끼웁니다": "(we) wedge in"
+   },
+   "gain": [
+    2000,
+    "The harbour wall at New Bedford took its first storm without losing a stone. The town paid early."
+   ],
+   "facts": [
+    {
+     "name": "big stones at the bottom",
+     "words": [
+      {
+       "word": "크다",
+       "said": "큰",
+       "en": [
+        "big",
+        "large"
+       ]
+      },
+      {
+       "word": "아래",
+       "said": "아래에",
+       "en": [
+        "bottom",
+        "below",
+        "underneath",
+        "base"
+       ]
+      }
+     ],
+     "topic": [
+      "big",
+      "large",
+      "heavy"
+     ],
+     "counts": [
+      "big bottom",
+      "bigger bottom",
+      "biggest bottom",
+      "large bottom",
+      "larger bottom",
+      "largest bottom",
+      "big below",
+      "large below",
+      "big underneath",
+      "big base",
+      "large base",
+      "heavy bottom",
+      "big low",
+      "large low",
+      "big first",
+      "biggest first",
+      "large first",
+      "largest first"
+     ],
+     "against": [
+      "big top",
+      "biggest top",
+      "large top",
+      "small bottom",
+      "big middle"
+     ],
+     "ask": "Where do the big stones go?",
+     "choices": [
+      "At the bottom",
+      "At the top",
+      "In the middle"
+     ],
+     "loss": [
+      2200,
+      "We set the big stones high at New Bedford, as you wrote. The first storm rolled them into the harbour."
+     ]
+    },
+    {
+     "name": "thin stones in the gaps",
+     "words": [
+      {
+       "word": "틈",
+       "said": "틈에는",
+       "en": [
+        "gap",
+        "crack",
+        "space"
+       ]
+      },
+      {
+       "word": "얇다",
+       "said": "얇은",
+       "en": [
+        "thin"
+       ]
+      }
+     ],
+     "topic": [
+      "gap",
+      "crack",
+      "space"
+     ],
+     "counts": [
+      "thin stone",
+      "thin rock",
+      "thin piece",
+      "thin wedge",
+      "thin gap",
+      "thin one gap"
+     ],
+     "against": [
+      "mud gap",
+      "earth gap",
+      "clay gap",
+      "mortar gap",
+      "leave gap",
+      "gap empty",
+      "gap open",
+      "thick stone"
+     ],
+     "ask": "What goes in the gaps between the stones?",
+     "choices": [
+      "Thin stones",
+      "Mud",
+      "Nothing"
+     ],
+     "loss": [
+      1300,
+      "The gaps at New Bedford washed out in a week, and the wall rattles when the tide comes in."
+     ]
+    }
+   ],
+   "right": [
+    "They put the big stones at the bottom and wedge thin stones into the gaps.",
+    "The mason says the largest ones go at the bottom. In the cracks they push thin pieces of rock.",
+    "Big stones below, thin stones in the gaps."
+   ],
+   "wrong": [
+    [
+     "They put the big stones on top and wedge thin stones into the gaps.",
+     "big stones at the bottom"
+    ],
+    [
+     "The big stones go at the bottom, and they fill the gaps with mud.",
+     "thin stones in the gaps"
+    ]
+   ]
   },
   {
    "id": "gate_built",

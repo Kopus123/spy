@@ -59,7 +59,7 @@ func _ready() -> void:
 	notes = Notes.new(); add_child(notes); notes.setup(box, func(_t, _m, _p = null): return StyleBoxFlat.new())
 	await get_tree().process_frame
 	print("== letters")
-	_reading(); _board_letters(); _two_lines(); _memory(); _choosing(); _saving(); await _screen(); _long_game()
+	_reading(); _doc_lines(); _board_letters(); _two_lines(); _memory(); _choosing(); _saving(); await _screen(); _long_game()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
 
@@ -75,8 +75,38 @@ func _reading() -> void:
 	_check(LetterCheck.words("hammre poundnig foundatoin", known) == ["hammer", "pound", LetterCheck.stem("foundation")], "typos: swapped letters, a scrambled -ing, a long word")
 	_check(LetterCheck.words("found hamber better", known) == ["found", "hamb", "bett"] or LetterCheck.words("found hamber better", known) == ["found", "hamber", "better"], "left alone: a short word one letter off, a tie between two words, a word close only to a wrong answer (%s)" % str(LetterCheck.words("found hamber better", known)))
 	_check(_marks("They are pounding it, not in thick layers, until it bounces.", f) == ["right", "left_out", "right"], "\"not\" reaches only its own few words, up to the comma")
+	_check(_marks("They dont pound it, it isnt in thin layers, until it bounces", f) == ["wrong", "wrong", "right"], "\"dont\" typed without its apostrophe is still a not")
 	_check(_marks("They found it in thin layers until it bounces", f)[0] == "unclear", "one letter off in a short word (found for pound): unclear, he makes sure")
 	_check(_marks("Blarg the earth, thin layers until it bounces", f)[0] == "unclear" and _marks("The mason says they do something to the earth, thin layers until it bounces", f)[0] == "left_out", "an unknown word beside the topic is unclear; plain words beside it say nothing")
+
+
+func _doc_lines() -> void:   # the real lines, from the user's doc: their test letters, each word tappable, the three answers read as they should, and all of them waiting in one letter
+	var l := Letters.new(); add_child(l); l.setup(box, notes, preload("res://core/lines.gd").data("site").gloss)
+	var ready_lines: Array = l.lines.filter(func(x): return not x.facts.is_empty()); var bad: Array = []; var all: Array = []; var whole := ""
+	for x in ready_lines:
+		for w in String(x.ko).split(" ", false):
+			if not l.gloss.has(box.key_of(w)): bad.append("%s: %s has no meaning" % [x.id, w])
+		for t in x.right:
+			if LetterCheck.check(t, x.facts, l.known).values().any(func(m): return m != "right"): bad.append("%s right: %s → %s" % [x.id, t, LetterCheck.check(t, x.facts, l.known)])
+		for t in x.wrong:
+			var got := LetterCheck.check(t[0], x.facts, l.known)
+			if got[t[1]] != "wrong" or got.keys().any(func(k): return k != t[1] and got[k] == "wrong"): bad.append("%s wrong: %s → %s" % [x.id, t[0], got])
+		for f in x.facts:
+			for w in f.words:
+				if not Array(String(x.ko).split(" ")).any(func(k): return box.key_of(k) == box.key_of(w.said)): bad.append("%s: the line doesn't say %s" % [x.id, w.said])
+		all.append_array(x.facts); whole += x.right[0] + " "
+	_check(bad.is_empty() and not ready_lines.is_empty(), "the doc's %d written lines: every test letter, every word%s" % [ready_lines.size(), "" if bad.is_empty() else ": " + "; ".join(bad.slice(0, 6))])
+	var together := LetterCheck.read(whole, all, l.known)
+	_check(together.all(func(g): return g.mark == "right"), "all of them told in one letter: every fact right (%s)" % str(range(all.size()).filter(func(n): return together[n].mark != "right").map(func(n): return "%s: %s" % [all[n].name, together[n].mark])))
+	for x in ready_lines:   # told, written about, and paid: the whole way with the real line
+		var was := l.dollars; l.heard(x.when); l.send(x.right[0])
+		_check(not l.busy() and l.dollars == was + int(x.gain[0]) and l.last_from_him().contains(x.gain[1]), "%s: heard, written to Henry, and it earns $%d" % [x.id, int(x.gain[0])])
+	box.skip()
+	for x in ready_lines:   # only this one told: it mustn't answer another line's facts
+		var alone := LetterCheck.read(x.right[0], all, l.known)
+		for n in all.size():
+			if not x.facts.has(all[n]) and alone[n].mark in ["right", "wrong"]: _check(false, "\"%s\" also answers %s (%s)" % [x.right[0], all[n].name, alone[n].mark])
+	l.free()
 
 
 func _board_letters() -> void:   # the nine letters on the board: your letter, what you tapped for its meaning, the marks, then how it ends

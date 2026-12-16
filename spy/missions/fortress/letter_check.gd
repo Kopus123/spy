@@ -30,7 +30,8 @@ const ENDS := ["|", "."]             # what words() puts where a clause ends, an
 const BREAK := ["but", "because", "and", "then", "so", "although", "though", "however", "while", "whereas", "also", "instead"]
 const CONTRACT := [["won't", "will not"], ["can't", "can not"], ["cannot", "can not"], ["shan't", "shall not"], ["n't", " not"],
 	["'re", ""], ["'ve", ""], ["'ll", ""], ["'d", ""], ["'s", ""], ["'m", ""], ["'", ""]]
-const SAME := {"till": "until", "til": "until", "untill": "until"}
+const SAME := {"till": "until", "til": "until", "untill": "until",
+	"dont": "not", "doesnt": "not", "didnt": "not", "isnt": "not", "arent": "not", "wasnt": "not", "werent": "not", "wont": "not", "cant": "not", "cannot": "not", "couldnt": "not", "shouldnt": "not", "wouldnt": "not", "hasnt": "not", "havent": "not", "aint": "not"}   # (typed without the apostrophe, as on a phone)
 const IRREGULAR := {"broke": "break", "broken": "break", "built": "build", "laid": "lay", "threw": "throw", "thrown": "throw",
 	"dug": "dig", "fell": "fall", "fallen": "fall", "went": "go", "gone": "go", "made": "make", "rang": "ring", "rung": "ring",
 	"sank": "sink", "sunk": "sink", "struck": "strike", "kept": "keep", "beaten": "beat", "men": "man", "feet": "foot",
