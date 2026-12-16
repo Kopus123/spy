@@ -8,7 +8,8 @@ extends Node
 ## still isn't plain he asks as "which is it?", and you tap one of three. Every fact ends right, right_late (only once he
 ## asked) or wrong. The letter goes and comes back at once (no waiting).
 ## Lines come back: WordMemory keeps how well you know each Korean word, and a line whose words are due is said again,
-## when something it fits happens or, if it makes sense at any time, at any other moment nobody has anything new to say.
+## when something it fits happens or, if it makes sense at any time, at any moment; the latest words first, with a rest of
+## a few events between old lines. A line you've never heard always goes first, rest or not.
 ## (Spec: the board "Fortress · Letters algorithm": chart 4 is heard(), 1 and 5 LetterCheck, 6 and 2 and 7 here, 3 WordMemory.)
 ## Owns: which lines have been said, which are waiting to be told, Henry's questions, the firm's money, the letters.
 ## The site connects the jobs' happened(event) to heard(); the letter screen (letter_view.gd) calls send(), answer() and pick().
@@ -26,7 +27,8 @@ const EVENTS := ["cleared", "burned", "dug", "packed", "flooded", "dammed", "wal
 const START := 20000                        # the firm's money in America, in dollars
 const KEEP := 12                            # letters kept
 
-const NEW := 100.0                          # what a line you've never heard scores: more than any old one
+const NEW := 1000000.0                      # what a line you've never heard scores: more than any old one can
+const REST := [3, 6]                         # after an old line, the next can come this many events later at the soonest, at random (the user: a player shouldn't owe a letter after every job)
 const GREETING := "Dear partner,\n\n%s\n\nHenry"
 const OPENINGS := ["Your letter came this morning, and I put it straight to work.", "Yours arrived with the noon post. Here is how it went.",
 	"I read your letter twice and had men on it the same day.", "Good to have word from you. This is what came of it.", "Your letter is pinned over my drawing table. The news so far:"]
@@ -35,6 +37,7 @@ var lines: Array = Lines.data("letters").get("lines", [])
 var known := {}                             # every word the lines' facts use (LetterCheck.vocab)
 var memory := WordMemory.new()              # how well you know each Korean word
 var events := 0                             # how many things have happened on site
+var rest_until := 0                         # no old line before this event
 var said := {}                              # line id → the event it was last said at
 var paid := {}                              # line id → true: it has earned money
 var waiting: Array = []                     # line ids told to you, not settled with Henry yet
@@ -77,21 +80,21 @@ func heard(event: String) -> void:   # something happened on site: the line most
 	events += 1
 	var l := _next_line(event)
 	if l.is_empty(): return
+	if said.has(l.id): rest_until = events + randi_range(REST[0], REST[1])
 	said[l.id] = events; to_say.append(l.id)
 	if not l.facts.is_empty(): waiting.append(l.id); looked_up.erase(l.id)   # (a placeholder, or a line whose facts aren't in yet: said, but in no letter)
 	changed.emit()
 	_say_next.call_deferred()   # (after whatever the foreman says about it)
 
 
-func _next_line(event: String) -> Dictionary:   # a line for this event (one you've never heard first), or else an old one whose words are due
-	var best := _best(lines.filter(func(l): return l.when == event))
-	return best if not best.is_empty() else _best(lines.filter(func(l): return said.has(l.id) and l.get("any_time", false)))
+func _next_line(event: String) -> Dictionary:   # a line for this event, or an old one that makes sense at any time: one you've never heard first, then the most overdue words (an old line doesn't go first for fitting the event: the ones that fit kept others away for hundreds of events)
+	return _best(lines.filter(func(l): return l.when == event or (said.has(l.id) and l.get("any_time", false))))
 
 
 func _best(from: Array) -> Dictionary:   # the one worth the most; between two worth the same, the one heard longest ago, or the first in the doc
 	var best := {}; var top := 0.0
 	for l in from:
-		if waiting.has(l.id): continue   # (you haven't written about it yet)
+		if waiting.has(l.id) or (said.has(l.id) and events < rest_until): continue   # (you haven't written about it yet; or an old one came up only lately)
 		var score := (0.0 if said.has(l.id) else NEW) + memory.pull(_korean(l.facts), events)
 		if score > top or (score == top and not best.is_empty() and int(said.get(l.id, 0)) < int(said.get(best.id, 0))): best = l; top = score
 	return best
@@ -233,13 +236,13 @@ func last_from_him() -> String:
 
 
 func to_save() -> Dictionary:
-	return {"letters": {"said": said, "events": events, "paid": paid.keys(), "waiting": waiting, "sending": sending, "looked_up": looked_up, "asking": asking, "picking": picking,
+	return {"letters": {"said": said, "events": events, "rest_until": rest_until, "paid": paid.keys(), "waiting": waiting, "sending": sending, "looked_up": looked_up, "asking": asking, "picking": picking,
 		"results": results, "words": memory.to_save(), "dollars": dollars, "opening": opening, "post": post, "to_say": to_say}}
 
 
 func from_save(sv: Dictionary) -> void:
 	var d: Dictionary = sv.get("letters", {})
-	events = int(d.get("events", 0)); said = {}; paid = {}
+	events = int(d.get("events", 0)); rest_until = int(d.get("rest_until", 0)); said = {}; paid = {}
 	if d.get("said", {}) is Array:   # (saves from before lines came back: only which were said)
 		for id in d.said: said[id] = 0
 	else: said = d.get("said", {}).duplicate()

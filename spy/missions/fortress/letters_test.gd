@@ -125,7 +125,7 @@ func _two_lines() -> void:   # thick for one thing, thin for another, in one let
 func _memory() -> void:
 	var m := WordMemory.new(); m.rng.seed = 3
 	m.settle([{"mark": "right", "words": ["a"], "got": []}], [], 10)
-	_check(m.words.a.strength == 1 and m.words.a.wait >= 3.0 and m.words.a.wait <= 5.0 and m.urgency("a", 10) == 0.0 and m.urgency("never", 99) == 0.0, "a new word goes up to 1 and comes back after about 4 events")
+	_check(m.words.a.strength == 1 and m.words.a.wait >= 3.0 and m.words.a.wait <= 5.0 and m.late("a", 10) < 0.0 and m.late("never", 99) < 0.0, "a new word goes up to 1 and comes back after about 4 events")
 	var w: Dictionary = m.words.a.duplicate(); m.settle([{"mark": "right", "words": ["a"], "got": []}], [], 11)
 	_check(m.words.a == w, "seen again before it's due: nothing changes, its wait goes on")
 	m.from_save({"b": {"strength": 4, "since": 0, "wait": 32.0}}); m.settle([{"mark": "right", "words": ["b"], "got": []}], ["b"], 5)
@@ -152,9 +152,13 @@ func _choosing() -> void:
 	l.heard("dug"); _check(l.waiting.size() == 2, "both waiting: nobody talks")
 	l.send("stone"); l.heard("market_built"); l.heard("fell"); l.send("stone")
 	_check(l.waiting.is_empty() and l.said.size() == 4, "all four told and settled")
-	l.events = 100; l.memory.from_save({"가": {"strength": 0, "since": 96, "wait": 2.0}, "나": {"strength": 0, "since": 95, "wait": 4.0}, "다": {"strength": 0, "since": 0, "wait": 2.0}, "라": {"strength": 4, "since": 60, "wait": 32.0}})
-	l.heard("burned"); _check(l.waiting == ["new1"], "nothing fits: an old line comes up, the one most overdue; never the one that only makes sense when it happens")
-	l.heard("market_built"); _check(l.waiting == ["new1", "once"], "that one comes back when its moment does")
+	l.events = 100; l.memory.from_save({"가": {"strength": 0, "since": 90, "wait": 2.0}, "나": {"strength": 0, "since": 95, "wait": 4.0}, "다": {"strength": 0, "since": 0, "wait": 2.0}, "라": {"strength": 4, "since": 62, "wait": 32.0}})
+	l.heard("burned"); _check(l.waiting == ["new1"], "an old line comes up, the one with the latest word; never the one that only makes sense when it happens")
+	_check(l.rest_until >= 104 and l.rest_until <= 107, "then no old line for 3 to 6 events")
+	while l.events < l.rest_until - 1: l.heard("burned")
+	_check(l.waiting == ["new1"], "nobody brings one up while it lasts")
+	l.lines.append(_line("new3", "burned", f.call("마"))); l.events -= 1; l.heard("burned"); _check(l.waiting == ["new1", "new3"], "a new line doesn't wait for it")
+	l.heard("market_built"); _check(l.waiting == ["new1", "new3", "once"], "the one for one moment comes back when its moment does")
 	box.skip(); l.free()
 
 
@@ -217,10 +221,11 @@ func _long_game() -> void:   # 600 events, 18 lines of 2 facts over 40 words, a 
 			while not l.picking.is_empty(): l.pick(rng.randi() % 3)
 			if l.busy() or not l.sending.is_empty(): unsettled += 1
 		for w in l.memory.words:
-			if int(l.memory.words[w].strength) >= 4: overdue = maxf(overdue, l.memory.urgency(w, l.events))
+			if int(l.memory.words[w].strength) >= 4: overdue = maxf(overdue, l.memory.late(w, l.events))
 	var longest := 0
 	for w in gap: longest = maxi(longest, gap[w])
 	_check(unsettled == 0 and l.said.size() == 18, "600 events: every letter settled, every line heard (somebody talked %d times)" % talks)
-	_check(overdue < 4.0 and longest < 250, "the words you know best aren't crowded out by all the weak ones: never more than %.1f times their wait (longest away: %d events)" % [overdue, longest])
+	_check(overdue < 130.0 and longest < 200, "the words you know best aren't crowded out by all the weak ones: never more than %d events late (longest any word was away: %d)" % [overdue, longest])
+	_check(talks > 100 and talks < 220, "and nobody nags: an old line only every 3 to 6 events")
 	_check(l.post.size() <= Letters.KEEP, "and only his last letters are kept (%d ms)" % (Time.get_ticks_msec() - t0))
 	l.free()

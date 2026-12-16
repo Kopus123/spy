@@ -4,7 +4,9 @@ extends RefCounted
 ## lines are worth saying again.
 ## A word has a strength, 0 to 5, and a wait, counted in events on site. The wait doubles with each strength, varies a
 ## little so words learned together drift apart, and never ends: a word you know well still comes back, only rarely.
-## Urgency = events since the word last came up ÷ its wait. At 1 it's due, and it keeps growing until the word is used.
+## Once its wait is over a word is due, and it gets later with every event until it's used. Words are compared by how many
+## events late they are, not by how many times their wait: that way weak words still come first (their waits are short),
+## but can't keep the ones you know well away for good (measured: hundreds of events, the other way).
 
 const TOP := 5                      # the strongest a word gets
 const LOOKED_UP := 2                # a word you had to look up is no stronger than this
@@ -16,17 +18,16 @@ var words := {}                     # Korean word → {strength, since: the even
 var rng := RandomNumberGenerator.new()
 
 
-func urgency(word: String, now: int) -> float:   # 0 for a word you've never written about
-	if not words.has(word): return 0.0
-	var w: Dictionary = words[word]
-	return float(now - int(w.since)) / maxf(1.0, float(w.wait))
+func late(word: String, now: int) -> float:   # how many events late the word is: 0 when it's just due, less before that, and for a word you've never written about
+	if not words.has(word): return -INF
+	return float(now - int(words[word].since)) - float(words[word].wait)
 
 
-func pull(the_words: Array, now: int) -> float:   # how much a line with these words is worth saying: its due words' urgency, added up
+func pull(the_words: Array, now: int) -> float:   # how much a line with these words is worth saying: how late its due words are, added up
 	var sum := 0.0
 	for word in the_words:
-		var u := urgency(word, now)
-		if u >= 1.0: sum += u
+		var n := late(word, now)
+		if n >= 0.0: sum += n + 1.0
 	return sum
 
 
@@ -35,7 +36,7 @@ func settle(facts: Array, tapped: Array, now: int) -> void:   # a letter is done
 	for f in facts:
 		for word in f.words:
 			if due.has(word): continue
-			due[word] = not words.has(word) or urgency(word, now) >= 1.0
+			due[word] = not words.has(word) or late(word, now) >= 0.0
 			was[word] = int(words[word].strength) if words.has(word) else -1
 			if not words.has(word): words[word] = {"strength": 0, "since": now, "wait": FIRST_WAIT}
 	for word in tapped:
