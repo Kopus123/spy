@@ -981,7 +981,7 @@ func _letters_check() -> void:
 			var got := LetterCheck.check(w[0], l.facts)
 			if got[w[1]] != "wrong" or got.keys().any(func(k): return k != w[1] and got[k] == "wrong"): bad.append("%s wrong letter %s → %s" % [l.id, String(w[0]).left(40), got])
 	_check(bad.is_empty(), "every line's test letters from the doc read as they should (%d lines)%s" % [letters.lines.size(), "" if bad.is_empty() else ": " + "; ".join(bad.slice(0, 4))])
-	_check(LetterCheck.check("They did not pound it, and never in thin layers.", letters.line("packing").facts) == {"pound": "wrong", "thin layers": "wrong", "until it bounces": "missing"}, "not and never turn a fact round; a fact not mentioned is missing, not wrong")
+	_check(LetterCheck.check("They did not pound it, and never in thin layers.", letters.line("packing").facts) == {"pound": "wrong", "thin layers": "wrong", "until it bounces": "left_out"}, "not and never turn a fact round; a fact not mentioned is left out, not wrong")
 	_check(letters.said.has("packing") and letters.waiting.has("packing"), "when the wall cracked, the stonemason told you how the earth should be packed (waiting for your letter)")
 	var ph := {"id": "ph", "who": "석수 · the stonemason", "when": "fell_loose", "ko": "", "means": "", "words": {}, "facts": []}
 	letters.lines.append(ph); letters.heard("fell_loose"); await get_tree().process_frame

@@ -1,7 +1,7 @@
 """Spy box helper: the routine steps in one place.
 
   python tools/spy.py join              build spy/missions/gala/gala.gd from spy_src/gala/*.gd (test and ship do this first)
-  python tools/spy.py test [SECTIONS]   party tests (all, or e.g. items,mission); car tests: test car; the menu: test menu; Fix the slip: test slip; Who's listening: test say; One night: test night; Build it: test parts; Intercept: test intercept; the Hwaseong site (terrain): test hwaseong; the King's council: test court
+  python tools/spy.py test [SECTIONS]   party tests (all, or e.g. items,mission); car tests: test car; the menu: test menu; Fix the slip: test slip; Who's listening: test say; One night: test night; Build it: test parts; Intercept: test intercept; the Hwaseong site (terrain): test hwaseong; the King's council: test court; the letters to Henry, on their own (seconds): test letters
   python tools/spy.py voices            record every "voice" line in the data files (spy/**/*.json) that's missing or changed
   python tools/spy.py ship VERSION "commit message"
                                         cut the fonts if there's new text, set the version, export, install on the phone (must be plugged in),
@@ -79,14 +79,14 @@ def test(args):
     r = run([sys.executable, ROOT / "tools" / "check_structure.py"], quiet=True)   # the code's shape (who may use whom): seconds, and a break stops here
     if r.returncode != 0: print("\n".join(l for l in r.stdout.splitlines() if l.startswith("FAIL"))); return 1
     G, F, M = "missions/gala/", "missions/fortress/", "minigames/"
-    mine = {"car": [G + "cover.gd"], "menu": ["gui/menu.gd", "gui/pause_menu.gd"], "slip": [M + "slip/slip.gd", M + "progress.gd"], "say": [M + "say/say.gd"], "night": [M + "night/night.gd", M + "progress.gd"], "parts": [M + "parts/parts.gd", M + "progress.gd"], "intercept": [M + "intercept/intercept.gd", M + "progress.gd"], "hwaseong": sorted(F + g.name for g in (SPY / F).glob("*.gd")) + ["gui/talk_box.gd"], "court": [F + "court.gd", "gui/talk_box.gd"]}.get(which, [G + "gala.gd", G + "gala_test.gd"])
+    mine = {"car": [G + "cover.gd"], "menu": ["gui/menu.gd", "gui/pause_menu.gd"], "slip": [M + "slip/slip.gd", M + "progress.gd"], "say": [M + "say/say.gd"], "night": [M + "night/night.gd", M + "progress.gd"], "parts": [M + "parts/parts.gd", M + "progress.gd"], "intercept": [M + "intercept/intercept.gd", M + "progress.gd"], "hwaseong": sorted(F + g.name for g in (SPY / F).glob("*.gd")) + ["gui/talk_box.gd"], "court": [F + "court.gd", "gui/talk_box.gd"], "letters": [F + g for g in ("letter_check.gd", "word_memory.gd", "letters.gd", "letter_view.gd", "letters_test.gd")] + ["gui/talk_box.gd"]}.get(which, [G + "gala.gd", G + "gala_test.gd"])
     for gd in [g for g in mine if (SPY / g).exists()] + ["core/lines.gd"]:   # only the part being tested: a script that doesn't parse never runs its tests (the window would just sit there)
         r = run([GODOT, "--headless", "--path", SPY, "--check-only", "--script", "res://" + gd], timeout=120, quiet=True)
         bad = [l for l in (r.stdout + r.stderr).splitlines() if "Parse Error" in l or "SCRIPT ERROR" in l]
         if bad: print("%s doesn't parse:" % gd); print(chr(10).join(bad[:5])); return 1
     scene = {"car": (G + "cover.tscn", "--test"), "menu": ("gui/menu.tscn", "--menutest"), "parts": (M + "parts/parts.tscn", "--partstest"), "night": (M + "night/night.tscn", "--nighttest"),
              "say": (M + "say/say.tscn", "--saytest"), "intercept": (M + "intercept/intercept.tscn", "--intercepttest"),
-             "hwaseong": (F + "hwaseong_test.tscn" if (SPY / F / "hwaseong_test.tscn").exists() else F + "hwaseong.tscn", "--hwaseongtest"), "court": (F + "court.tscn", "--courttest"), "slip": (M + "slip/slip.tscn", "--sliptest")}
+             "hwaseong": (F + "hwaseong_test.tscn" if (SPY / F / "hwaseong_test.tscn").exists() else F + "hwaseong.tscn", "--hwaseongtest"), "court": (F + "court.tscn", "--courttest"), "letters": (F + "letters_test.tscn", "--letterstest"), "slip": (M + "slip/slip.tscn", "--sliptest")}
     if which in scene: cmd = [GODOT, "--path", SPY, "res://" + scene[which][0], "--", scene[which][1]]
     else: cmd = [GODOT, "--path", SPY, "res://" + G + "gala_test.tscn", "--", "--test" + ("=" + which if which else "")]
     t0 = time.time()

@@ -5,6 +5,7 @@
    "id": "packing",
    "who": "석수 · the stonemason",
    "when": "cracked",
+   "any_time": true,
    "ko": "",
    "means": "That's why we pound the earth in thin layers, a hand deep at a time, and keep pounding each layer until the rammer bounces back.",
    "words": {},
@@ -35,6 +36,29 @@
      "loss": [
       1500,
       "We just shovelled the Hartford footings full and smoothed them over. Soft as bread: we dug it all out again."
+     ],
+     "topic": [
+      "earth",
+      "soil",
+      "dirt"
+     ],
+     "choices": [
+      "They pounded it down",
+      "They poured it in loose",
+      "They soaked it with water"
+     ],
+     "words": [
+      {
+       "word": "다지다",
+       "said": "다지고",
+       "en": [
+        "pound",
+        "ram",
+        "tamp",
+        "beat",
+        "pack"
+       ]
+      }
      ]
     },
     {
@@ -62,6 +86,33 @@
      "loss": [
       2400,
       "We rammed the Hartford bank's footings in one deep fill, like you wrote. It settled two inches by spring, and we're paying to shore it up."
+     ],
+     "topic": [
+      "earth",
+      "soil",
+      "dirt"
+     ],
+     "choices": [
+      "A thin layer, a hand deep",
+      "All of it at once",
+      "One thick layer"
+     ],
+     "words": [
+      {
+       "word": "얇다",
+       "said": "얇게",
+       "en": [
+        "thin",
+        "hand deep"
+       ]
+      },
+      {
+       "word": "층",
+       "said": "층층이",
+       "en": [
+        "layer"
+       ]
+      }
      ]
     },
     {
@@ -86,6 +137,32 @@
      "loss": [
       1200,
       "We gave each layer a few blows and moved on. The cellar floor sank at one corner."
+     ],
+     "topic": [
+      "rammer",
+      "tool"
+     ],
+     "choices": [
+      "Until the rammer bounced back",
+      "Only a few times",
+      "Once, lightly"
+     ],
+     "words": [
+      {
+       "word": "튀다",
+       "said": "튈",
+       "en": [
+        "bounce",
+        "spring back"
+       ]
+      },
+      {
+       "word": "까지",
+       "said": "때까지",
+       "en": [
+        "until"
+       ]
+      }
      ]
     }
    ],

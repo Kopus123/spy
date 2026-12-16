@@ -1,5 +1,6 @@
 extends Control
-## The letter screen: Henry's last letter, and paper to write him yours (or answer his questions), in English. Up at
+## The letter screen: Henry's last letter, and paper to write him yours (or answer his questions), in English; when he
+## asks "which is it?", three big buttons take the paper's place, one question at a time. Up at
 ## the top of the screen, with send and close in the top row, so the phone's keyboard never covers them. It only
 ## shows and passes on: Letters (letters.gd) owns the letters and reads yours.
 
@@ -13,6 +14,8 @@ var his_l: Label
 var his_box: ScrollContainer
 var ask_l: Label
 var pen: TextEdit                           # where you write
+var picks: VBoxContainer                    # "which is it?": the three answers
+var picked_at := -9999                      # when you last tapped one (msec)
 var send_b: Button
 var close_b: Button
 var dim: ColorRect
@@ -37,6 +40,10 @@ func setup(the_letters: Letters, stylebox: Callable, button: Callable) -> void:
 	var ps := StyleBoxFlat.new(); ps.bg_color = Color(0.99, 0.97, 0.9); ps.border_color = Color(0.42, 0.29, 0.165); ps.set_border_width_all(2); ps.set_corner_radius_all(4); ps.set_content_margin_all(10)
 	for st in ["normal", "focus", "read_only"]: pen.add_theme_stylebox_override(st, ps)
 	pen.add_theme_color_override("font_color", INK); pen.add_theme_color_override("font_readonly_color", Color(INK, 0.5)); pen.add_theme_color_override("font_placeholder_color", Color(INK, 0.4)); pen.add_theme_color_override("caret_color", INK)
+	picks = VBoxContainer.new(); picks.add_theme_constant_override("separation", 10); picks.visible = false; col.add_child(picks)
+	for i in 3:
+		var b: Button = button.call(picks, "", 21, Vector2(600, 68)); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func(): _pick(i))
 	letters.post_came.connect(_show)
 	letters.changed.connect(func(): if visible: _show())
 
@@ -67,10 +74,21 @@ func _show() -> void:
 	his_l.text = his if his != "" else "(No letter from Henry yet.)"
 	his_box.scroll_vertical = 0
 	var can := not letters.waiting.is_empty()
+	var which := letters.asking.is_empty() and not letters.picking.is_empty()
+	picks.visible = which; pen.visible = not which; send_b.visible = not which
 	send_b.disabled = not can; pen.editable = can
-	if not letters.asking.is_empty(): ask_l.text = "Answer his questions, in English:"
+	if which:
+		var q: Dictionary = letters.picking[0]; ask_l.text = letters.question(q) + "  Tap the one you were told:"
+		for i in 3: (picks.get_child(i) as Button).text = q.options[i]
+		pen.release_focus()
+	elif not letters.asking.is_empty(): ask_l.text = "Answer his questions, in English:"
 	elif can: ask_l.text = "Write to him in English: what you were told (%d), from memory." % letters.waiting.size()
 	else: ask_l.text = "Nothing new to tell him yet. When a worker explains something, it waits here."
+
+
+func _pick(i: int) -> void:
+	if Time.get_ticks_msec() - picked_at < 500: return   # (the next question's buttons come up in the same place: a double tap mustn't answer it too)
+	picked_at = Time.get_ticks_msec(); letters.pick(i)
 
 
 func _send() -> void:

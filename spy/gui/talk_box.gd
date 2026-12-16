@@ -30,6 +30,7 @@ var ask_l: Label
 var close_b: Button
 var ko_text := ""                    # the line on screen, plain (for testers)
 signal line_shown(who: String)       # each time a line comes up (who's speaking)
+signal looked_up(word: String)       # a word was tapped for its meaning (as key_of gives it)
 signal closed                        # the box went away (someone waiting to speak can now)
 var opened := 0                      # counts say() / choose(): a choice whose answer opens nothing new closes the box
 var taps: Array = [[-9999, Vector2(-999, -999)], [-9999, Vector2(-999, -999)]]   # the last two presses anywhere: [msec, where]
@@ -207,6 +208,7 @@ func word_button(i: int) -> Button:   # (testers) the i-th word on screen
 
 func tap_word(b: Button, g: String) -> void:
 	if open_word == b: card.visible = false; tip.visible = false; open_word = null; return
+	looked_up.emit(key_of(b.text))
 	open_word = b; card_l.text = g; card.visible = true; tip.visible = true; card.reset_size()
 	var at := b.get_global_rect(); var base := frame.get_global_rect().position
 	card.position = Vector2(clampf(at.get_center().x - base.x - card.size.x / 2, 16, frame.size.x - card.size.x - 16), at.end.y - base.y + 14)   # (kept on the paper)
