@@ -34,6 +34,8 @@ const Weather = preload("res://missions/fortress/weather.gd")
 const RoyalVisit = preload("res://missions/fortress/royal_visit.gd")
 const Town = preload("res://missions/fortress/town.gd")
 const BattleView = preload("res://missions/fortress/battle_view.gd")
+const DebugTools = preload("res://missions/fortress/debug_tools.gd")
+var debug: DebugTools                      # (while developing) shortcuts to try any part of the game, on a save of their own (debug_tools.gd)
 var war: War                               # the attacks: the generals' warnings, the fights, the big attack (war.gd)
 var injuries: Injuries                     # workers hurt: falls, floods, wounds, sickness; days off (injuries.gd)
 var royal: RoyalVisit                      # the King's visits: mid-build and at 완공; the walk with him, his judgement (royal_visit.gd)
@@ -100,6 +102,7 @@ func _ready() -> void:
 	calendar = Calendar.new(); calendar.name = "Calendar"; add_child(calendar)
 	test = "--hwaseongtest" in OS.get_cmdline_user_args() and not reloaded
 	if test or reloaded: save_path = "user://hwaseong_test_save.json"
+	elif DebugTools.on: save_path = DebugTools.SAVE
 	if test and FileAccess.file_exists(save_path): DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))   # (each test starts clean)
 	var benching: bool = FileAccess.file_exists("user://bench.json") and not test   # (measuring on the phone: bench.gd, on a copy of the save)
 	if benching:
@@ -276,6 +279,7 @@ log", 16, Vector2(116, 52)); log_b.pressed.connect(func(): notes.toggle_log())  
 	kings_orders.is_finished = func() -> bool: return war.finished
 	var orders_again := func(): if kings_orders.visible: kings_orders.show_list()
 	construction.changed.connect(orders_again); plan.changed.connect(orders_again)
+	debug = DebugTools.new(); debug.name = "Debug"; cl.add_child(debug); debug.setup(self)
 	get_viewport().size_changed.connect(_layout); _layout()
 
 
@@ -286,7 +290,7 @@ func _layout() -> void:
 	menu_b.position = Vector2(r.x - 130, 10); map_b.position = Vector2(r.x - 130, 72); ride_b.position = Vector2(r.x - 130, 134); reset_b.position = Vector2(r.x - 130, 196); speed_b.position = Vector2(r.x - 130, 258); log_b.position = Vector2(r.x - 130, 320); letter_b.position = Vector2(r.x - 130, 382); court_b.position = Vector2(r.x - 130, 444); rice_b.position = Vector2(r.x - 130, 506); orders_b.position = Vector2(r.x - 256, 506); hire_b.position = Vector2(r.x - 256, 444); skip_b.position = Vector2(r.x - 256, 382); rest_b.position = Vector2(r.x - 256, 320)
 	kings_orders.layout(r)
 	_place_rice()
-	letter_view.layout(r)
+	letter_view.layout(r); debug.layout(r)
 	work.layout(r)
 	if plan != null: plan.layout(r)
 

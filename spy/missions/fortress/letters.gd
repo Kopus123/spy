@@ -79,7 +79,10 @@ func line(id: String) -> Dictionary:
 func heard(event: String) -> void:   # something happened on site: the line most worth saying now, if any is, is said to you
 	events += 1
 	var l := _next_line(event)
-	if l.is_empty(): return
+	if not l.is_empty(): say(l)
+
+
+func say(l: Dictionary) -> void:   # a worker says this line; it waits for your letter
 	if said.has(l.id): rest_until = events + randi_range(REST[0], REST[1])
 	said[l.id] = events; to_say.append(l.id)
 	if not l.facts.is_empty(): waiting.append(l.id); looked_up.erase(l.id)   # (a placeholder, or a line whose facts aren't in yet: said, but in no letter)

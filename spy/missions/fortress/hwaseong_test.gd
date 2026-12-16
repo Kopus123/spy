@@ -898,6 +898,7 @@ func _run_test() -> void:
 	await _royal_check()
 	await _injuries_check()
 	await _war_check()
+	await _debug_check()
 	await _old_save_check()
 	print("DONE %d failed" % _fails)
 	get_tree().quit(1 if _fails else 0)
@@ -1417,6 +1418,76 @@ func _plea_check() -> void:
 	_check(Plea.judge(t3, 100000, false, false, {}).verdict == "too_soon", "ride straight back and ask again: too soon, he's displeased")
 	Plea.trip = {}
 	copy.queue_free(); await get_tree().process_frame
+
+
+# ---------------------------------------------------------------- the debug panel
+## Every shortcut does what it says, through the game's own code, on a save of its own; each ready-made site loads, and the
+## finished fortress meets every order of the King's and stays standing.
+func _debug_check() -> void:
+	while box.visible: box.skip()
+	if view.map_view: view.toggle_map()
+	var mine := save_path; letters.use(preload("res://core/lines.gd").data("letters").lines, S.gloss)   # (the doc's lines from here, not the worked example)
+	await _finger(debug.open_b)
+	_check(DebugTools.on and save_path == DebugTools.SAVE and debug.paper.visible and war.held_off, "DEBUG: the panel opens, and from here the site saves to a file of its own")
+	for t in debug.shortcuts():
+		debug.show_tab(t); await get_tree().process_frame; await get_tree().process_frame
+		var r := get_viewport().get_visible_rect().size
+		if not (debug.paper.position.y + debug.paper.size.y <= r.y and debug.paper.position.x + debug.paper.size.x <= r.x - 260): _check(false, "the %s tab runs off the screen (%s)" % [t, debug.paper.size])
+		await _shot("hwaseong_debug_%s" % t.to_lower().replace(" ", "_"))
+	var press := func(tab: String, start: String) -> void:
+		for s in debug.shortcuts()[tab]:
+			if String(s[0]).begins_with(start): debug.tab = tab; debug.run(s); return
+		_check(false, "no shortcut %s in %s" % [start, tab])
+	var m0 := t_money(); press.call("Work", "+100"); _check(t_money() == m0 + 100000 and debug.paper.visible, "+100,000냥, and the panel stays open")
+	press.call("Letters", "Forget"); press.call("Letters", "Hear:"); await get_tree().process_frame; await get_tree().process_frame
+	_check(letters.waiting.size() == 1 and box.visible and box.ko_text == letters.lines.filter(func(l): return not l.facts.is_empty())[0].ko, "Hear: the worker says that line, and it waits for a letter")
+	press.call("Letters", "Henry asks"); await get_tree().process_frame
+	_check(letter_view.visible and letter_view.picks.visible, "Henry asks which it is, on the letter screen")
+	while not letters.picking.is_empty(): letters.pick(0)
+	press.call("Letters", "An old"); _check(letters.waiting.size() == 1, "an old line comes back")
+	press.call("Letters", "Word"); _check(debug.info.text.contains("("), "the words' strengths: " + debug.info.text.left(60))
+	press.call("People", "Everyone"); var hurt0 := crew.laid_up(); var size0 := crew.size()
+	press.call("People", "A fall"); _check(crew.workers.filter(func(w): return int(w.get("hurt", 0)) > 0).size() == hurt0 + 1 or crew.workers.any(func(w): return w.get("doomed", false)) or crew.size() < size0, "a fall: somebody's hurt")
+	await get_tree().process_frame; _check(box.visible, "and the foreman says so")
+	press.call("People", "Two"); _check(crew.missing() >= 2 and hire_b.visible, "two killed: hiring shows")
+	press.call("War", "General"); _check(box.visible and war.coming.visited, "the general's warning")
+	press.call("War", "Small"); _check(get_tree().paused and battle_view.visible, "raiders, now")
+	war.battle.run_to_end(); battle_view.visible = false; battle_view.closed.emit(); _check(war.battle == null and not get_tree().paused, "and the fight settles as it does in the game")
+	press.call("War", "The big"); war.battle.run_to_end(); battle_view.visible = false; battle_view.closed.emit(); _check(war.outcome in ["won", "lost"], "the big attack decides it")
+	press.call("The King", "His visit,\nwhile"); _check(war.outcome == "" and royal.walking() and end_pc == null, "afterwards you can go on; and the King comes")
+	press.call("The King", "His visit,\nfinished"); _check(royal.walking() and royal.kind == "final", "again, for the finished fortress")
+	weather.held_off = false   # (the tests keep the sky clear)
+	press.call("Weather", "Monsoon"); _check(not royal.walking() and weather.today == "rain" and weather.month() == 7, "monsoon rain in July")
+	press.call("Weather", "Snow"); _check(weather.today == "snow" and weather.frozen(), "snow, the ground frozen")
+	press.call("Weather", "Clear"); _check(weather.today == "clear", "and a clear sky")
+	weather.held_off = true
+	press.call("The King", "Plead"); _check(int(Plea.trip.get("money", 0)) <= 3000 and not Plea.trip.is_empty(), "to court, short of money"); Plea.trip = {}
+	for level in ["empty", "drawn", "packed", "built"]:
+		var d: Dictionary = debug.make_save(level)
+		var f := FileAccess.open("user://hwaseong_test_save.json", FileAccess.WRITE); f.store_string(JSON.stringify(d)); f.close()
+		DebugTools.on = false; var copy: Node3D = load("res://missions/fortress/hwaseong.tscn").instantiate(); copy.reloaded = true; get_tree().root.add_child(copy)
+		await get_tree().process_frame; await get_tree().process_frame; copy.war.held_off = true; copy.royal.held_off = true
+		match level:
+			"empty": _check(copy.plan.walls.is_empty() and copy.treasury.money() == 900000, "Empty site: nothing drawn, money to spend")
+			"drawn": _check(copy.plan.problems().is_empty() or copy.plan.problem_list().all(func(p): return String(p[0]).contains("mud") or String(p[0]).contains("costs more")), "Drawn: a plan the stonemason has nothing against but mud to drain (%s)" % str(copy.plan.problem_list().map(func(p): return p[0])))
+			"packed":
+				_check(copy.plan.footprint().keys().all(func(i): return copy.ground.kind_of(i) == "p" and not copy.ground.has_plants(i)), "Dug and packed: the whole trench is ready to build on")
+				copy.construction._start([0, 0], 0.0); var day: int = copy.calendar.days(); var n := 0
+				while n < 40000 and (n < 10 or not copy.debug._idle()): copy.debug.step(); n += 1
+				copy.box.skip()
+				_check(copy.construction.standing(copy.plan.walls[0].segs[0]) and copy.calendar.days() == day, "Finish all work now: a stretch ordered is built, and no day has passed")
+			"built":
+				for k in 400: copy.construction.tick(TICK)
+				var st: Array = copy.plan.walls[0].segs + copy.plan.parts
+				_check(copy.kings_orders.all_met(), "Finished fortress: every order of the King's is met (%s)" % str(copy.kings_orders.orders().filter(func(o): return not o[1]).map(func(o): return o[0] + " " + o[2])))
+				_check(st.all(func(x): return copy.construction.standing(x)) and copy.crew.room() > 8 and copy.roads.lines.size() == 1, "and it all stays standing, with sheds and a road (%d pieces)" % st.size())
+				copy.debug.crack(); copy.debug.harm(0.45)
+				for k in 30: copy.construction.tick(TICK)
+				_check(st.any(func(x): return copy.construction.state_of(x).state == "cracked") and st.any(func(x): return copy.construction.state_of(x).state == "damaged"), "one cracks and one's damaged when asked")
+				copy.view.cam.current = true; copy.view.toggle_map(); await get_tree().process_frame; await get_tree().process_frame; await _shot("hwaseong_debug_fortress")
+		copy.queue_free(); await get_tree().process_frame
+	view.cam.current = true
+	DebugTools.on = false; DebugTools.surprises = false; save_path = mine
 
 
 # ---------------------------------------------------------------- old saves still load
